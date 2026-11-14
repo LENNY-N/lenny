@@ -1,0 +1,57 @@
+name: lenny-local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-skilled_services}
+      POSTGRES_USER: ${POSTGRES_USER:-skilled_services}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run the local Docker startup script to generate .env.docker.local}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  backend:
+    image: lenny-backend:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_ADDRESS: 0.0.0.0
+      PORT: 8080
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-skilled_services}
+      DB_USERNAME: ${POSTGRES_USER:-skilled_services}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Run the local Docker startup script to generate .env.docker.local}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Run the local Docker startup script to generate .env.docker.local}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173,http://localhost:8081}
+      GOOGLE_ALLOWED_CLIENT_IDS: ${GOOGLE_ALLOWED_CLIENT_IDS:-}
+      PROTECTED_STORAGE_BACKEND: local
+      PROTECTED_STORAGE_ROOT: /app/data/protected
+      SPRING_AI_CHAT_MODEL: none
+      POSTING_FEE_PROVIDER: unavailable
+      DEV_ADMIN_ENABLED: "false"
+    ports:
+      - "${BACKEND_PORT:-8082}:8080"
+    volumes:
+      - protected_storage:/app/data/protected
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+volumes:
+  postgres_data:
+  protected_storage:

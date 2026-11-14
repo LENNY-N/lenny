@@ -19,6 +19,8 @@ Copy-Item .env.example .env
 
 Google authentication is optional. To enable it, export a comma-separated allowlist without committing client IDs: `$env:GOOGLE_ALLOWED_CLIENT_IDS="web-client-id,android-client-id,ios-client-id"`. With no value, native auth works normally and Google exchange fails closed.
 
+For a JDK-free setup that runs both the API and PostgreSQL in containers, use the cross-platform workflow in [Docker setup for mobile developers](DOCKER_LOCAL.md).
+
 Safe local database defaults are already reflected in `docker-compose.yml`:
 
 ```powershell

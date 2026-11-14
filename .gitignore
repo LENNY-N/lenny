@@ -10,6 +10,8 @@ out/
 .settings/
 .env
 .env.*
+!.env.example
+.env.docker.local
 *.pem
 *.key
 *.p12
@@ -24,4 +26,3 @@ tmp/
 docker-data/
 .DS_Store
 Thumbs.db
-!.env.example
