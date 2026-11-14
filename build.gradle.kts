@@ -38,6 +38,9 @@ dependencies {
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui")
     implementation(platform("org.springframework.ai:spring-ai-bom:2.0.2"))
     implementation("org.springframework.ai:spring-ai-starter-model-openai")
+    implementation(platform("software.amazon.awssdk:bom:2.59.0"))
+    implementation("software.amazon.awssdk:s3")
+    implementation("software.amazon.awssdk:url-connection-client")
 
     runtimeOnly("org.postgresql:postgresql")
 

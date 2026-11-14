@@ -1,0 +1,50 @@
+services:
+  - type: web
+    name: lenny-api-staging
+    runtime: docker
+    repo: https://github.com/yonathanalulam/lenny
+    branch: main
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: staging
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL_MODE
+        value: require
+      - key: DB_MAX_POOL_SIZE
+        value: "5"
+      - key: DB_MIN_IDLE
+        value: "1"
+      - key: JWT_SECRET_BASE64
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: PROTECTED_STORAGE_BACKEND
+        value: supabase-s3
+      - key: SUPABASE_S3_ENDPOINT
+        sync: false
+      - key: SUPABASE_S3_REGION
+        sync: false
+      - key: SUPABASE_S3_ACCESS_KEY
+        sync: false
+      - key: SUPABASE_S3_SECRET_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: lenny-protected
+      - key: GOOGLE_ALLOWED_CLIENT_IDS
+        sync: false
+      - key: SPRING_AI_CHAT_MODEL
+        value: none
+      - key: POSTING_FEE_PROVIDER
+        value: unavailable
+      - key: DEV_ADMIN_ENABLED
+        value: "false"
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=20 -XX:+ExitOnOutOfMemoryError

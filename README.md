@@ -61,6 +61,8 @@ Docker must be running because integration tests use real PostgreSQL rather than
 - [Final backend test report](docs/FINAL_BACKEND_TEST_REPORT.md)
 - [Frontend integration contract](docs/frontend-integration.md)
 - [Generated OpenAPI contract](docs/openapi.json)
+- [Swagger endpoint guide](docs/SWAGGER_ENDPOINTS.md)
+- [Render + Supabase staging deployment](docs/DEPLOYMENT_RENDER_SUPABASE.md)
 - [Postman collection and local environment](docs/postman/SkilledServices.postman_collection.json)
 
 The Spring AI feature is disabled by default. Set `SPRING_AI_CHAT_MODEL=openai`, `OPENAI_API_KEY`, and optionally `OPENAI_CHAT_MODEL` to enable advisory suggestions; customers always make the authoritative category selection. The backend does not implement provider service payments, escrow, wallets, payouts, automatic final pricing, government/background checking, or autonomous AI decisions.
