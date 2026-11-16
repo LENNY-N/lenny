@@ -14,9 +14,11 @@ import com.skilledservices.platform.identity.domain.PasswordHashPort
 import com.skilledservices.platform.profiles.application.CustomerEligibilityService
 import com.skilledservices.platform.profiles.application.ProfileService
 import com.skilledservices.platform.profiles.application.ProviderEligibilityService
+import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus
 import com.skilledservices.platform.profiles.domain.VerificationDecisionStore
 import org.hamcrest.Matchers.hasSize
+import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -58,12 +60,59 @@ class ProfilesVerificationPostgresIntegrationTest {
     @Autowired lateinit var passwordHashPort: PasswordHashPort
     @Autowired lateinit var accessTokenPort: AccessTokenPort
     @Autowired lateinit var profileService: ProfileService
+    @Autowired lateinit var customerProfileStore: CustomerProfileStore
     @Autowired lateinit var customerEligibility: CustomerEligibilityService
     @Autowired lateinit var providerEligibility: ProviderEligibilityService
     @Autowired lateinit var decisionStore: VerificationDecisionStore
     @Autowired lateinit var clock: Clock
 
     private val context = ClientContext("integration-test", "127.0.0.1")
+
+    @Test
+    fun `public district catalog returns only the eleven Addis Ababa districts`() {
+        mockMvc.get("/api/v1/districts")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$", hasSize<Any>(11))
+                jsonPath("$[*].id") {
+                    value(
+                        contains(
+                            "addis-ketema",
+                            "akaki-kaliti",
+                            "arada",
+                            "bole",
+                            "gullele",
+                            "kirkos",
+                            "kolfe-keraniyo",
+                            "lemi-kura",
+                            "lideta",
+                            "nifas-silik-lafto",
+                            "yeka",
+                        ),
+                    )
+                }
+                jsonPath("$[*].name") {
+                    value(
+                        contains(
+                            "Addis Ketema",
+                            "Akaki Kaliti",
+                            "Arada",
+                            "Bole",
+                            "Gullele",
+                            "Kirkos",
+                            "Kolfe Keraniyo",
+                            "Lemi Kura",
+                            "Lideta",
+                            "Nifas Silik Lafto",
+                            "Yeka",
+                        ),
+                    )
+                }
+                jsonPath("$[*].city") {
+                    value(contains(*Array(11) { "Addis Ababa" }))
+                }
+            }
+    }
 
     @Test
     fun `customer and provider onboarding verification and eligibility flow`() {
@@ -97,7 +146,7 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(customer.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = customerProfileJson(customer, "Sara Tadesse", "+2519${randomDigits()}", "en", "bole-medhanialem")
+            content = customerProfileJson(customer, "Sara Tadesse", "+2519${randomDigits()}", "en", "bole")
         }.andExpect {
             status { isOk() }
             jsonPath("$.setupComplete") { value(true) }
@@ -105,8 +154,8 @@ class ProfilesVerificationPostgresIntegrationTest {
             jsonPath("$.email") { value(customer.account.email) }
             jsonPath("$.emailVerified") { value(true) }
             jsonPath("$.phoneVerified") { value(false) }
-            jsonPath("$.serviceAreaId") { value("bole-medhanialem") }
-            jsonPath("$.serviceAreaName") { value("Bole / Medhanialem") }
+            jsonPath("$.serviceAreaId") { value("bole") }
+            jsonPath("$.serviceAreaName") { value("Bole") }
             jsonPath("$.preferredLanguage") { value("en") }
             jsonPath("$.profilePhotoUrl") { value(nullValue()) }
         }
@@ -116,16 +165,35 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(otherCustomer.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = customerProfileJson(otherCustomer, "Other Customer", null, "en", "kazanchis")
+            content = customerProfileJson(otherCustomer, "Other Customer", null, "en", "yeka")
         }.andExpect { status { isOk() } }
-        assertEquals("Bole / Medhanialem", profileService.getCustomer(customer.account.id).profile.serviceAreaName)
+        assertEquals("Bole", profileService.getCustomer(customer.account.id).profile.serviceAreaName)
+
+        mockMvc.put("/api/v1/customers/me/profile") {
+            bearer(otherCustomer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = customerProfileJson(otherCustomer, "Other Customer", null, "en", "bole-medhanialem")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.serviceAreaId") { value("bole") }
+            jsonPath("$.serviceAreaName") { value("Bole") }
+        }
+
+        mockMvc.put("/api/v1/customers/me/profile") {
+            bearer(otherCustomer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = customerProfileJson(otherCustomer, "Other Customer", null, "en", "not-an-addis-district")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("PROFILE_INVALID") }
+        }
 
         mockMvc.get("/api/v1/customers/me/profile") { bearer(customer.accessToken) }
             .andExpect {
                 status { isOk() }
                 jsonPath("$.accountId") { value(customer.account.id.toString()) }
                 jsonPath("$.fullName") { value("Sara Tadesse") }
-                jsonPath("$.serviceAreaId") { value("bole-medhanialem") }
+                jsonPath("$.serviceAreaId") { value("bole") }
                 jsonPath("$.createdAt") { exists() }
                 jsonPath("$.updatedAt") { exists() }
             }
@@ -133,10 +201,30 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(customer.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"Sara Tadesse","email":"different@example.com","phone":null,"preferredLanguage":"en","serviceAreaId":"bole-medhanialem"}"""
+            content = """{"fullName":"Sara Tadesse","email":"different@example.com","phone":null,"preferredLanguage":"en","serviceAreaId":"bole"}"""
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("identity.contact_email_mismatch") }
+        }
+
+        val existingProfile = profileService.getCustomer(customer.account.id).profile
+        customerProfileStore.save(
+            existingProfile.copy(serviceAreaId = "legacy-area", serviceAreaName = "Legacy Area"),
+        )
+        mockMvc.get("/api/v1/customers/me/profile") { bearer(customer.accessToken) }
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.serviceAreaId") { value("legacy-area") }
+                jsonPath("$.serviceAreaName") { value("Legacy Area") }
+            }
+        mockMvc.put("/api/v1/customers/me/profile") {
+            bearer(customer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = customerProfileJson(customer, "Sara Tadesse Updated", null, "en", "legacy-area")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.serviceAreaId") { value("legacy-area") }
+            jsonPath("$.serviceAreaName") { value("Legacy Area") }
         }
 
         mockMvc.put("/api/v1/providers/me/profile") {

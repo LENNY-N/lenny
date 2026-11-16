@@ -15,6 +15,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 | Method | Endpoint | Auth | Send | Successful response |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/v1/health` | Public | — | `200 HealthResponse` |
+| `GET` | `/api/v1/districts` | Public | — | `200 DistrictResponse[]` containing only the 11 Addis Ababa districts |
 | `POST` | `/api/v1/auth/register/customers` | Public | `CustomerRegistrationRequest` | `201 AuthResponse` |
 | `POST` | `/api/v1/auth/register/service-providers` | Public | `ProviderRegistrationRequest` | `201 AuthResponse` |
 | `POST` | `/api/v1/auth/login` | Public | `LoginRequest` | `200 AuthResponse` |
@@ -179,7 +180,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 - `RefreshRequest`: `{ refreshToken }`
 - `GoogleAuthRequest`: `{ idToken, requestedRole?, phone? }`
 - `GoogleLinkRequest`: `{ idToken }`
-- `CustomerProfileRequest`: `{ fullName, email, phone?, preferredLanguage, serviceAreaId }`. `email` must match the authenticated account; a changed phone becomes unverified.
+- `CustomerProfileRequest`: `{ fullName, email, phone?, preferredLanguage, serviceAreaId }`. New selections must come from `GET /api/v1/districts`; the former `bole-medhanialem` value is canonicalized to `bole`, and an existing stored legacy ID may be retained during unrelated edits. `email` must match the authenticated account; a changed phone becomes unverified.
 - `ProviderProfileRequest`: `{ professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary? }`
 - `ProviderAvailabilityRequest`: `{ available, ranges[] }`, where each range is `{ dayOfWeek, startTime, endTime }`.
 - `ProviderCategoriesRequest`: `{ categoryIds[] }`
@@ -223,6 +224,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 - `AccountResponse`: `{ id, email, phone?, status, roles[], contactVerification, marketplaceVerifications[], createdAt, updatedAt }`
 - `ExternalIdentityResponse`: `{ provider, verifiedEmail, linkedAt }`
 - `CustomerProfileResponse`: `{ accountId, fullName, email, emailVerified, phone?, phoneVerified, serviceAreaId, serviceAreaName, preferredLanguage, profilePhotoUrl?, setupComplete, createdAt, updatedAt }`
+- `DistrictResponse`: `{ id, name, city }`, where `city` is always `Addis Ababa`.
 - `CustomerOnboardingStatusResponse`: `{ role, accountStatus, setupStatus, setupComplete, marketplaceEligible, contactVerification, requirements, verificationStatus, verificationSubmittedAt? }`
 - `ProviderProfileResponse`: `{ accountId, professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary?, profilePhotoAvailable, setupComplete, createdAt, updatedAt }`
 - `ProviderOnboardingStatusResponse` (Swagger name: `OnboardingStatusResponse`): `{ accountStatus, role, setupComplete, verificationStatus, verificationSubmittedAt?, marketplaceEligible }`

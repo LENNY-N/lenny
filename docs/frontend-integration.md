@@ -32,11 +32,16 @@ Customer onboarding additionally returns `setupStatus` (`NOT_STARTED`, `IN_PROGR
 
 | Method | Path | Role |
 | --- | --- | --- |
+| `GET` | `/districts` | Public |
 | `GET`, `PUT` | `/customers/me/profile` | `CUSTOMER` |
 | `GET`, `PUT` | `/providers/me/profile` | `SERVICE_PROVIDER` |
 | `GET`, `PUT` | `/providers/me/availability` | `SERVICE_PROVIDER` |
 
-Customer profile PUT accepts `fullName`, the authenticated account `email`, optional E.164 `phone`, `preferredLanguage`, and `serviceAreaId`. Email is an identity assertion and cannot be changed through the profile endpoint. Adding or replacing a phone resets `phoneVerified` to false. GET composes these profile fields with identity-owned contact verification and returns a display `serviceAreaName`. Exact job addresses must still be collected by the Service Request workflow. Provider profile fields are private until discovery code checks provider eligibility.
+Populate the customer district selector from `GET /districts`. It returns exactly the 11 Addis Ababa district-level areas as `{id, name, city}` in display order. Submit the selected `id` as `serviceAreaId`; do not submit a neighborhood label or free-form location.
+
+Customer profile PUT accepts `fullName`, the authenticated account `email`, optional E.164 `phone`, `preferredLanguage`, and the selected district `serviceAreaId`. Email is an identity assertion and cannot be changed through the profile endpoint. Adding or replacing a phone resets `phoneVerified` to false. GET composes these profile fields with identity-owned contact verification and returns the district display name as `serviceAreaName`. Exact job addresses must still be collected by the Service Request workflow. Provider profile fields are private until discovery code checks provider eligibility.
+
+Compatibility: the former documented `bole-medhanialem` request value is accepted and stored as canonical `bole`. Existing profiles with any other legacy service-area ID remain readable and may retain that same value during unrelated edits, but changing the area requires selecting a canonical ID from `GET /districts`.
 
 Availability is a weekly template. `available` is a global switch; `ranges` contain `dayOfWeek`, `startTime`, and `endTime`. Times use local wall-clock values intended for Addis Ababa. Booking conflicts are intentionally not represented yet.
 

@@ -2,6 +2,7 @@ package com.skilledservices.platform.profiles.api
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.skilledservices.platform.profiles.application.AvailabilityRangeCommand
+import com.skilledservices.platform.profiles.application.AddisAbabaDistrict
 import com.skilledservices.platform.profiles.application.CustomerProfileCommand
 import com.skilledservices.platform.profiles.application.CustomerProfileView
 import com.skilledservices.platform.profiles.application.CustomerOnboardingStatus
@@ -39,8 +40,17 @@ data class CustomerProfileRequest(
     val preferredLanguage: String,
     @field:NotBlank @field:Size(min = 2, max = 100)
     @field:Pattern(regexp = "^[a-z0-9]+(?:-[a-z0-9]+)*$", message = "must be a lowercase service-area identifier")
-    @field:Schema(example = "bole-medhanialem")
+    @field:Schema(
+        example = "bole",
+        description = "ID returned by GET /api/v1/districts. The former bole-medhanialem value is accepted as a compatibility alias.",
+    )
     val serviceAreaId: String,
+)
+
+data class DistrictResponse(
+    val id: String,
+    val name: String,
+    val city: String = "Addis Ababa",
 )
 
 data class CustomerProfileResponse(
@@ -156,6 +166,7 @@ data class CustomerOnboardingStatusResponse(
 
 internal fun CustomerProfileRequest.toCommand() =
     CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId)
+internal fun AddisAbabaDistrict.toResponse() = DistrictResponse(id, name)
 internal fun ProviderProfileRequest.toCommand() = ProviderProfileCommand(
     professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
 )
