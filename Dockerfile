@@ -10,8 +10,13 @@ RUN chmod +x gradlew && ./gradlew --no-daemon bootJar
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S platform && adduser -S platform -G platform
 WORKDIR /app
-COPY --from=build /workspace/build/libs/skilled-services-platform-0.1.0-SNAPSHOT.jar app.jar
+RUN mkdir -p /app/data/protected && chown -R platform:platform /app
+COPY --from=build --chown=platform:platform /workspace/build/libs/skilled-services-platform-0.1.0-SNAPSHOT.jar app.jar
 USER platform
 EXPOSE 8080
 ENV SPRING_PROFILES_ACTIVE=prod
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+ENV PORT=8080
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=20 -XX:+ExitOnOutOfMemoryError"
+HEALTHCHECK --interval=10s --timeout=5s --start-period=45s --retries=12 \
+    CMD wget -q -O - "http://127.0.0.1:${PORT}/actuator/health" | grep -q '"status":"UP"' || exit 1
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -25,3 +25,13 @@ interface ProtectedUploadPolicy {
     val maxFileSizeBytes: Long
     val allowedContentTypes: Set<String>
 }
+
+private val PROTECTED_STORAGE_KEY_PATTERN = Regex("[a-zA-Z0-9/_-]{1,512}")
+
+internal fun validatedProtectedStorageKey(storageKey: String): String {
+    require(PROTECTED_STORAGE_KEY_PATTERN.matches(storageKey)) { "Invalid protected storage key" }
+    require(storageKey.split('/').none { it.isBlank() || it == "." || it == ".." }) {
+        "Invalid protected storage key path"
+    }
+    return storageKey
+}

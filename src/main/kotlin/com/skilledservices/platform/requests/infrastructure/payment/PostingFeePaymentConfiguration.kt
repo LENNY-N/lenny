@@ -28,7 +28,7 @@ data class PostingFeeProperties(
 class PostingFeePaymentConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "platform.posting-fee", name = ["provider"], havingValue = "local-test")
-    @Profile("!prod")
+    @Profile("!prod & !staging")
     fun localTestPaymentGateway(properties: PostingFeeProperties, objectMapper: ObjectMapper): PostingFeePaymentGateway =
         LocalTestPostingFeePaymentGateway(properties.localTestWebhookSecret, objectMapper)
 

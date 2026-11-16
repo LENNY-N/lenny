@@ -19,6 +19,8 @@ Copy-Item .env.example .env
 
 Google authentication is optional. To enable it, export a comma-separated allowlist without committing client IDs: `$env:GOOGLE_ALLOWED_CLIENT_IDS="web-client-id,android-client-id,ios-client-id"`. With no value, native auth works normally and Google exchange fails closed.
 
+For a JDK-free setup that runs both the API and PostgreSQL in containers, use the cross-platform workflow in [Docker setup for mobile developers](DOCKER_LOCAL.md).
+
 Safe local database defaults are already reflected in `docker-compose.yml`:
 
 ```powershell
@@ -32,7 +34,7 @@ Then export variables or load your `.env` using your preferred local tooling and
 .\gradlew.bat bootRun
 ```
 
-Flyway automatically applies V1–V11 and Hibernate validates the resulting schema.
+Flyway automatically applies V1–V12 and Hibernate validates the resulting schema.
 
 ## Useful URLs
 
@@ -65,7 +67,7 @@ Run the lightweight live API check:
 
 ## Protected local files
 
-The default protected-object root is `./data/protected`. It contains verification evidence and request attachments and is ignored by Git. API responses expose authorized download paths, never filesystem paths or storage keys.
+The default `PROTECTED_STORAGE_BACKEND=local` stores protected objects under `./data/protected`. It contains verification evidence and request attachments and is ignored by Git. API responses expose authorized download paths, never filesystem paths or storage keys. Shared staging uses the `supabase-s3` adapter documented in [the deployment guide](DEPLOYMENT_RENDER_SUPABASE.md).
 
 ## Local administrator bootstrap
 
@@ -82,7 +84,7 @@ The password must be 12–128 characters and is BCrypt-hashed. If the email alre
 
 ## Payment configuration
 
-No production gateway is bundled. `POSTING_FEE_PROVIDER=unavailable` is the safe default and payment initiation returns `PAYMENT_PROVIDER_UNAVAILABLE`. The signed `local-test` adapter is for automated/local tests only and cannot load in the `prod` profile.
+No production gateway is bundled. `POSTING_FEE_PROVIDER=unavailable` is the safe default and payment initiation returns `PAYMENT_PROVIDER_UNAVAILABLE`. The signed `local-test` adapter is for automated/local tests only and cannot load in the `staging` or `prod` profiles.
 
 ## Optional Spring AI configuration
 

@@ -7,7 +7,7 @@ This branch completes Milestones 1–8: native/Google platform sessions, profile
 ## Stack and architecture
 
 - Kotlin, Java 21 toolchain, Spring Boot 4.1.2, MVC, Security and Data JPA
-- PostgreSQL 17, Flyway V1–V11, Testcontainers
+- PostgreSQL 17, Flyway V1–V12, Testcontainers
 - JWT access tokens plus opaque server-side refresh sessions
 - OpenAPI/Swagger, RFC 9457 ProblemDetail responses and correlation IDs
 - Modular-monolith packages with domain/application/API/infrastructure boundaries
@@ -18,10 +18,25 @@ Flyway owns schema evolution; Hibernate validates it. Clients never connect dire
 ## Prerequisites
 
 - Docker Desktop (Linux containers)
-- JDK 21, or a JDK from which Gradle can obtain the Java 21 toolchain
-- PowerShell on Windows for the supplied helper scripts
+- Git
+- PowerShell on Windows, or Bash on Linux/macOS
+- JDK 21 only when running outside Docker
 
 ## Quick start
+
+For the complete containerized backend and PostgreSQL stack:
+
+```powershell
+.\scripts\docker-local.ps1
+```
+
+```bash
+./scripts/docker-local.sh
+```
+
+The scripts update from `main`, generate private local secrets, rebuild the image, run Flyway, and wait for the API at `http://localhost:8082`. See [Docker setup for mobile developers](docs/DOCKER_LOCAL.md) for emulator, simulator, and physical-device URLs.
+
+To run the API directly on the host instead:
 
 ```powershell
 Copy-Item .env.example .env
@@ -53,6 +68,7 @@ Docker must be running because integration tests use real PostgreSQL rather than
 - [Authentication and session model](docs/AUTHENTICATION.md)
 - [Complete API reference](docs/API_REFERENCE.md)
 - [Fresh-clone local development](docs/LOCAL_DEVELOPMENT.md)
+- [Docker setup for mobile developers](docs/DOCKER_LOCAL.md)
 - [Architecture and contributor handoff](docs/TEAM_HANDOFF.md)
 - [Executed Milestones 1–4 test report](docs/TEST_REPORT_MILESTONES_1_TO_4.md)
 - [Executed Milestones 4.5–6 test report](docs/TEST_REPORT_MILESTONES_4_5_TO_6.md)
@@ -61,6 +77,8 @@ Docker must be running because integration tests use real PostgreSQL rather than
 - [Final backend test report](docs/FINAL_BACKEND_TEST_REPORT.md)
 - [Frontend integration contract](docs/frontend-integration.md)
 - [Generated OpenAPI contract](docs/openapi.json)
+- [Swagger endpoint guide](docs/SWAGGER_ENDPOINTS.md)
+- [Render + Supabase staging deployment](docs/DEPLOYMENT_RENDER_SUPABASE.md)
 - [Postman collection and local environment](docs/postman/SkilledServices.postman_collection.json)
 
 The Spring AI feature is disabled by default. Set `SPRING_AI_CHAT_MODEL=openai`, `OPENAI_API_KEY`, and optionally `OPENAI_CHAT_MODEL` to enable advisory suggestions; customers always make the authoritative category selection. The backend does not implement provider service payments, escrow, wallets, payouts, automatic final pricing, government/background checking, or autonomous AI decisions.

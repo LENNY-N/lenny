@@ -6,6 +6,9 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        sslmode: ${DB_SSL_MODE:require}
 
 springdoc:
   api-docs:
@@ -19,7 +22,7 @@ platform:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   protected-storage:
-    local-root: ${PROTECTED_STORAGE_ROOT}
+    backend: ${PROTECTED_STORAGE_BACKEND:supabase-s3}
   posting-fee:
     amount: ${POSTING_FEE_AMOUNT}
     currency: ${POSTING_FEE_CURRENCY:ETB}
