@@ -45,6 +45,7 @@ class ProfileService(
     private val providerStore: ProviderProfileStore,
     private val identityAccountQuery: IdentityAccountQuery,
     private val identityContactService: IdentityContactService,
+    private val districtCatalog: AddisAbabaDistrictCatalog,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
@@ -61,17 +62,23 @@ class ProfileService(
         val fullName = cleanRequired(command.fullName, "fullName", 2, 160)
         val language = cleanRequired(command.preferredLanguage, "preferredLanguage", 2, 32)
         val serviceAreaId = cleanRequired(command.serviceAreaId, "serviceAreaId", 2, 100)
-        val serviceAreaName = resolveServiceAreaName(serviceAreaId)
-        val contact = identityContactService.updateCustomerContact(accountId, command.email, command.phone)
         val existing = customerStore.findByAccountId(accountId)
+        val district = districtCatalog.findByIdOrLegacyId(serviceAreaId)
+        val retainsExistingLegacyArea = district == null && existing?.serviceAreaId == serviceAreaId
+        if (district == null && !retainsExistingLegacyArea) {
+            throw ProfileInvalidException(
+                "serviceAreaId must be an Addis Ababa district identifier returned by GET /api/v1/districts",
+            )
+        }
+        val contact = identityContactService.updateCustomerContact(accountId, command.email, command.phone)
         val now = clock.instant()
         val setupComplete = contact.requiredContactVerified
         val saved = customerStore.save(
             CustomerProfile(
                 accountId = accountId,
                 fullName = fullName,
-                serviceAreaId = serviceAreaId,
-                serviceAreaName = serviceAreaName,
+                serviceAreaId = district?.id ?: serviceAreaId,
+                serviceAreaName = district?.name ?: requireNotNull(existing).serviceAreaName,
                 preferredLanguage = language,
                 profilePhotoObjectId = existing?.profilePhotoObjectId,
                 setupComplete = setupComplete,
@@ -132,12 +139,6 @@ class ProfileService(
     private fun CustomerProfile.toView(contact: AccountContactSnapshot): CustomerProfileView =
         CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact))
 
-    private fun resolveServiceAreaName(serviceAreaId: String): String = when (serviceAreaId) {
-        "bole-medhanialem" -> "Bole / Medhanialem"
-        else -> serviceAreaId.split('-').joinToString(" ") { segment ->
-            segment.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-        }
-    }
 }
 
 internal fun isCustomerSetupComplete(profile: CustomerProfile?, contact: AccountContactSnapshot): Boolean =

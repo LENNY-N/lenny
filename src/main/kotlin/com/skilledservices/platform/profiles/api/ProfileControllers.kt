@@ -1,6 +1,7 @@
 package com.skilledservices.platform.profiles.api
 
 import com.skilledservices.platform.profiles.application.AvailabilityService
+import com.skilledservices.platform.profiles.application.AddisAbabaDistrictCatalog
 import com.skilledservices.platform.profiles.application.OnboardingService
 import com.skilledservices.platform.profiles.application.ProfileService
 import io.swagger.v3.oas.annotations.Operation
@@ -17,6 +18,17 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
+
+@RestController
+@RequestMapping("/api/v1/districts")
+@Tag(name = "Addis Ababa districts")
+class DistrictController(
+    private val districtCatalog: AddisAbabaDistrictCatalog,
+) {
+    @GetMapping
+    @Operation(summary = "List the Addis Ababa districts available as customer service areas")
+    fun list(): List<DistrictResponse> = districtCatalog.districts.map { it.toResponse() }
+}
 
 @RestController
 @RequestMapping("/api/v1/customers/me")
