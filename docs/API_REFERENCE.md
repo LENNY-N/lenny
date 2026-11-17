@@ -92,7 +92,7 @@ Blocking restricts new messages, Direct Invitations, and Proposals. It never can
 
 | Method and path | Auth | Purpose and principal fields | Important state/errors |
 | --- | --- | --- | --- |
-| `GET /api/v1/categories` | Public | Active root categories with active children. Fresh databases seed ten Addis Ababa service roots with three children each. | Inactive categories are hidden; seeded rows remain administrator-managed. Amharic terminology requires final native-speaker/product review. |
+| `GET /api/v1/categories` | Public | Active root categories with active children. Fresh databases seed eight Addis Ababa service roots with three children each. | Inactive categories are hidden; seeded rows remain administrator-managed. Amharic terminology requires final native-speaker/product review. |
 | `GET /api/v1/categories/{categoryId}` | Public | One active category and children. | 404 for missing/inactive category. |
 | `GET /api/v1/admin/categories` | A | All categories, including inactive. | 403 for non-admin. |
 | `POST /api/v1/admin/categories` | A | `name`, optional localized name/description and `parentId`; returns category. | Supports roots and one child level; 409 duplicate. |

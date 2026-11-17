@@ -51,17 +51,16 @@ class PhoneOtpPostgresIntegrationTest {
     }
 
     @Test
-    fun `seeded Addis service catalog exposes ten practical roots and their subcategories`() {
+    fun `seeded Addis service catalog exposes eight practical roots and their subcategories`() {
         mockMvc.get("/api/v1/categories")
             .andExpect {
                 status { isOk() }
-                jsonPath("$", hasSize<Any>(10))
+                jsonPath("$", hasSize<Any>(8))
                 jsonPath("$[*].name.en") {
                     value(
                         containsInAnyOrder(
                             "Plumbing", "Electrical", "House Cleaning", "Carpentry", "Painting",
                             "Appliance Repair", "Air Conditioning/Refrigeration", "General Maintenance",
-                            "Pest Control", "Moving Services",
                         ),
                     )
                 }

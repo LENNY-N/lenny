@@ -140,7 +140,7 @@ Public, active-only browsing requires no access token:
 
 Each category contains one stable ID, `name.en`, `name.am`, an optional description, and `subcategories`. The hierarchy is intentionally limited to root category plus one subcategory level.
 
-Fresh databases contain ten practical root categories (Plumbing, Electrical, House Cleaning, Carpentry, Painting, Appliance Repair, Air Conditioning/Refrigeration, General Maintenance, Pest Control, and Moving Services), each with three subcategories. The rows are normal database records and remain editable by administrators. The Amharic service terminology is a reviewed engineering draft and should receive final native-speaker/product review before marketing use.
+Fresh databases contain eight practical root categories (Plumbing, Electrical, House Cleaning, Carpentry, Painting, Appliance Repair, Air Conditioning/Refrigeration, and General Maintenance), each with three subcategories. The rows are normal database records and remain editable by administrators. The Amharic service terminology is a reviewed engineering draft and should receive final native-speaker/product review before marketing use.
 
 Administrator operations require `ADMIN`:
 
