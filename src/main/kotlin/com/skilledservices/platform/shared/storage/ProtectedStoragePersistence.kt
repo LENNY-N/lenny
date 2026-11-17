@@ -24,6 +24,7 @@ interface ProtectedObjectJpaRepository : JpaRepository<ProtectedObjectEntity, UU
 class JpaProtectedObjectStore(private val repository: ProtectedObjectJpaRepository) : ProtectedObjectStore {
     override fun save(protectedObject: ProtectedObject) = repository.save(protectedObject.toEntity()).toDomain()
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
+    override fun deleteById(id: UUID) = repository.deleteById(id)
 }
 
 private fun ProtectedObjectEntity.toDomain() = ProtectedObject(id, storageKey, createdBy, createdAt)

@@ -65,6 +65,17 @@ Blocking restricts new messages, Direct Invitations, and Proposals. It never can
 | `PUT /api/v1/customers/me/profile` | C | Create/replace using `fullName`, current account `email`, optional E.164 `phone`, `preferredLanguage`, and a `serviceAreaId` from `GET /api/v1/districts`. | Email cannot be changed here; a changed phone becomes unverified. New free-form IDs are rejected. The former `bole-medhanialem` ID is canonicalized to `bole`; an existing legacy ID can be retained during unrelated profile edits. |
 | `GET /api/v1/customers/me/onboarding` | C | Return `setupStatus`, nested contact verification and setup requirements, actual marketplace-verification state and eligibility. | This is the canonical readiness projection. `verificationStatus` remains `PENDING`, `APPROVED`, or `REJECTED`; setup completion does not bypass approval. |
 
+## Profile photos
+
+| Method and path | Auth | Purpose and principal fields | Important state/errors |
+| --- | --- | --- | --- |
+| `PUT /api/v1/me/profile-photo` | C or P | Multipart upload with one binary part named `file`; returns `{ "profilePhotoUrl": "/api/v1/me/profile-photo?v=..." }`. JPEG and PNG are accepted up to the configured protected-upload limit (10 MiB by default). | A customer/provider profile must already exist. The backend verifies the declared type, image signature, decodability, and safe dimensions. Errors include 400 `PROFILE_PHOTO_INVALID`, 413 `PROFILE_PHOTO_TOO_LARGE`, and 415 `PROFILE_PHOTO_UNSUPPORTED_TYPE`. |
+| `GET /api/v1/me/profile-photo` | Owner | Stream the caller's current photo using its stored image media type. | Bearer token required; 404 `PROFILE_PHOTO_NOT_FOUND` when unset. Returned profile URLs include a cache-version query parameter but authorization still derives only from the token. |
+| `DELETE /api/v1/me/profile-photo` | Owner | Clear the photo reference and delete the protected object; returns 204. | Idempotent. Replacement/removal cleans up the prior object only after the database update commits. |
+| `GET /api/v1/providers/{providerId}/profile-photo` | Public | Stream the photo only when that provider passes the existing public-discovery gate. | Pending, rejected, inactive, category-less, or photo-less providers receive 404. No storage key, bucket URL, credential, email, or phone is exposed. |
+
+Customer and private provider profile responses return the versioned owner URL in `profilePhotoUrl`. Public provider search/detail responses return the versioned public URL and retain `profilePhotoAvailable` for older clients. Objects remain private in Supabase S3; bytes are delivered through these authorization-aware API endpoints.
+
 ## Provider profile, onboarding and availability
 
 | Method and path | Auth | Purpose and principal fields | Important state/errors |

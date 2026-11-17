@@ -10,6 +10,7 @@ import com.skilledservices.platform.profiles.application.ProviderAvailabilityCom
 import com.skilledservices.platform.profiles.application.ProviderProfileCommand
 import com.skilledservices.platform.profiles.application.ProviderProfileView
 import com.skilledservices.platform.profiles.application.ProviderOnboardingStatus
+import com.skilledservices.platform.profiles.application.ProfilePhotoUrls
 import com.skilledservices.platform.profiles.domain.ProviderAvailability
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
@@ -113,6 +114,9 @@ data class ProviderProfileResponse(
     val pricingSummary: String,
     val portfolioSummary: String?,
     val profilePhotoAvailable: Boolean,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
+    val profilePhotoUrl: String?,
     val setupComplete: Boolean,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -208,7 +212,7 @@ internal fun CustomerProfileView.toResponse() = CustomerProfileResponse(
     serviceAreaId = profile.serviceAreaId,
     serviceAreaName = profile.serviceAreaName,
     preferredLanguage = profile.preferredLanguage,
-    profilePhotoUrl = null,
+    profilePhotoUrl = profile.profilePhotoObjectId?.let(ProfilePhotoUrls::own),
     setupComplete = setupComplete,
     createdAt = profile.createdAt,
     updatedAt = profile.updatedAt,
@@ -227,6 +231,7 @@ internal fun ProviderProfileView.toResponse() = ProviderProfileResponse(
     pricingSummary = profile.pricingSummary,
     portfolioSummary = profile.portfolioSummary,
     profilePhotoAvailable = profile.profilePhotoObjectId != null,
+    profilePhotoUrl = profile.profilePhotoObjectId?.let(ProfilePhotoUrls::own),
     setupComplete = setupComplete,
     createdAt = profile.createdAt,
     updatedAt = profile.updatedAt,

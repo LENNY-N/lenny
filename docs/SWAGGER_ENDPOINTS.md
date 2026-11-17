@@ -48,6 +48,15 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 | `POST` | `/api/v1/customers/me/verification/submissions` | Customer | Multipart: `metadata: VerificationSubmissionRequest`, `files: binary[]`; lists match by position | `200 VerificationResponse` |
 | `POST` | `/api/v1/customers/me/category-suggestions` | Customer | `CategorySuggestionRequest` | `200 CategorySuggestionResponse` |
 
+## Profile photos
+
+| Method | Endpoint | Auth | Send | Successful response |
+| --- | --- | --- | --- | --- |
+| `PUT` | `/api/v1/me/profile-photo` | Customer or Provider | `multipart/form-data`, binary part `file` (`image/jpeg` or `image/png`) | `200 ProfilePhotoResponse` |
+| `GET` | `/api/v1/me/profile-photo` | Customer or Provider | — | `200` image bytes with `image/jpeg` or `image/png` |
+| `DELETE` | `/api/v1/me/profile-photo` | Customer or Provider | — | `204` |
+| `GET` | `/api/v1/providers/{providerId}/profile-photo` | Public, approved provider only | Path: `providerId`; optional response URL query `v` is cache versioning | `200` image bytes with `image/jpeg` or `image/png` |
+
 ## Customer service requests, proposals, and posting fees
 
 | Method | Endpoint | Auth | Send | Successful response |
@@ -228,7 +237,8 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 - `CustomerProfileResponse`: `{ accountId, fullName, email, emailVerified, phone?, phoneVerified, serviceAreaId, serviceAreaName, preferredLanguage, profilePhotoUrl?, setupComplete, createdAt, updatedAt }`
 - `DistrictResponse`: `{ id, name, city }`, where `city` is always `Addis Ababa`.
 - `CustomerOnboardingStatusResponse`: `{ role, accountStatus, setupStatus, setupComplete, marketplaceEligible, contactVerification, requirements, verificationStatus, verificationSubmittedAt? }`
-- `ProviderProfileResponse`: `{ accountId, fullName?, email, emailVerified, phone?, phoneVerified, professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary?, profilePhotoAvailable, setupComplete, createdAt, updatedAt }` (private authenticated endpoint only).
+- `ProviderProfileResponse`: `{ accountId, fullName?, email, emailVerified, phone?, phoneVerified, professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary?, profilePhotoAvailable, profilePhotoUrl?, setupComplete, createdAt, updatedAt }` (private authenticated endpoint only).
+- `ProfilePhotoResponse`: `{ profilePhotoUrl }`; the URL is an API delivery route, never a Supabase bucket/object URL.
 - `ProviderOnboardingStatusResponse`: `{ accountStatus, role, setupStatus, setupComplete, verificationStatus, verificationSubmittedAt?, marketplaceEligible, contactVerification, requirements }`
 - `PhoneOtpRequestedResponse`: `{ challengeId, expiresAt, resendAvailableAt }`; it never contains the OTP.
 - `ContactVerificationResponse`: `{ emailVerified, phoneVerified }`.
@@ -238,7 +248,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 
 - `CategoryResponse`: `{ id, parentId?, name: { en, am }, description?, active, subcategories[], createdAt, updatedAt }`
 - `CategorySuggestionResponse`: `{ suggestedCategoryId, name: { en, am }, confidence?, explanation?, advisory }`
-- `PublicProviderResponse`: `{ providerId, professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary?, profilePhotoAvailable, available, availability[], categories[], verificationApproved, averageRating?, ratingCount, profileUpdatedAt }`
+- `PublicProviderResponse`: `{ providerId, professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary?, profilePhotoAvailable, profilePhotoUrl?, available, availability[], categories[], verificationApproved, averageRating?, ratingCount, profileUpdatedAt }`
 - `PublicProviderReviewResponse`: `{ id, rating, comment?, reviewerLabel, createdAt }`
 
 ### Service requests and payments

@@ -16,11 +16,14 @@ data class DiscoverableProviderProfile(
     val serviceArea: String,
     val pricingSummary: String,
     val portfolioSummary: String?,
-    val profilePhotoAvailable: Boolean,
+    val profilePhotoObjectId: UUID?,
     val profileUpdatedAt: Instant,
     val available: Boolean,
     val availabilityRanges: List<AvailabilityRange>,
-)
+) {
+    val profilePhotoAvailable: Boolean
+        get() = profilePhotoObjectId != null
+}
 
 interface ProviderDiscoveryProfileQuery {
     fun findAll(): List<DiscoverableProviderProfile>
@@ -46,7 +49,7 @@ class ProfileBackedProviderDiscoveryQuery(
         schedule: com.skilledservices.platform.profiles.domain.ProviderAvailability?): DiscoverableProviderProfile {
         return DiscoverableProviderProfile(
             profile.accountId, profile.professionalDescription, profile.skills, profile.experienceYears,
-            profile.serviceArea, profile.pricingSummary, profile.portfolioSummary, profile.profilePhotoObjectId != null,
+            profile.serviceArea, profile.pricingSummary, profile.portfolioSummary, profile.profilePhotoObjectId,
             profile.updatedAt, schedule?.available == true, schedule?.ranges.orEmpty(),
         )
     }

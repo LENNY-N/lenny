@@ -5,6 +5,7 @@ import com.skilledservices.platform.marketplace.application.CategoryTree
 import com.skilledservices.platform.marketplace.application.CategoryUpdateCommand
 import com.skilledservices.platform.marketplace.application.PublicProvider
 import com.skilledservices.platform.marketplace.domain.ServiceCategory
+import com.skilledservices.platform.profiles.application.ProfilePhotoUrls
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
@@ -61,6 +62,7 @@ data class PublicProviderResponse(
     val pricingSummary: String,
     val portfolioSummary: String?,
     val profilePhotoAvailable: Boolean,
+    val profilePhotoUrl: String?,
     val available: Boolean,
     val availability: List<PublicAvailabilityRangeResponse>,
     val verificationApproved: Boolean,
@@ -78,7 +80,9 @@ internal fun CategoryTree.toResponse() = category.toResponse(subcategories.map {
 internal fun PublicProvider.toResponse() = PublicProviderResponse(
     profile.providerId, profile.professionalDescription, categories.map { it.toResponse() }, profile.skills,
     profile.experienceYears, profile.serviceArea, profile.pricingSummary, profile.portfolioSummary,
-    profile.profilePhotoAvailable, profile.available,
+    profile.profilePhotoAvailable,
+    profile.profilePhotoObjectId?.let { ProfilePhotoUrls.publicProvider(profile.providerId, it) },
+    profile.available,
     profile.availabilityRanges.map { PublicAvailabilityRangeResponse(it.dayOfWeek, it.startTime, it.endTime) },
     verificationApproved, averageRating, ratingCount, profile.profileUpdatedAt,
 )
