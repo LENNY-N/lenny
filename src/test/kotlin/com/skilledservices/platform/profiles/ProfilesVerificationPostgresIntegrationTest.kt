@@ -124,6 +124,7 @@ class ProfilesVerificationPostgresIntegrationTest {
 
         markEmailVerified(customer)
         markEmailVerified(otherCustomer)
+        markEmailVerified(provider)
 
         mockMvc.get("/api/v1/customers/me/onboarding") { bearer(customer.accessToken) }
             .andExpect {
@@ -234,6 +235,10 @@ class ProfilesVerificationPostgresIntegrationTest {
         }.andExpect {
             status { isOk() }
             jsonPath("$.setupComplete") { value(true) }
+            jsonPath("$.fullName") { value("Provider Test") }
+            jsonPath("$.email") { value(provider.account.email) }
+            jsonPath("$.emailVerified") { value(true) }
+            jsonPath("$.phoneVerified") { value(false) }
         }
         mockMvc.get("/api/v1/providers/me/profile") { bearer(otherProvider.accessToken) }
             .andExpect { status { isNotFound() } }
@@ -470,7 +475,7 @@ class ProfilesVerificationPostgresIntegrationTest {
     }
 
     private fun providerProfileJson(description: String, skill: String = "Plumbing") =
-        """{"professionalDescription":"$description","skills":["$skill"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential plumbing work"}"""
+        """{"fullName":"Provider Test","professionalDescription":"$description","skills":["$skill"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential plumbing work"}"""
 
     private fun customerProfileJson(
         customer: AuthResult,

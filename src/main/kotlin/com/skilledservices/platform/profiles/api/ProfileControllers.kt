@@ -73,7 +73,10 @@ class ProviderProfileController(
     fun getProfile(@AuthenticationPrincipal jwt: Jwt) = profileService.getProvider(jwt.accountId()).toResponse()
 
     @PutMapping("/profile")
-    @Operation(summary = "Create or replace the authenticated provider's private professional profile")
+    @Operation(
+        summary = "Create or replace the authenticated provider's private professional profile",
+        description = "Identity owns email and phone. Changing either clears that contact's verification; public discovery never returns them.",
+    )
     fun putProfile(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody request: ProviderProfileRequest) =
         profileService.putProvider(jwt.accountId(), request.toCommand()).toResponse()
 

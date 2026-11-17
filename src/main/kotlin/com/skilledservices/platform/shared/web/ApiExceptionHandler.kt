@@ -93,6 +93,20 @@ class ApiExceptionHandler {
         return problem(status, exception.code, exception.message ?: status.reasonPhrase, request)
     }
 
+    @ExceptionHandler(PhoneOtpException::class)
+    fun phoneOtp(exception: PhoneOtpException, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
+        val status = when (exception) {
+            is PhoneOtpRateLimitException, is PhoneOtpCooldownException, is PhoneOtpAttemptLimitException -> HttpStatus.TOO_MANY_REQUESTS
+            is PhoneOtpGatewayUnavailableException -> HttpStatus.BAD_GATEWAY
+            is PhoneOtpForbiddenException -> HttpStatus.FORBIDDEN
+            is PhoneOtpNotFoundException -> HttpStatus.NOT_FOUND
+            is PhoneOtpUsedException -> HttpStatus.CONFLICT
+            is PhoneOtpExpiredException -> HttpStatus.GONE
+            else -> HttpStatus.BAD_REQUEST
+        }
+        return problem(status, exception.otpCode, exception.message ?: status.reasonPhrase, request)
+    }
+
     @ExceptionHandler(DataIntegrityViolationException::class)
     fun constraintViolation(request: HttpServletRequest): ResponseEntity<ProblemDetail> =
         problem(

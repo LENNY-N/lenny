@@ -36,6 +36,7 @@ class CustomerProfileEntity(
 @Table(name = "provider_profiles")
 class ProviderProfileEntity(
     @Id @Column(name = "account_id") var accountId: UUID,
+    @Column(name = "full_name", length = 160) var fullName: String?,
     @Column(name = "professional_description", nullable = false, length = 4000)
     var professionalDescription: String,
     @ElementCollection(fetch = FetchType.EAGER)
@@ -80,11 +81,11 @@ private fun CustomerProfile.toEntity() = CustomerProfileEntity(
 )
 
 private fun ProviderProfileEntity.toDomain() = ProviderProfile(
-    accountId, professionalDescription, skills.toSet(), experienceYears, serviceArea, pricingSummary,
+    accountId, fullName, professionalDescription, skills.toSet(), experienceYears, serviceArea, pricingSummary,
     portfolioSummary, profilePhotoObjectId, setupComplete, createdAt, updatedAt,
 )
 
 private fun ProviderProfile.toEntity() = ProviderProfileEntity(
-    accountId, professionalDescription, skills.toMutableSet(), experienceYears, serviceArea, pricingSummary,
+    accountId, fullName, professionalDescription, skills.toMutableSet(), experienceYears, serviceArea, pricingSummary,
     portfolioSummary, profilePhotoObjectId, setupComplete, createdAt, updatedAt,
 )

@@ -14,15 +14,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.UUID
 
-data class OnboardingStatus(
-    val accountStatus: AccountStatus,
-    val role: AccountRole,
-    val setupComplete: Boolean,
-    val verificationStatus: MarketplaceVerificationStatus,
-    val verificationSubmittedAt: Instant?,
-    val marketplaceEligible: Boolean,
-)
-
 enum class SetupStatus { NOT_STARTED, IN_PROGRESS, COMPLETE }
 
 data class ContactVerificationStatus(
@@ -48,6 +39,27 @@ data class CustomerOnboardingStatus(
     val marketplaceEligible: Boolean,
     val contactVerification: ContactVerificationStatus,
     val requirements: CustomerSetupRequirements,
+    val verificationStatus: MarketplaceVerificationStatus,
+    val verificationSubmittedAt: Instant?,
+)
+
+data class ProviderSetupRequirements(
+    val fullNameProvided: Boolean,
+    val professionalProfileProvided: Boolean,
+    val requiredContactVerified: Boolean,
+) {
+    val complete: Boolean
+        get() = fullNameProvided && professionalProfileProvided && requiredContactVerified
+}
+
+data class ProviderOnboardingStatus(
+    val accountStatus: AccountStatus,
+    val role: AccountRole,
+    val setupStatus: SetupStatus,
+    val setupComplete: Boolean,
+    val marketplaceEligible: Boolean,
+    val contactVerification: ContactVerificationStatus,
+    val requirements: ProviderSetupRequirements,
     val verificationStatus: MarketplaceVerificationStatus,
     val verificationSubmittedAt: Instant?,
 )
@@ -93,25 +105,36 @@ class OnboardingService(
     }
 
     @Transactional(readOnly = true)
-    fun provider(accountId: UUID): OnboardingStatus =
-        status(accountId, AccountRole.SERVICE_PROVIDER, MarketplaceSubjectType.PROVIDER)
-
-    private fun status(accountId: UUID, role: AccountRole, subjectType: MarketplaceSubjectType): OnboardingStatus {
-        if (!identityAccountQuery.hasRole(accountId, role)) throw ProfileRoleRequiredException()
+    fun provider(accountId: UUID): ProviderOnboardingStatus {
+        if (!identityAccountQuery.hasRole(accountId, AccountRole.SERVICE_PROVIDER)) throw ProfileRoleRequiredException()
         val accountStatus = identityAccountQuery.accountStatus(accountId) ?: throw ProfileRoleRequiredException()
-        val verification = verificationStore.findByAccountIdAndSubjectType(accountId, subjectType)
+        val contact = identityAccountQuery.accountContact(accountId) ?: throw ProfileRoleRequiredException()
+        val profile = providerProfileStore.findByAccountId(accountId)
+        val verification = verificationStore.findByAccountIdAndSubjectType(accountId, MarketplaceSubjectType.PROVIDER)
             ?: throw com.skilledservices.platform.profiles.domain.VerificationNotFoundException()
-        val setupComplete = when (role) {
-            AccountRole.SERVICE_PROVIDER -> providerProfileStore.findByAccountId(accountId)?.setupComplete == true
-            AccountRole.CUSTOMER, AccountRole.ADMIN -> false
-        }
-        return OnboardingStatus(
+        val requirements = ProviderSetupRequirements(
+            fullNameProvided = !profile?.fullName.isNullOrBlank(),
+            professionalProfileProvided = profile != null && profile.professionalDescription.isNotBlank() &&
+                profile.skills.isNotEmpty() && profile.serviceArea.isNotBlank() && profile.pricingSummary.isNotBlank(),
+            requiredContactVerified = contact.requiredContactVerified,
+        )
+        val anyProgress = requirements.fullNameProvided || requirements.professionalProfileProvided ||
+            requirements.requiredContactVerified
+        return ProviderOnboardingStatus(
             accountStatus = accountStatus,
-            role = role,
-            setupComplete = setupComplete,
+            role = AccountRole.SERVICE_PROVIDER,
+            setupStatus = when {
+                requirements.complete -> SetupStatus.COMPLETE
+                anyProgress -> SetupStatus.IN_PROGRESS
+                else -> SetupStatus.NOT_STARTED
+            },
+            setupComplete = requirements.complete,
+            marketplaceEligible = verification.status == MarketplaceVerificationStatus.APPROVED,
+            contactVerification = ContactVerificationStatus(contact.emailVerified, contact.phoneVerified),
+            requirements = requirements,
             verificationStatus = verification.status,
             verificationSubmittedAt = verification.submittedAt,
-            marketplaceEligible = verification.status == MarketplaceVerificationStatus.APPROVED,
         )
     }
+
 }
