@@ -91,3 +91,8 @@ platform:
     password: ${DEV_ADMIN_PASSWORD:}
   google-auth:
     allowed-client-ids: ${GOOGLE_ALLOWED_CLIENT_IDS:}
+  sms:
+    tera:
+      base-url: ${TERA_SMS_BASE_URL:https://sms.tera.et}
+      api-key: ${TERA_SMS_API_KEY:}
+      device-id: ${TERA_SMS_DEVICE_ID:}

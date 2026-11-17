@@ -17,6 +17,7 @@ data class CustomerProfile(
 
 data class ProviderProfile(
     val accountId: UUID,
+    val fullName: String?,
     val professionalDescription: String,
     val skills: Set<String>,
     val experienceYears: Int,

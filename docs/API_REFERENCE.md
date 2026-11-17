@@ -26,6 +26,8 @@ Protected calls use `Authorization: Bearer <access-token>`. `C` means `CUSTOMER`
 | `POST /api/v1/auth/logout` | Bearer, any role | Revokes the refresh session identified by the JWT; no body, 204 response. | A revoked refresh token cannot rotate again. |
 | `GET /api/v1/me` | Bearer, any role | Returns authenticated account identity, contact verification, roles and marketplace-verification state. | Subject always comes from JWT; never returns password/token hashes. |
 | `POST /api/v1/me/auth-identities/google` | Bearer, any role | Link a verified matching-email Google identity to the current account. | 400 email mismatch; 409 identity already linked. |
+| `POST /api/v1/me/contact-verification/phone/otp` | Bearer, any role | Submit one six-digit OTP to the account's current E.164 phone; returns challenge/expiry/cooldown metadata only. | 202 means gateway queue acceptance only; 429 cooldown/rate limit; 502 gateway failure. |
+| `POST /api/v1/me/contact-verification/phone/otp/verify` | Bearer, any role | Verify `{challengeId, code}` for the owning account/current phone. | Five-minute expiry, five attempts, one-time use; only success sets `phoneVerified=true`. |
 
 See [`AUTHENTICATION.md`](AUTHENTICATION.md) for examples and the full session model. Google is an identity provider only; the platform session remains authoritative.
 
@@ -67,9 +69,9 @@ Blocking restricts new messages, Direct Invitations, and Proposals. It never can
 
 | Method and path | Auth | Purpose and principal fields | Important state/errors |
 | --- | --- | --- | --- |
-| `GET /api/v1/providers/me/profile` | P | Return caller's private professional profile. | 404 when absent. |
-| `PUT /api/v1/providers/me/profile` | P | Create/replace `professionalDescription`, `skills`, `experienceYears`, `serviceArea`, `pricingSummary`, and optional `portfolioSummary`. | Private contact/exact-location fields do not enter public projections. |
-| `GET /api/v1/providers/me/onboarding` | P | Return setup, verification and marketplace-eligibility flags. | Canonical provider readiness projection. |
+| `GET /api/v1/providers/me/profile` | P | Return caller's private professional profile plus identity-owned email/phone verification state and profile-owned `fullName`. | 404 when absent; these private contact fields never enter public discovery. |
+| `PUT /api/v1/providers/me/profile` | P | Create/replace professional fields and optionally `fullName`, `email`, and E.164 `phone`. | Older bodies remain valid. Identity owns email/phone; uniqueness is enforced and a changed contact becomes unverified. |
+| `GET /api/v1/providers/me/onboarding` | P | Return setup status, separate contact verification, requirements, marketplace review and eligibility. | Either verified contact satisfies contact setup; public eligibility still requires independent administrator approval. |
 | `GET /api/v1/providers/me/availability` | P | Weekly schedule with `available` and day/time `ranges`. | Unset schedule is returned as unavailable. |
 | `PUT /api/v1/providers/me/availability` | P | Replace the complete weekly availability document. | Validates non-overlap and time ranges; 400 on invalid schedule. |
 
@@ -90,7 +92,7 @@ Blocking restricts new messages, Direct Invitations, and Proposals. It never can
 
 | Method and path | Auth | Purpose and principal fields | Important state/errors |
 | --- | --- | --- | --- |
-| `GET /api/v1/categories` | Public | Active root categories with active children. | Inactive categories are hidden. |
+| `GET /api/v1/categories` | Public | Active root categories with active children. Fresh databases seed ten Addis Ababa service roots with three children each. | Inactive categories are hidden; seeded rows remain administrator-managed. Amharic terminology requires final native-speaker/product review. |
 | `GET /api/v1/categories/{categoryId}` | Public | One active category and children. | 404 for missing/inactive category. |
 | `GET /api/v1/admin/categories` | A | All categories, including inactive. | 403 for non-admin. |
 | `POST /api/v1/admin/categories` | A | `name`, optional localized name/description and `parentId`; returns category. | Supports roots and one child level; 409 duplicate. |

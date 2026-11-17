@@ -23,6 +23,8 @@ class JpaAccountStore(
 
     override fun findById(id: UUID): Account? = repository.findById(id).orElse(null)?.toDomain()
 
+    override fun findByIdForUpdate(id: UUID): Account? = repository.findByIdForUpdate(id)?.toDomain()
+
     override fun findStatuses(ids: Set<UUID>) = if (ids.isEmpty()) emptyMap() else
         repository.findStatuses(ids).associate { it.getId() to it.getStatus() }
 

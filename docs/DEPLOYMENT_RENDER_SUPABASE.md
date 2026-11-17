@@ -94,6 +94,8 @@ Only the deployed API base URL and Google OAuth client IDs are frontend-safe. Da
 | `SUPABASE_S3_SECRET_KEY` | Yes | **Secret** | Server S3 secret access key |
 | `SUPABASE_STORAGE_BUCKET` | Yes | Backend-only | `lenny-protected` |
 | `GOOGLE_ALLOWED_CLIENT_IDS` | Optional | Backend config | Comma-separated web/Android/iOS OAuth client IDs |
+| `TERA_SMS_API_KEY` | Phone OTP | **Secret** | Newly rotated Tera gateway API key; never expose to a client or log |
+| `TERA_SMS_DEVICE_ID` | Phone OTP | Backend-only | Tera device ID authorized by the rotated key |
 | `SPRING_AI_CHAT_MODEL` | Yes | Non-secret | `none` unless AI is deliberately enabled |
 | `OPENAI_API_KEY` | AI only | **Secret** | Required only when chat model is `openai` |
 | `OPENAI_CHAT_MODEL` | AI only | Non-secret | Model identifier, for example `gpt-5-mini` |
@@ -119,6 +121,20 @@ Do not use `*`; credentialed wildcard CORS is rejected during startup.
 
 Supply every OAuth client ID whose Google ID tokens may be exchanged: web, Android, and/or iOS. Google remains an identity source only; successful exchange returns platform JWT and refresh tokens. With no allowlist, native authentication starts normally and Google authentication fails closed.
 
+### Tera SMS phone OTP
+
+Set `TERA_SMS_API_KEY` and `TERA_SMS_DEVICE_ID` only in Render's secret environment. The base URL defaults to `https://sms.tera.et`; do not override it in staging/production. Missing credentials fail only OTP submission and do not prevent normal application startup. The backend sends one recipient per request and never returns or logs the code.
+
+To perform one controlled real-SMS check after deployment:
+
+1. Rotate the Tera key, configure the two Render variables, and redeploy.
+2. Use a dedicated test account and a controlled Ethiopian E.164 number; save that phone through its authenticated profile.
+3. Request one OTP, copy `challengeId`, and obtain the code only from the controlled handset.
+4. Verify once and confirm `/api/v1/me` reports `phoneVerified=true`; retry the same challenge and confirm a conflict.
+5. Inspect logs for request IDs/status only—never the API key, message body, phone, or OTP—then rotate/remove test credentials if they were temporary.
+
+Automated tests replace the delivery port and never contact Tera.
+
 ### Spring AI
 
 AI is optional. `SPRING_AI_CHAT_MODEL=none` requires no API key and the application starts without a `ChatModel`. If deliberately set to `openai`, supply `OPENAI_API_KEY`. The category suggestion remains advisory.
@@ -139,7 +155,7 @@ The existing bootstrap is opt-in, BCrypt-hashes the supplied password, creates t
 
 On the first startup against an empty database:
 
-1. Flyway creates `flyway_schema_history` and applies V1 through V12.
+1. Flyway creates `flyway_schema_history` and applies V1 through V14.
 2. Hibernate starts only if schema validation succeeds.
 3. Render marks the service healthy only when `/actuator/health` returns `UP`.
 
@@ -151,7 +167,7 @@ FROM flyway_schema_history
 ORDER BY installed_rank;
 ```
 
-Confirm the latest version is `12`, every row has `success=true`, startup logs contain no Flyway/Hibernate validation error, and the health endpoint is `UP`. Do not manually recreate or edit migration-managed tables.
+Confirm the latest version is `14`, every row has `success=true`, startup logs contain no Flyway/Hibernate validation error, and the health endpoint is `UP`. Do not manually recreate or edit migration-managed tables.
 
 ## 5. Staging smoke test
 

@@ -17,16 +17,23 @@ Provider example:
 {
   "accountStatus": "ACTIVE",
   "role": "SERVICE_PROVIDER",
+  "setupStatus": "COMPLETE",
   "setupComplete": true,
   "verificationStatus": "PENDING",
   "verificationSubmittedAt": "2026-11-06T09:00:00Z",
-  "marketplaceEligible": false
+  "marketplaceEligible": false,
+  "contactVerification": { "emailVerified": true, "phoneVerified": false },
+  "requirements": {
+    "fullNameProvided": true,
+    "professionalProfileProvided": true,
+    "requiredContactVerified": true
+  }
 }
 ```
 
 `setupComplete` never implies verification approval. A provider remains private/ineligible while `PENDING` or `REJECTED`.
 
-Customer onboarding additionally returns `setupStatus` (`NOT_STARTED`, `IN_PROGRESS`, or `COMPLETE`), `contactVerification`, and the four `requirements` flags. Its `verificationStatus` remains the real marketplace review state; it is not reported as `NOT_REQUIRED` while customer marketplace actions still require approval.
+Customer and provider onboarding return `setupStatus` (`NOT_STARTED`, `IN_PROGRESS`, or `COMPLETE`), separate `emailVerified`/`phoneVerified` flags, and explicit requirements. `requiredContactVerified` is true when either email or phone is verified. A Google-verified email counts; merely supplying a phone does not. Marketplace `APPROVED` remains separate and is still required for public provider discovery.
 
 ## Profiles and availability
 
@@ -39,7 +46,18 @@ Customer onboarding additionally returns `setupStatus` (`NOT_STARTED`, `IN_PROGR
 
 Populate the customer district selector from `GET /districts`. It returns exactly the 11 Addis Ababa district-level areas as `{id, name, city}` in display order. Submit the selected `id` as `serviceAreaId`; do not submit a neighborhood label or free-form location.
 
-Customer profile PUT accepts `fullName`, the authenticated account `email`, optional E.164 `phone`, `preferredLanguage`, and the selected district `serviceAreaId`. Email is an identity assertion and cannot be changed through the profile endpoint. Adding or replacing a phone resets `phoneVerified` to false. GET composes these profile fields with identity-owned contact verification and returns the district display name as `serviceAreaName`. Exact job addresses must still be collected by the Service Request workflow. Provider profile fields are private until discovery code checks provider eligibility.
+Customer profile PUT accepts `fullName`, the authenticated account `email`, optional E.164 `phone`, `preferredLanguage`, and the selected district `serviceAreaId`. Email is an identity assertion and cannot be changed through the customer profile endpoint. Adding or replacing a phone resets `phoneVerified` to false. GET composes these profile fields with identity-owned contact verification and returns the district display name as `serviceAreaName`.
+
+Provider profile PUT additionally accepts optional `fullName`, `email`, and E.164 `phone`. They are optional so older clients remain valid. Identity remains authoritative for email/phone; changing either clears only that contact's verification and uniqueness is enforced. The private GET returns those contact fields and verification flags. Public discovery responses remain structurally unchanged and never expose email or phone.
+
+## Phone OTP verification
+
+1. Save the E.164 phone on the authenticated profile.
+2. `POST /me/contact-verification/phone/otp` with `{ "phone": "+251..." }`.
+3. Store the returned `challengeId`; the response never contains the code.
+4. `POST /me/contact-verification/phone/otp/verify` with `{ "challengeId": "...", "code": "123456" }`.
+
+Codes expire in five minutes, may be used once, and are tied to both the authenticated account and its current phone. Respect `resendAvailableAt`; the backend also enforces attempt and hourly account/phone limits. A `202` request response means Tera accepted the SMS for queuing, not that the handset received it and not that the phone is verified.
 
 Compatibility: the former documented `bole-medhanialem` request value is accepted and stored as canonical `bole`. Existing profiles with any other legacy service-area ID remain readable and may retain that same value during unrelated edits, but changing the area requires selecting a canonical ID from `GET /districts`.
 
@@ -121,6 +139,8 @@ Public, active-only browsing requires no access token:
 - `GET /categories/{categoryId}`
 
 Each category contains one stable ID, `name.en`, `name.am`, an optional description, and `subcategories`. The hierarchy is intentionally limited to root category plus one subcategory level.
+
+Fresh databases contain ten practical root categories (Plumbing, Electrical, House Cleaning, Carpentry, Painting, Appliance Repair, Air Conditioning/Refrigeration, General Maintenance, Pest Control, and Moving Services), each with three subcategories. The rows are normal database records and remain editable by administrators. The Amharic service terminology is a reviewed engineering draft and should receive final native-speaker/product review before marketing use.
 
 Administrator operations require `ADMIN`:
 

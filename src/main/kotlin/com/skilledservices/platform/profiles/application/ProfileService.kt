@@ -31,6 +31,9 @@ data class CustomerProfileView(
 )
 
 data class ProviderProfileCommand(
+    val fullName: String?,
+    val email: String?,
+    val phone: String?,
     val professionalDescription: String,
     val skills: Set<String>,
     val experienceYears: Int,
@@ -38,6 +41,15 @@ data class ProviderProfileCommand(
     val pricingSummary: String,
     val portfolioSummary: String?,
 )
+
+data class ProviderProfileView(
+    val profile: ProviderProfile,
+    val contact: AccountContactSnapshot,
+    val setupComplete: Boolean,
+) {
+    val serviceArea: String
+        get() = profile.serviceArea
+}
 
 @Service
 class ProfileService(
@@ -90,14 +102,18 @@ class ProfileService(
     }
 
     @Transactional(readOnly = true)
-    fun getProvider(accountId: UUID): ProviderProfile {
+    fun getProvider(accountId: UUID): ProviderProfileView {
         requireRole(accountId, AccountRole.SERVICE_PROVIDER)
-        return providerStore.findByAccountId(accountId) ?: throw ProfileNotFoundException()
+        val profile = providerStore.findByAccountId(accountId) ?: throw ProfileNotFoundException()
+        val contact = identityAccountQuery.accountContact(accountId) ?: throw ProfileRoleRequiredException()
+        return profile.toView(contact)
     }
 
     @Transactional
-    fun putProvider(accountId: UUID, command: ProviderProfileCommand): ProviderProfile {
+    fun putProvider(accountId: UUID, command: ProviderProfileCommand): ProviderProfileView {
         requireRole(accountId, AccountRole.SERVICE_PROVIDER)
+        val existing = providerStore.findByAccountId(accountId)
+        val fullName = command.fullName?.let { cleanRequired(it, "fullName", 2, 160) } ?: existing?.fullName
         val description = cleanRequired(command.professionalDescription, "professionalDescription", 20, 4000)
         val area = cleanRequired(command.serviceArea, "serviceArea", 2, 160)
         val pricing = cleanRequired(command.pricingSummary, "pricingSummary", 2, 1000)
@@ -107,11 +123,13 @@ class ProfileService(
         val portfolio = command.portfolioSummary?.trim()?.takeIf { it.isNotEmpty() }
         if (portfolio != null && portfolio.length > 4000) throw ProfileInvalidException("portfolioSummary must not exceed 4000 characters")
 
-        val existing = providerStore.findByAccountId(accountId)
+        val contact = identityContactService.updateProviderContact(accountId, command.email, command.phone)
         val now = clock.instant()
-        return providerStore.save(
+        val setupComplete = !fullName.isNullOrBlank() && contact.requiredContactVerified
+        val saved = providerStore.save(
             ProviderProfile(
                 accountId = accountId,
+                fullName = fullName,
                 professionalDescription = description,
                 skills = skills,
                 experienceYears = command.experienceYears,
@@ -119,11 +137,12 @@ class ProfileService(
                 pricingSummary = pricing,
                 portfolioSummary = portfolio,
                 profilePhotoObjectId = existing?.profilePhotoObjectId,
-                setupComplete = true,
+                setupComplete = setupComplete,
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
             ),
         )
+        return saved.toView(contact)
     }
 
     private fun requireRole(accountId: UUID, role: AccountRole) {
@@ -139,6 +158,9 @@ class ProfileService(
     private fun CustomerProfile.toView(contact: AccountContactSnapshot): CustomerProfileView =
         CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact))
 
+    private fun ProviderProfile.toView(contact: AccountContactSnapshot): ProviderProfileView =
+        ProviderProfileView(this, contact, isProviderSetupComplete(this, contact))
+
 }
 
 internal fun isCustomerSetupComplete(profile: CustomerProfile?, contact: AccountContactSnapshot): Boolean =
@@ -146,4 +168,13 @@ internal fun isCustomerSetupComplete(profile: CustomerProfile?, contact: Account
         profile.fullName.isNotBlank() &&
         profile.serviceAreaId.isNotBlank() &&
         profile.preferredLanguage.isNotBlank() &&
+        contact.requiredContactVerified
+
+internal fun isProviderSetupComplete(profile: ProviderProfile?, contact: AccountContactSnapshot): Boolean =
+    profile != null &&
+        !profile.fullName.isNullOrBlank() &&
+        profile.professionalDescription.isNotBlank() &&
+        profile.skills.isNotEmpty() &&
+        profile.serviceArea.isNotBlank() &&
+        profile.pricingSummary.isNotBlank() &&
         contact.requiredContactVerified

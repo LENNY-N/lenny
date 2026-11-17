@@ -6,11 +6,11 @@ import com.skilledservices.platform.profiles.application.AddisAbabaDistrict
 import com.skilledservices.platform.profiles.application.CustomerProfileCommand
 import com.skilledservices.platform.profiles.application.CustomerProfileView
 import com.skilledservices.platform.profiles.application.CustomerOnboardingStatus
-import com.skilledservices.platform.profiles.application.OnboardingStatus
 import com.skilledservices.platform.profiles.application.ProviderAvailabilityCommand
 import com.skilledservices.platform.profiles.application.ProviderProfileCommand
+import com.skilledservices.platform.profiles.application.ProviderProfileView
+import com.skilledservices.platform.profiles.application.ProviderOnboardingStatus
 import com.skilledservices.platform.profiles.domain.ProviderAvailability
-import com.skilledservices.platform.profiles.domain.ProviderProfile
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
@@ -74,6 +74,15 @@ data class CustomerProfileResponse(
 )
 
 data class ProviderProfileRequest(
+    @field:Size(min = 2, max = 160)
+    @field:Schema(example = "Sara Tadesse", description = "Optional for backward compatibility; required to complete onboarding")
+    val fullName: String? = null,
+    @field:Email @field:Size(max = 320)
+    @field:Schema(example = "provider@example.com", description = "Changing it clears email verification")
+    val email: String? = null,
+    @field:Pattern(regexp = "^\\+[1-9][0-9]{7,14}$", message = "must use E.164 format, for example +251911234567")
+    @field:Schema(example = "+251911234567", description = "Changing it clears phone verification")
+    val phone: String? = null,
     @field:NotBlank @field:Size(min = 20, max = 4000)
     val professionalDescription: String,
     @field:NotEmpty @field:Size(max = 30)
@@ -90,6 +99,13 @@ data class ProviderProfileRequest(
 
 data class ProviderProfileResponse(
     val accountId: UUID,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    val fullName: String?,
+    val email: String,
+    val emailVerified: Boolean,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    val phone: String?,
+    val phoneVerified: Boolean,
     val professionalDescription: String,
     val skills: Set<String>,
     val experienceYears: Int,
@@ -129,13 +145,22 @@ data class ProviderAvailabilityResponse(
     val updatedAt: Instant?,
 )
 
-data class OnboardingStatusResponse(
+data class ProviderSetupRequirementsResponse(
+    val fullNameProvided: Boolean,
+    val professionalProfileProvided: Boolean,
+    val requiredContactVerified: Boolean,
+)
+
+data class ProviderOnboardingStatusResponse(
     val accountStatus: String,
     val role: String,
+    val setupStatus: String,
     val setupComplete: Boolean,
     val verificationStatus: String,
     val verificationSubmittedAt: Instant?,
     val marketplaceEligible: Boolean,
+    val contactVerification: ContactVerificationStatusResponse,
+    val requirements: ProviderSetupRequirementsResponse,
 )
 
 data class ContactVerificationStatusResponse(
@@ -168,7 +193,7 @@ internal fun CustomerProfileRequest.toCommand() =
     CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId)
 internal fun AddisAbabaDistrict.toResponse() = DistrictResponse(id, name)
 internal fun ProviderProfileRequest.toCommand() = ProviderProfileCommand(
-    professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
+    fullName, email, phone, professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
 )
 internal fun ProviderAvailabilityRequest.toCommand() = ProviderAvailabilityCommand(
     available, ranges.map { AvailabilityRangeCommand(it.dayOfWeek, it.startTime, it.endTime) },
@@ -188,17 +213,28 @@ internal fun CustomerProfileView.toResponse() = CustomerProfileResponse(
     createdAt = profile.createdAt,
     updatedAt = profile.updatedAt,
 )
-internal fun ProviderProfile.toResponse() = ProviderProfileResponse(
-    accountId, professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
-    profilePhotoObjectId != null, setupComplete, createdAt, updatedAt,
+internal fun ProviderProfileView.toResponse() = ProviderProfileResponse(
+    accountId = profile.accountId,
+    fullName = profile.fullName,
+    email = contact.email,
+    emailVerified = contact.emailVerified,
+    phone = contact.phone,
+    phoneVerified = contact.phoneVerified,
+    professionalDescription = profile.professionalDescription,
+    skills = profile.skills,
+    experienceYears = profile.experienceYears,
+    serviceArea = profile.serviceArea,
+    pricingSummary = profile.pricingSummary,
+    portfolioSummary = profile.portfolioSummary,
+    profilePhotoAvailable = profile.profilePhotoObjectId != null,
+    setupComplete = setupComplete,
+    createdAt = profile.createdAt,
+    updatedAt = profile.updatedAt,
 )
 internal fun ProviderAvailability?.toResponse() = ProviderAvailabilityResponse(
     available = this?.available ?: false,
     ranges = this?.ranges?.map { AvailabilityRangeResponse(it.id, it.dayOfWeek, it.startTime, it.endTime) } ?: emptyList(),
     updatedAt = this?.updatedAt,
-)
-internal fun OnboardingStatus.toResponse() = OnboardingStatusResponse(
-    accountStatus.name, role.name, setupComplete, verificationStatus.name, verificationSubmittedAt, marketplaceEligible,
 )
 internal fun CustomerOnboardingStatus.toResponse() = CustomerOnboardingStatusResponse(
     role = role.name,
@@ -218,4 +254,19 @@ internal fun CustomerOnboardingStatus.toResponse() = CustomerOnboardingStatusRes
     ),
     verificationStatus = verificationStatus.name,
     verificationSubmittedAt = verificationSubmittedAt,
+)
+internal fun ProviderOnboardingStatus.toResponse() = ProviderOnboardingStatusResponse(
+    accountStatus = accountStatus.name,
+    role = role.name,
+    setupStatus = setupStatus.name,
+    setupComplete = setupComplete,
+    verificationStatus = verificationStatus.name,
+    verificationSubmittedAt = verificationSubmittedAt,
+    marketplaceEligible = marketplaceEligible,
+    contactVerification = ContactVerificationStatusResponse(contactVerification.emailVerified, contactVerification.phoneVerified),
+    requirements = ProviderSetupRequirementsResponse(
+        requirements.fullNameProvided,
+        requirements.professionalProfileProvided,
+        requirements.requiredContactVerified,
+    ),
 )

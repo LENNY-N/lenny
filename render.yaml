@@ -40,6 +40,10 @@ services:
         value: lenny-protected
       - key: GOOGLE_ALLOWED_CLIENT_IDS
         sync: false
+      - key: TERA_SMS_API_KEY
+        sync: false
+      - key: TERA_SMS_DEVICE_ID
+        sync: false
       - key: SPRING_AI_CHAT_MODEL
         value: none
       - key: POSTING_FEE_PROVIDER

@@ -51,7 +51,7 @@ class MarketplaceRequestsPostgresIntegrationTest {
     @Test
     fun `categories discovery invitations drafts attachments and privacy work end to end`() {
         val admin = createAdmin()
-        val plumbing = createCategory(admin.token, "Plumbing", "የቧንቧ ሥራ")
+        val plumbing = UUID.fromString("10000000-0000-4000-8000-000000000001")
         val repairs = createCategory(admin.token, "Plumbing Repairs", "የቧንቧ ጥገና", plumbing)
         val inactive = createCategory(admin.token, "Legacy Plumbing", "የቀድሞ ቧንቧ")
 
@@ -101,9 +101,11 @@ class MarketplaceRequestsPostgresIntegrationTest {
 
         mockMvc.get("/api/v1/categories").andExpect {
             status { isOk() }
-            jsonPath("$[0].name.en") { value("Plumbing") }
-            jsonPath("$[0].name.am") { value("የቧንቧ ሥራ") }
-            jsonPath("$[0].subcategories[0].id") { value(repairs.toString()) }
+            jsonPath("$[?(@.id == '$plumbing')].name.en") { value(org.hamcrest.Matchers.contains("Plumbing")) }
+            jsonPath("$[?(@.id == '$plumbing')].name.am") { value(org.hamcrest.Matchers.contains("የቧንቧ ሥራ")) }
+            jsonPath("$[?(@.id == '$plumbing')].subcategories[*].id") {
+                value(org.hamcrest.Matchers.hasItem(repairs.toString()))
+            }
             content { string(not(org.hamcrest.Matchers.containsString("Legacy Plumbing"))) }
         }
 

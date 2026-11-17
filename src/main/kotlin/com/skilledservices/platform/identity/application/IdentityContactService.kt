@@ -45,6 +45,28 @@ class IdentityContactService(
             ),
         ).toContactSnapshot()
     }
+
+    @Transactional
+    fun updateProviderContact(accountId: UUID, requestedEmail: String?, requestedPhone: String?): AccountContactSnapshot {
+        val account = accountStore.findByIdForUpdate(accountId) ?: throw AccountNotFoundException()
+        val email = requestedEmail?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: account.email
+        val phone = requestedPhone?.trim()?.takeIf { it.isNotEmpty() } ?: account.phone
+        val emailChanged = email != account.email
+        val phoneChanged = phone != account.phone
+        if (!emailChanged && !phoneChanged) return account.toContactSnapshot()
+        if (emailChanged && accountStore.existsByEmail(email)) throw DuplicateContactException("email address")
+        if (phoneChanged && phone != null && accountStore.existsByPhone(phone)) throw DuplicateContactException("phone number")
+
+        return accountStore.save(
+            account.copy(
+                email = email,
+                phone = phone,
+                emailVerified = if (emailChanged) false else account.emailVerified,
+                phoneVerified = if (phoneChanged) false else account.phoneVerified,
+                updatedAt = clock.instant(),
+            ),
+        ).toContactSnapshot()
+    }
 }
 
 internal fun com.skilledservices.platform.identity.domain.Account.toContactSnapshot() = AccountContactSnapshot(

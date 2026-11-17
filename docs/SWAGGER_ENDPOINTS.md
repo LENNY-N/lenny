@@ -24,6 +24,8 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 | `POST` | `/api/v1/auth/logout` | Bearer | — | `204 No Content` |
 | `GET` | `/api/v1/me` | Bearer | — | `200 AccountResponse` |
 | `POST` | `/api/v1/me/auth-identities/google` | Bearer | `GoogleLinkRequest` | `200 ExternalIdentityResponse` |
+| `POST` | `/api/v1/me/contact-verification/phone/otp` | Bearer | `{ phone }` matching the account's current E.164 phone | `202 PhoneOtpRequestedResponse` |
+| `POST` | `/api/v1/me/contact-verification/phone/otp/verify` | Bearer | `{ challengeId, code }` | `200 ContactVerificationResponse` |
 
 ## Service categories
 
@@ -181,7 +183,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 - `GoogleAuthRequest`: `{ idToken, requestedRole?, phone? }`
 - `GoogleLinkRequest`: `{ idToken }`
 - `CustomerProfileRequest`: `{ fullName, email, phone?, preferredLanguage, serviceAreaId }`. New selections must come from `GET /api/v1/districts`; the former `bole-medhanialem` value is canonicalized to `bole`, and an existing stored legacy ID may be retained during unrelated edits. `email` must match the authenticated account; a changed phone becomes unverified.
-- `ProviderProfileRequest`: `{ professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary? }`
+- `ProviderProfileRequest`: `{ fullName?, email?, phone?, professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary? }`. Older payloads remain valid; changing email/phone clears that contact's verification.
 - `ProviderAvailabilityRequest`: `{ available, ranges[] }`, where each range is `{ dayOfWeek, startTime, endTime }`.
 - `ProviderCategoriesRequest`: `{ categoryIds[] }`
 
@@ -226,8 +228,10 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 - `CustomerProfileResponse`: `{ accountId, fullName, email, emailVerified, phone?, phoneVerified, serviceAreaId, serviceAreaName, preferredLanguage, profilePhotoUrl?, setupComplete, createdAt, updatedAt }`
 - `DistrictResponse`: `{ id, name, city }`, where `city` is always `Addis Ababa`.
 - `CustomerOnboardingStatusResponse`: `{ role, accountStatus, setupStatus, setupComplete, marketplaceEligible, contactVerification, requirements, verificationStatus, verificationSubmittedAt? }`
-- `ProviderProfileResponse`: `{ accountId, professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary?, profilePhotoAvailable, setupComplete, createdAt, updatedAt }`
-- `ProviderOnboardingStatusResponse` (Swagger name: `OnboardingStatusResponse`): `{ accountStatus, role, setupComplete, verificationStatus, verificationSubmittedAt?, marketplaceEligible }`
+- `ProviderProfileResponse`: `{ accountId, fullName?, email, emailVerified, phone?, phoneVerified, professionalDescription, skills[], experienceYears, serviceArea, pricingSummary, portfolioSummary?, profilePhotoAvailable, setupComplete, createdAt, updatedAt }` (private authenticated endpoint only).
+- `ProviderOnboardingStatusResponse`: `{ accountStatus, role, setupStatus, setupComplete, verificationStatus, verificationSubmittedAt?, marketplaceEligible, contactVerification, requirements }`
+- `PhoneOtpRequestedResponse`: `{ challengeId, expiresAt, resendAvailableAt }`; it never contains the OTP.
+- `ContactVerificationResponse`: `{ emailVerified, phoneVerified }`.
 - `ProviderAvailabilityResponse`: `{ available, ranges[], updatedAt? }`; each range is `{ id, dayOfWeek, startTime, endTime }`.
 
 ### Categories and marketplace

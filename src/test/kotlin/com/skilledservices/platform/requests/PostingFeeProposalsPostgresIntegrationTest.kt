@@ -62,8 +62,8 @@ class PostingFeeProposalsPostgresIntegrationTest {
     @Test
     fun `verified payment publishes once and invitations proposals remain booking safe`() {
         val admin = createAdmin()
-        val plumbing = createCategory(admin.token, "Plumbing", "የቧንቧ ሥራ")
-        val electrical = createCategory(admin.token, "Electrical", "ኤሌክትሪክ")
+        val plumbing = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        val electrical = UUID.fromString("10000000-0000-4000-8000-000000000002")
         val customer = registerCustomer()
         val otherCustomer = registerCustomer()
         val pendingCustomer = registerCustomer()

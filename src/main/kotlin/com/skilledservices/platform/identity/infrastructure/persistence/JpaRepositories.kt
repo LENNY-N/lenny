@@ -13,6 +13,9 @@ interface AccountJpaRepository : JpaRepository<AccountEntity, UUID> {
     fun existsByEmail(email: String): Boolean
     fun existsByPhone(phone: String): Boolean
     fun findByEmail(email: String): AccountEntity?
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AccountEntity a where a.id = :id")
+    fun findByIdForUpdate(@Param("id") id: UUID): AccountEntity?
     @Query("select a.id as id, a.status as status from AccountEntity a where a.id in :ids")
     fun findStatuses(@Param("ids") ids: Set<UUID>): List<AccountStatusProjection>
 }
