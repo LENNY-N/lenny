@@ -10,6 +10,9 @@ import jakarta.servlet.http.HttpServletRequest
 import com.skilledservices.platform.profiles.domain.ForbiddenVerificationAccessException
 import com.skilledservices.platform.profiles.domain.InvalidVerificationTransitionException
 import com.skilledservices.platform.profiles.domain.ProfileNotFoundException
+import com.skilledservices.platform.profiles.domain.ProfilePhotoNotFoundException
+import com.skilledservices.platform.profiles.domain.ProfilePhotoTooLargeException
+import com.skilledservices.platform.profiles.domain.ProfilePhotoUnsupportedTypeException
 import com.skilledservices.platform.profiles.domain.ProfileRoleRequiredException
 import com.skilledservices.platform.profiles.domain.ProfilesException
 import com.skilledservices.platform.profiles.domain.UnsupportedUploadTypeException
@@ -119,11 +122,11 @@ class ApiExceptionHandler {
     @ExceptionHandler(ProfilesException::class)
     fun profiles(exception: ProfilesException, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
         val status = when (exception) {
-            is ProfileNotFoundException, is VerificationNotFoundException -> HttpStatus.NOT_FOUND
+            is ProfileNotFoundException, is ProfilePhotoNotFoundException, is VerificationNotFoundException -> HttpStatus.NOT_FOUND
             is ForbiddenVerificationAccessException, is ProfileRoleRequiredException -> HttpStatus.FORBIDDEN
             is VerificationAlreadyPendingException, is InvalidVerificationTransitionException -> HttpStatus.CONFLICT
-            is UnsupportedUploadTypeException -> HttpStatus.UNSUPPORTED_MEDIA_TYPE
-            is UploadTooLargeException -> HttpStatus.PAYLOAD_TOO_LARGE
+            is UnsupportedUploadTypeException, is ProfilePhotoUnsupportedTypeException -> HttpStatus.UNSUPPORTED_MEDIA_TYPE
+            is UploadTooLargeException, is ProfilePhotoTooLargeException -> HttpStatus.PAYLOAD_TOO_LARGE
             else -> HttpStatus.BAD_REQUEST
         }
         return problem(status, exception.code, exception.message ?: status.reasonPhrase, request)

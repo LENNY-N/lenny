@@ -13,6 +13,7 @@ data class ProtectedObject(
 interface ProtectedObjectStore {
     fun save(protectedObject: ProtectedObject): ProtectedObject
     fun findById(id: UUID): ProtectedObject?
+    fun deleteById(id: UUID)
 }
 
 interface ProtectedObjectStorage {

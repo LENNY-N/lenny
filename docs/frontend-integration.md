@@ -43,12 +43,37 @@ Customer and provider onboarding return `setupStatus` (`NOT_STARTED`, `IN_PROGRE
 | `GET`, `PUT` | `/customers/me/profile` | `CUSTOMER` |
 | `GET`, `PUT` | `/providers/me/profile` | `SERVICE_PROVIDER` |
 | `GET`, `PUT` | `/providers/me/availability` | `SERVICE_PROVIDER` |
+| `PUT`, `GET`, `DELETE` | `/me/profile-photo` | Authenticated customer or provider |
 
 Populate the customer district selector from `GET /districts`. It returns exactly the 11 Addis Ababa district-level areas as `{id, name, city}` in display order. Submit the selected `id` as `serviceAreaId`; do not submit a neighborhood label or free-form location.
 
 Customer profile PUT accepts `fullName`, the authenticated account `email`, optional E.164 `phone`, `preferredLanguage`, and the selected district `serviceAreaId`. Email is an identity assertion and cannot be changed through the customer profile endpoint. Adding or replacing a phone resets `phoneVerified` to false. GET composes these profile fields with identity-owned contact verification and returns the district display name as `serviceAreaName`.
 
-Provider profile PUT additionally accepts optional `fullName`, `email`, and E.164 `phone`. They are optional so older clients remain valid. Identity remains authoritative for email/phone; changing either clears only that contact's verification and uniqueness is enforced. The private GET returns those contact fields and verification flags. Public discovery responses remain structurally unchanged and never expose email or phone.
+Provider profile PUT additionally accepts optional `fullName`, `email`, and E.164 `phone`. They are optional so older clients remain valid. Identity remains authoritative for email/phone; changing either clears only that contact's verification and uniqueness is enforced. The private GET returns those contact fields and verification flags. Public discovery adds only the nullable photo URL described below and never exposes email or phone.
+
+### Profile photo mobile integration
+
+Create the customer or provider profile first, then upload one file using `multipart/form-data`. The part name must be `file`; do not send a base64 JSON field and do not manually set the multipart boundary.
+
+```http
+PUT /api/v1/me/profile-photo
+Authorization: Bearer <access-token>
+Content-Type: multipart/form-data; boundary=<generated-by-client>
+
+file=<JPEG or PNG binary>
+```
+
+Success is `200`:
+
+```json
+{ "profilePhotoUrl": "/api/v1/me/profile-photo?v=8e22f4b8-5c50-4f42-9fdf-9db675e152ef" }
+```
+
+Prefix the relative URL with the configured API origin and load it with the same bearer token. `GET /me/profile-photo` returns raw image bytes; it is not JSON and is marked `Cache-Control: no-store`. Profile GET responses return the latest URL. `DELETE /me/profile-photo` needs only the bearer token and returns `204`; it is safe to repeat.
+
+Public provider search/detail responses include `profilePhotoUrl` only when a photo exists. Load that URL without a token. It resolves through `GET /providers/{providerId}/profile-photo`, which returns bytes only while the provider remains publicly discoverable. The version query allows safe caching when a photo is replaced. Do not construct Supabase URLs or store internal object identifiers separately.
+
+Client-side image selection should limit JPEG/PNG and the documented 10 MiB default, but server validation remains authoritative. Handle `PROFILE_PHOTO_INVALID` (400), `PROFILE_PHOTO_TOO_LARGE` (413), `PROFILE_PHOTO_UNSUPPORTED_TYPE` (415), and `PROFILE_PHOTO_NOT_FOUND` (404).
 
 ## Phone OTP verification
 

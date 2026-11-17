@@ -4,6 +4,12 @@ open class ProfilesException(message: String, val code: String) : RuntimeExcepti
 
 class ProfileInvalidException(message: String) : ProfilesException(message, "PROFILE_INVALID")
 class ProfileNotFoundException : ProfilesException("The requested profile does not exist", "PROFILE_NOT_FOUND")
+class ProfilePhotoNotFoundException : ProfilesException("The profile photo does not exist", "PROFILE_PHOTO_NOT_FOUND")
+class ProfilePhotoInvalidException(message: String) : ProfilesException(message, "PROFILE_PHOTO_INVALID")
+class ProfilePhotoUnsupportedTypeException(contentType: String) :
+    ProfilesException("Unsupported profile photo content type: $contentType", "PROFILE_PHOTO_UNSUPPORTED_TYPE")
+class ProfilePhotoTooLargeException(maxBytes: Long) :
+    ProfilesException("Profile photo exceeds the configured limit of $maxBytes bytes", "PROFILE_PHOTO_TOO_LARGE")
 class InvalidAvailabilityRangeException(message: String) :
     ProfilesException(message, "INVALID_AVAILABILITY_RANGE")
 

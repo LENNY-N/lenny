@@ -5,6 +5,9 @@ import com.skilledservices.platform.marketplace.application.ProviderCategoryServ
 import com.skilledservices.platform.marketplace.application.ProviderDiscoveryFilter
 import com.skilledservices.platform.marketplace.application.ProviderDiscoveryService
 import com.skilledservices.platform.shared.api.PageResponse
+import com.skilledservices.platform.profiles.application.ProfilePhotoService
+import com.skilledservices.platform.profiles.api.profilePhotoResponse
+import org.springframework.http.ResponseEntity
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -65,7 +68,10 @@ class ProviderCategoryController(private val service: ProviderCategoryService) {
 @RestController
 @RequestMapping("/api/v1/providers")
 @Tag(name = "Approved provider discovery")
-class ProviderDiscoveryController(private val service: ProviderDiscoveryService) {
+class ProviderDiscoveryController(
+    private val service: ProviderDiscoveryService,
+    private val profilePhotos: ProfilePhotoService,
+) {
     @GetMapping
     @Operation(summary = "Search marketplace-eligible providers", description = "Availability is a discovery hint, not a reservation.")
     fun search(
@@ -93,6 +99,16 @@ class ProviderDiscoveryController(private val service: ProviderDiscoveryService)
     @GetMapping("/{providerId}")
     @Operation(summary = "Get the public projection of an approved provider")
     fun get(@PathVariable providerId: UUID) = service.get(providerId).toResponse()
+
+    @GetMapping("/{providerId}/profile-photo")
+    @Operation(summary = "Download the profile photo of a publicly discoverable provider")
+    fun profilePhoto(
+        @PathVariable providerId: UUID,
+        @RequestParam(name = "v", required = false) version: UUID?,
+    ): ResponseEntity<ByteArray> {
+        service.get(providerId)
+        return profilePhotoResponse(profilePhotos.downloadPublicProvider(providerId, version), publicCache = true)
+    }
 }
 
 internal fun Jwt.accountId(): UUID = UUID.fromString(subject)
