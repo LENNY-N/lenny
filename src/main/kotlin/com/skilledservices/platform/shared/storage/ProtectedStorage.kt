@@ -27,6 +27,8 @@ interface ProtectedUploadPolicy {
     val allowedContentTypes: Set<String>
 }
 
+class ProtectedStorageUnavailableException : RuntimeException("Protected file storage is temporarily unavailable")
+
 private val PROTECTED_STORAGE_KEY_PATTERN = Regex("[a-zA-Z0-9/_-]{1,512}")
 
 internal fun validatedProtectedStorageKey(storageKey: String): String {

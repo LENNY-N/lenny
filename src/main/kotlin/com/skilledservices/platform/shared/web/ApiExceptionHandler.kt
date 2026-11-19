@@ -40,11 +40,20 @@ import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.multipart.MaxUploadSizeExceededException
+import com.skilledservices.platform.shared.storage.ProtectedStorageUnavailableException
 import java.net.URI
 
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class ApiExceptionHandler {
+    @ExceptionHandler(ProtectedStorageUnavailableException::class)
+    fun protectedStorageUnavailable(request: HttpServletRequest): ResponseEntity<ProblemDetail> = problem(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "PROTECTED_STORAGE_UNAVAILABLE",
+        "Protected file storage is temporarily unavailable",
+        request,
+    )
+
     @ExceptionHandler(HandlerMethodValidationException::class)
     fun methodValidation(
         exception: HandlerMethodValidationException,

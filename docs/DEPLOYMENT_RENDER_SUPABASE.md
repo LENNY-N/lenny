@@ -56,7 +56,7 @@ Recommended exact settings:
 | Health-check path | `/actuator/health` |
 | Auto-deploy | Team choice; disable for controlled staging releases |
 
-Render provides `PORT`; Spring binds to `${PORT:8080}` on `${SERVER_ADDRESS:0.0.0.0}`. Do not hardcode `10000`. The included `render.yaml` contains only non-secret defaults and prompts for deployment-specific values.
+Render provides `PORT`; Spring binds to `${PORT:10000}` on `${SERVER_ADDRESS:0.0.0.0}`. The Docker image uses the same fallback and still honors Render's runtime value. The included `render.yaml` contains only non-secret defaults and prompts for deployment-specific values.
 
 Render Free has an ephemeral filesystem and may spin down. All durable protected uploads must therefore use `PROTECTED_STORAGE_BACKEND=supabase-s3`. Do not use `local` on shared staging.
 
@@ -102,8 +102,10 @@ Only the deployed API base URL and Google OAuth client IDs are frontend-safe. Da
 | `SMTP_STARTTLS` | Email verification | Non-secret | Usually `true` |
 | `EMAIL_FROM` | Email verification | Backend config | Verified sender address |
 | `EMAIL_VERIFICATION_URL` | Email verification | Non-secret | Public backend URL ending in `/api/v1/auth/email/verify` |
-| `TERA_SMS_API_KEY` | Phone OTP | **Secret** | Newly rotated Tera gateway API key; never expose to a client or log |
-| `TERA_SMS_DEVICE_ID` | Phone OTP | Backend-only | Tera device ID authorized by the rotated key |
+| `SMS_PROVIDER` | Phone OTP | Non-secret | `tera` or `smsethiopia`; defaults to `tera` |
+| `TERA_SMS_API_KEY` | Tera only | **Secret** | Rotated Tera gateway API key; never expose to a client or log |
+| `TERA_SMS_DEVICE_ID` | Tera only | Backend-only | Tera device ID authorized by the rotated key |
+| `SMSETHIOPIA_API_KEY` | SMSEthiopia only | **Secret** | Server API key sent only in the provider `KEY` header |
 | `SPRING_AI_CHAT_MODEL` | Yes | Non-secret | `none` unless AI is deliberately enabled |
 | `OPENAI_API_KEY` | AI only | **Secret** | Required only when chat model is `openai` |
 | `OPENAI_CHAT_MODEL` | AI only | Non-secret | Model identifier, for example `gpt-5-mini` |
@@ -129,19 +131,19 @@ Do not use `*`; credentialed wildcard CORS is rejected during startup.
 
 Supply every OAuth client ID whose Google ID tokens may be exchanged: web, Android, and/or iOS. Google remains an identity source only; successful exchange returns platform JWT and refresh tokens. With no allowlist, native authentication starts normally and Google authentication fails closed.
 
-### Tera SMS phone OTP
+### SMS phone OTP
 
-Set `TERA_SMS_API_KEY` and `TERA_SMS_DEVICE_ID` only in Render's secret environment. The base URL defaults to `https://sms.tera.et`; do not override it in staging/production. Missing credentials fail only OTP submission and do not prevent normal application startup. The backend sends one recipient per request and never returns or logs the code.
+Set `SMS_PROVIDER` to `tera` or `smsethiopia`. For Tera, set `TERA_SMS_API_KEY` and `TERA_SMS_DEVICE_ID`; its base URL defaults to `https://sms.tera.et` and must not be overridden in staging/production. For SMSEthiopia, set only `SMSETHIOPIA_API_KEY`; the adapter always uses `https://smsethiopia.com/api/sms/send` and normalizes accepted Ethiopian numbers to `2519XXXXXXXX`. Missing selected-provider credentials fail only OTP submission and do not prevent normal application startup. The backend sends one recipient per request and never returns or logs the code.
 
 To perform one controlled real-SMS check after deployment:
 
-1. Rotate the Tera key, configure the two Render variables, and redeploy.
+1. Rotate the selected provider key, configure `SMS_PROVIDER` and that provider's required variables, and redeploy.
 2. Use a dedicated test account and a controlled Ethiopian E.164 number; save that phone through its authenticated profile.
 3. Request one OTP, copy `challengeId`, and obtain the code only from the controlled handset.
 4. Verify once and confirm `/api/v1/me` reports `phoneVerified=true`; retry the same challenge and confirm a conflict.
 5. Inspect logs for request IDs/status only—never the API key, message body, phone, or OTP—then rotate/remove test credentials if they were temporary.
 
-Automated tests replace the delivery port and never contact Tera.
+Automated tests mock both external gateways and never contact either SMS provider.
 
 ### SMTP email verification
 
