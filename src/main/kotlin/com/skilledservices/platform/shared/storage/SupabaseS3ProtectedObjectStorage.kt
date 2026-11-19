@@ -83,7 +83,7 @@ class SupabaseS3ProtectedObjectStorage(
     private val client: S3Client,
     private val bucket: String,
 ) : ProtectedObjectStorage {
-    override fun put(storageKey: String, content: ByteArray) {
+    override fun put(storageKey: String, content: ByteArray, contentType: String) {
         val key = validatedProtectedStorageKey(storageKey)
         ensureAbsent(key)
         try {
@@ -91,6 +91,7 @@ class SupabaseS3ProtectedObjectStorage(
                 PutObjectRequest.builder()
                     .bucket(bucket)
                     .key(key)
+                    .contentType(contentType)
                     .ifNoneMatch("*")
                     .build(),
                 RequestBody.fromBytes(content),

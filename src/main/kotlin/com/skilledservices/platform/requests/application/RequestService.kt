@@ -197,7 +197,7 @@ class RequestService(
         val now = clock.instant()
         val objectId = UUID.randomUUID()
         val storageKey = "requests/${request.id}/$objectId"
-        storage.put(storageKey, upload.content)
+        storage.put(storageKey, upload.content, upload.contentType)
         registerRollbackCleanup(storageKey)
         protectedObjects.save(ProtectedObject(objectId, storageKey, customerId, now))
         return attachments.save(RequestAttachment(UUID.randomUUID(), request.id, safeFilename(upload.originalFilename), upload.contentType.lowercase(), upload.content.size.toLong(), objectId, now))

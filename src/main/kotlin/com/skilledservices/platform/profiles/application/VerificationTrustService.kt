@@ -128,7 +128,7 @@ class VerificationTrustService(
         val evidence = uploads.map { upload ->
             val objectId = UUID.randomUUID()
             val storageKey = "verification/${verification.id}/$objectId"
-            protectedObjectStorage.put(storageKey, upload.content)
+            protectedObjectStorage.put(storageKey, upload.content, upload.contentType)
             storedKeys += storageKey
             protectedObjectStore.save(ProtectedObject(objectId, storageKey, accountId, now))
             VerificationEvidence(

@@ -63,7 +63,7 @@ class ProfilePhotoService(
         val now = clock.instant()
         val objectId = UUID.randomUUID()
         val storageKey = "profile-photos/$accountId/$objectId/$format"
-        storage.put(storageKey, upload.content)
+        storage.put(storageKey, upload.content, upload.contentType)
         registerRollbackCleanup(storageKey)
         protectedObjects.save(ProtectedObject(objectId, storageKey, accountId, now))
         val replacedObjectId = target.photoObjectId

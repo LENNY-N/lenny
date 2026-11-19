@@ -17,7 +17,7 @@ interface ProtectedObjectStore {
 }
 
 interface ProtectedObjectStorage {
-    fun put(storageKey: String, content: ByteArray)
+    fun put(storageKey: String, content: ByteArray, contentType: String)
     fun get(storageKey: String): ByteArray
     fun delete(storageKey: String)
 }
