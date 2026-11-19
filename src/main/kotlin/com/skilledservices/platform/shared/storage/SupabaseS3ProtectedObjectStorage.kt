@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.core.ResponseBytes
+import software.amazon.awssdk.core.exception.SdkClientException
 import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
 import software.amazon.awssdk.services.s3.S3Client
@@ -96,29 +97,45 @@ class SupabaseS3ProtectedObjectStorage(
             )
         } catch (exception: S3Exception) {
             if (exception.statusCode() == 412) throw FileAlreadyExistsException(key)
-            throw exception
+            throw ProtectedStorageUnavailableException()
+        } catch (exception: SdkClientException) {
+            throw ProtectedStorageUnavailableException()
         }
     }
 
     override fun get(storageKey: String): ByteArray {
         val key = validatedProtectedStorageKey(storageKey)
-        val response: ResponseBytes<GetObjectResponse> = client.getObjectAsBytes(
-            GetObjectRequest.builder().bucket(bucket).key(key).build(),
-        )
-        return response.asByteArray()
+        try {
+            val response: ResponseBytes<GetObjectResponse> = client.getObjectAsBytes(
+                GetObjectRequest.builder().bucket(bucket).key(key).build(),
+            )
+            return response.asByteArray()
+        } catch (exception: S3Exception) {
+            throw ProtectedStorageUnavailableException()
+        } catch (exception: SdkClientException) {
+            throw ProtectedStorageUnavailableException()
+        }
     }
 
     override fun delete(storageKey: String) {
         val key = validatedProtectedStorageKey(storageKey)
-        client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build())
+        try {
+            client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build())
+        } catch (exception: S3Exception) {
+            throw ProtectedStorageUnavailableException()
+        } catch (exception: SdkClientException) {
+            throw ProtectedStorageUnavailableException()
+        }
     }
 
     private fun ensureAbsent(key: String) {
         try {
             client.headObject(HeadObjectRequest.builder().bucket(bucket).key(key).build())
         } catch (exception: S3Exception) {
-            if (exception.statusCode() == 404) return
-            throw exception
+            if (exception.statusCode() == 404 && exception.awsErrorDetails()?.errorCode() != "NoSuchBucket") return
+            throw ProtectedStorageUnavailableException()
+        } catch (exception: SdkClientException) {
+            throw ProtectedStorageUnavailableException()
         }
         throw FileAlreadyExistsException(key)
     }

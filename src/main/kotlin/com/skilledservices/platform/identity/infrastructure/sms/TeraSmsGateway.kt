@@ -4,6 +4,7 @@ import com.skilledservices.platform.identity.domain.PhoneOtpDeliveryPort
 import com.skilledservices.platform.identity.domain.PhoneOtpGatewayUnavailableException
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
@@ -29,6 +30,7 @@ class TeraSmsConfiguration {
 }
 
 @Component
+@ConditionalOnProperty(prefix = "platform.sms", name = ["provider"], havingValue = "tera", matchIfMissing = true)
 class TeraSmsGateway(
     builder: RestClient.Builder,
     private val properties: TeraSmsProperties,
