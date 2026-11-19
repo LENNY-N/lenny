@@ -24,6 +24,7 @@ import java.time.*
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.*
 
 @SpringBootTest
@@ -178,7 +179,7 @@ class BookingConfirmationPostgresIntegrationTest {
 
     private data class Fixture(val admin: UUID, val category: UUID)
     private fun fixture(): Fixture {
-        val admin = createRawAccount(AccountRole.ADMIN, "+251900${UUID.randomUUID().toString().takeLast(6).replace(Regex("[^0-9]"), "1")}")
+        val admin = createRawAccount(AccountRole.ADMIN, nextTestPhone())
         val category = UUID.randomUUID()
         jdbc.update("insert into service_categories(id,name_en,name_am,active,created_at,updated_at) values (?,?,?,true,now(),now())", category, "Category-$category", "ሙያ")
         return Fixture(admin, category)
@@ -198,7 +199,7 @@ class BookingConfirmationPostgresIntegrationTest {
     }
 
     private fun createAccount(role: AccountRole, admin: UUID, approved: Boolean): UUID {
-        val id = createRawAccount(role, if (role == AccountRole.CUSTOMER) customerPhone(idSeed()) else null)
+        val id = createRawAccount(role, if (role == AccountRole.CUSTOMER) nextTestPhone() else null)
         if (role != AccountRole.ADMIN) {
             val status = if (approved) "APPROVED" else "PENDING"
             val subject = if (role == AccountRole.CUSTOMER) "CUSTOMER" else "PROVIDER"
@@ -208,8 +209,7 @@ class BookingConfirmationPostgresIntegrationTest {
         return id
     }
 
-    private fun idSeed() = UUID.randomUUID()
-    private fun customerPhone(seed: UUID) = "+251911" + seed.toString().filter(Char::isDigit).padEnd(6, '1').take(6)
+    private fun nextTestPhone() = "+251${phoneSequence.getAndIncrement()}"
     private fun createRawAccount(role: AccountRole, phone: String?): UUID {
         val id = UUID.randomUUID()
         jdbc.update("insert into accounts(id,email,phone,password_hash,status,email_verified,phone_verified,credential_version,created_at,updated_at) values (?,?,?,'hash','ACTIVE',true,false,1,now(),now())", id, "$role-$id@example.test", phone)
@@ -245,6 +245,7 @@ class BookingConfirmationPostgresIntegrationTest {
 
     companion object {
         private val ADDIS = ZoneId.of("Africa/Addis_Ababa")
+        private val phoneSequence = AtomicLong(900_000_000L)
         @Container @ServiceConnection @JvmStatic val postgres = PostgreSQLContainer("postgres:17-alpine")
     }
 }
