@@ -31,7 +31,7 @@ data class ProtectedStorageProperties(
 class LocalProtectedObjectStorage(properties: ProtectedStorageProperties) : ProtectedObjectStorage {
     private val root: Path = Path.of(properties.localRoot).toAbsolutePath().normalize()
 
-    override fun put(storageKey: String, content: ByteArray) {
+    override fun put(storageKey: String, content: ByteArray, contentType: String) {
         val target = resolveSafely(storageKey)
         Files.createDirectories(target.parent)
         Files.write(target, content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)

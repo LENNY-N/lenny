@@ -37,14 +37,14 @@ class ProtectedStorageConfigurationTest {
         )
         val content = "protected-content".toByteArray()
 
-        storage.put("verification/opaque-id/document-id", content)
+        storage.put("verification/opaque-id/document-id", content, "application/pdf")
 
         assertContentEquals(content, storage.get("verification/opaque-id/document-id"))
         assertFailsWith<FileAlreadyExistsException> {
-            storage.put("verification/opaque-id/document-id", content)
+            storage.put("verification/opaque-id/document-id", content, "application/pdf")
         }
         assertFailsWith<IllegalArgumentException> {
-            storage.put("verification/../outside", content)
+            storage.put("verification/../outside", content, "application/pdf")
         }
     }
 
@@ -101,14 +101,15 @@ class ProtectedStorageConfigurationTest {
             .thenThrow(missing)
         val storage = SupabaseS3ProtectedObjectStorage(client, "lenny-protected")
 
-        storage.put("requests/request-id/object-id", "bytes".toByteArray())
+        storage.put("requests/request-id/object-id", "bytes".toByteArray(), "application/pdf")
 
         val request = ArgumentCaptor.forClass(PutObjectRequest::class.java)
         verify(client).putObject(request.capture(), org.mockito.ArgumentMatchers.any(RequestBody::class.java))
         assertThat(request.value.bucket()).isEqualTo("lenny-protected")
         assertThat(request.value.key()).isEqualTo("requests/request-id/object-id")
+        assertThat(request.value.contentType()).isEqualTo("application/pdf")
         assertThat(request.value.ifNoneMatch()).isEqualTo("*")
-        assertThatThrownBy { storage.put("requests/../../secret", byteArrayOf()) }
+        assertThatThrownBy { storage.put("requests/../../secret", byteArrayOf(), "application/pdf") }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 

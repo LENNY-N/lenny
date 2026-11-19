@@ -29,7 +29,7 @@ class ProtectedStorageErrorHandlingTest {
             .thenThrow(missingBucket)
         val storage = SupabaseS3ProtectedObjectStorage(client, "lenny-protected")
 
-        assertThatThrownBy { storage.put("profile-photos/account/object/png", byteArrayOf(1)) }
+        assertThatThrownBy { storage.put("profile-photos/account/object/png", byteArrayOf(1), "image/png") }
             .isInstanceOf(ProtectedStorageUnavailableException::class.java)
             .hasMessage("Protected file storage is temporarily unavailable")
         verify(client, never()).putObject(
