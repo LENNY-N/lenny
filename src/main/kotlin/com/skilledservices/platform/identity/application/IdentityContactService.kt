@@ -11,7 +11,7 @@ import java.time.Instant
 import java.util.UUID
 
 data class AccountContactSnapshot(
-    val email: String,
+    val email: String?,
     val emailVerified: Boolean,
     val phone: String?,
     val phoneVerified: Boolean,
@@ -19,18 +19,19 @@ data class AccountContactSnapshot(
     val updatedAt: Instant,
 ) {
     val requiredContactVerified: Boolean
-        get() = emailVerified || (phone != null && phoneVerified)
+        get() = (email != null && emailVerified) || (phone != null && phoneVerified)
 }
 
 @Service
 class IdentityContactService(
     private val accountStore: AccountStore,
+    private val emailVerificationIssuance: EmailVerificationIssuancePort,
     private val clock: Clock,
 ) {
     @Transactional
-    fun updateCustomerContact(accountId: UUID, expectedEmail: String, requestedPhone: String?): AccountContactSnapshot {
+    fun updateCustomerContact(accountId: UUID, expectedEmail: String?, requestedPhone: String?): AccountContactSnapshot {
         val account = accountStore.findById(accountId) ?: throw AccountNotFoundException()
-        val email = expectedEmail.trim().lowercase()
+        val email = expectedEmail?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         if (email != account.email) throw ContactEmailMismatchException()
 
         val phone = requestedPhone?.trim()?.takeIf { it.isNotEmpty() }
@@ -54,18 +55,21 @@ class IdentityContactService(
         val emailChanged = email != account.email
         val phoneChanged = phone != account.phone
         if (!emailChanged && !phoneChanged) return account.toContactSnapshot()
-        if (emailChanged && accountStore.existsByEmail(email)) throw DuplicateContactException("email address")
+        if (emailChanged && email != null && accountStore.existsByEmail(email)) throw DuplicateContactException("email address")
         if (phoneChanged && phone != null && accountStore.existsByPhone(phone)) throw DuplicateContactException("phone number")
 
-        return accountStore.save(
+        val saved = accountStore.save(
             account.copy(
                 email = email,
                 phone = phone,
                 emailVerified = if (emailChanged) false else account.emailVerified,
                 phoneVerified = if (phoneChanged) false else account.phoneVerified,
                 updatedAt = clock.instant(),
+                emailLoginVerificationRequired = if (emailChanged && email != null) true else account.emailLoginVerificationRequired,
             ),
-        ).toContactSnapshot()
+        )
+        if (emailChanged && email != null) emailVerificationIssuance.issueForChangedEmail(accountId)
+        return saved.toContactSnapshot()
     }
 }
 

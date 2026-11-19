@@ -6,6 +6,8 @@ import com.skilledservices.platform.identity.application.IdentityContactService
 import com.skilledservices.platform.identity.application.RegistrationCommand
 import com.skilledservices.platform.identity.application.GoogleIdentityVerifier
 import com.skilledservices.platform.identity.application.VerifiedGoogleIdentity
+import com.skilledservices.platform.identity.application.PhoneAuthenticationTokenPort
+import com.skilledservices.platform.identity.application.EmailVerificationIssuancePort
 import com.skilledservices.platform.identity.domain.AccessTokenPort
 import com.skilledservices.platform.identity.domain.Account
 import com.skilledservices.platform.identity.domain.AccountRole
@@ -47,6 +49,8 @@ class AuthServiceTest {
         refreshSessionStore = sessions,
         externalIdentityStore = InMemoryExternalIdentityStore(),
         googleIdentityVerifier = GoogleIdentityVerifier { VerifiedGoogleIdentity("unused", "unused@example.test") },
+        phoneAuthenticationTokens = PhoneAuthenticationTokenPort { error("Phone authentication is not used in this test") },
+        emailVerificationIssuance = NoopEmailVerificationIssuance,
         passwordHashPort = PrefixPasswordHasher,
         accessTokenPort = AccessTokenPort { _, sessionId, issuedAt ->
             IssuedAccessToken("access-$sessionId", issuedAt.plusSeconds(900))
@@ -99,7 +103,7 @@ class AuthServiceTest {
                 updatedAt = now.minusSeconds(60),
             ),
         )
-        val contacts = IdentityContactService(accounts, Clock.fixed(now, ZoneOffset.UTC))
+        val contacts = IdentityContactService(accounts, NoopEmailVerificationIssuance, Clock.fixed(now, ZoneOffset.UTC))
 
         val updated = contacts.updateCustomerContact(account.id, " CUSTOMER@example.com ", "+251922222222")
 
@@ -127,6 +131,7 @@ private class InMemoryAccountStore : AccountStore {
     override fun existsByEmail(email: String) = values.values.any { it.email == email }
     override fun existsByPhone(phone: String) = values.values.any { it.phone == phone }
     override fun findByEmail(email: String) = values.values.firstOrNull { it.email == email }
+    override fun findByPhone(phone: String) = values.values.firstOrNull { it.phone == phone }
     override fun findById(id: UUID) = values[id]
     override fun save(account: Account): Account = account.also { values[it.id] = it }
 }
@@ -170,4 +175,9 @@ private class InMemoryRefreshSessionStore : RefreshSessionStore {
 private object PrefixPasswordHasher : PasswordHashPort {
     override fun hash(rawPassword: String) = "hashed:$rawPassword"
     override fun matches(rawPassword: String, encodedPassword: String) = encodedPassword == hash(rawPassword)
+}
+
+private object NoopEmailVerificationIssuance : EmailVerificationIssuancePort {
+    override fun issueForRegistration(account: Account) = Unit
+    override fun issueForChangedEmail(accountId: UUID) = Unit
 }

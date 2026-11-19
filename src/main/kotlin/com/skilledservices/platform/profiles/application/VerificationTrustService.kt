@@ -14,6 +14,7 @@ import com.skilledservices.platform.shared.storage.ProtectedObject
 import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
 import com.skilledservices.platform.shared.storage.ProtectedObjectStore
 import com.skilledservices.platform.shared.storage.ProtectedUploadPolicy
+import com.skilledservices.platform.shared.storage.ProtectedFileContentInspector
 import com.skilledservices.platform.shared.events.PlatformNotification
 import com.skilledservices.platform.shared.events.PlatformNotificationPort
 import com.skilledservices.platform.profiles.domain.UnsupportedUploadTypeException
@@ -216,6 +217,7 @@ class VerificationTrustService(
         val isAdmin = identityAccountQuery.hasRole(requesterId, AccountRole.ADMIN)
         if (verification.accountId != requesterId && !isAdmin) throw ForbiddenVerificationAccessException()
         val protectedObject = protectedObjectStore.findById(evidence.protectedObjectId) ?: throw VerificationNotFoundException()
+        if (protectedObject.createdBy != verification.accountId) throw VerificationNotFoundException()
         return EvidenceDownload(
             originalFilename = evidence.originalFilename,
             contentType = evidence.contentType,
@@ -245,6 +247,9 @@ class VerificationTrustService(
             if (it.content.size.toLong() > uploadPolicy.maxFileSizeBytes) throw UploadTooLargeException(uploadPolicy.maxFileSizeBytes)
             if (it.contentType.lowercase() !in uploadPolicy.allowedContentTypes.map(String::lowercase)) {
                 throw UnsupportedUploadTypeException(it.contentType)
+            }
+            if (!ProtectedFileContentInspector.matches(it.contentType, it.content)) {
+                throw InvalidVerificationEvidenceException("Evidence content does not match its declared file type")
             }
             safeFilename(it.originalFilename)
         }

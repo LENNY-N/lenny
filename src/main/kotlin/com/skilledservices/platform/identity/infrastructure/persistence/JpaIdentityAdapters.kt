@@ -21,6 +21,8 @@ class JpaAccountStore(
 
     override fun findByEmail(email: String): Account? = repository.findByEmail(email)?.toDomain()
 
+    override fun findByPhone(phone: String): Account? = repository.findByPhone(phone)?.toDomain()
+
     override fun findById(id: UUID): Account? = repository.findById(id).orElse(null)?.toDomain()
 
     override fun findByIdForUpdate(id: UUID): Account? = repository.findByIdForUpdate(id)?.toDomain()
@@ -28,7 +30,7 @@ class JpaAccountStore(
     override fun findStatuses(ids: Set<UUID>) = if (ids.isEmpty()) emptyMap() else
         repository.findStatuses(ids).associate { it.getId() to it.getStatus() }
 
-    override fun save(account: Account): Account = repository.save(account.toEntity()).toDomain()
+    override fun save(account: Account): Account = repository.saveAndFlush(account.toEntity()).toDomain()
 }
 
 @Repository
@@ -61,6 +63,7 @@ private fun AccountEntity.toDomain() = Account(
     roles = roles.toSet(),
     emailVerified = emailVerified,
     phoneVerified = phoneVerified,
+    emailLoginVerificationRequired = emailLoginVerificationRequired,
     credentialVersion = credentialVersion,
     createdAt = createdAt,
     updatedAt = updatedAt,
@@ -75,6 +78,7 @@ private fun Account.toEntity() = AccountEntity(
     roles = roles.toMutableSet(),
     emailVerified = emailVerified,
     phoneVerified = phoneVerified,
+    emailLoginVerificationRequired = emailLoginVerificationRequired,
     credentialVersion = credentialVersion,
     createdAt = createdAt,
     updatedAt = updatedAt,

@@ -5,6 +5,7 @@ import com.skilledservices.platform.profiles.domain.MarketplaceVerification
 import java.time.Instant
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.ExternalIdentity
+import java.util.UUID
 
 data class RegistrationCommand(
     val email: String,
@@ -38,3 +39,12 @@ data class AuthResult(
     val refreshToken: String,
     val refreshTokenExpiresAt: Instant,
 )
+
+fun interface PhoneAuthenticationTokenPort {
+    fun consumeAuthenticationToken(rawToken: String): String
+}
+
+interface EmailVerificationIssuancePort {
+    fun issueForRegistration(account: Account)
+    fun issueForChangedEmail(accountId: UUID)
+}

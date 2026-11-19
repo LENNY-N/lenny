@@ -88,7 +88,7 @@ data class AuthResponse(
 
 data class AccountResponse(
     val id: UUID,
-    val email: String,
+    val email: String?,
     val phone: String?,
     val status: String,
     val roles: Set<String>,
@@ -96,6 +96,13 @@ data class AccountResponse(
     val marketplaceVerifications: List<MarketplaceVerificationResponse>,
     val createdAt: Instant,
     val updatedAt: Instant,
+)
+
+data class PhoneVerificationTokenRequest(
+    @field:NotBlank
+    @field:Size(max = 256)
+    @field:Schema(format = "password", description = "Single-use token returned after successful phone OTP verification")
+    val verificationToken: String,
 )
 
 data class ContactVerificationResponse(

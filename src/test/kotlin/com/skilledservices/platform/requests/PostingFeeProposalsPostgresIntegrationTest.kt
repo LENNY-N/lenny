@@ -304,7 +304,7 @@ class PostingFeeProposalsPostgresIntegrationTest {
     private fun proposalJson(price: String) = """{"proposedPrice":$price,"expectedTimeline":"One working day","providerMessage":"I can complete this repair professionally","conditions":"Parts billed separately"}"""
     private fun uploadAttachment(token: String, requestId: UUID): UUID {
         val body = mockMvc.multipart("/api/v1/customers/me/requests/$requestId/attachments") {
-            file(MockMultipartFile("file", "job.png", MediaType.IMAGE_PNG_VALUE, "job-photo".toByteArray())); bearer(token)
+            file(MockMultipartFile("file", "job.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4\n%%EOF".toByteArray())); bearer(token)
         }.andExpect { status { isOk() } }.andReturn().response.contentAsString
         return UUID.fromString(JsonPath.read(body, "$.id"))
     }

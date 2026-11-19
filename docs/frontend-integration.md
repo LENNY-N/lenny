@@ -35,6 +35,10 @@ Provider example:
 
 Customer and provider onboarding return `setupStatus` (`NOT_STARTED`, `IN_PROGRESS`, or `COMPLETE`), separate `emailVerified`/`phoneVerified` flags, and explicit requirements. `requiredContactVerified` is true when either email or phone is verified. A Google-verified email counts; merely supplying a phone does not. Marketplace `APPROVED` remains separate and is still required for public provider discovery.
 
+Native email registration now sends a verification link and leaves `emailVerified=false`. The initial registration session may be used for allowed onboarding calls, but subsequent password login returns `identity.email_not_verified` until either email verification endpoint succeeds. Do not infer verification from account creation. Legacy accounts retain their prior login compatibility without being falsely marked verified.
+
+Phone-only registration/login is public and pre-authenticated: request `/api/v1/auth/phone/otp`, verify at `/api/v1/auth/phone/otp/verify`, then consume the returned `verificationToken` exactly once at `/api/v1/auth/register/phone/customers`, `/api/v1/auth/register/phone/service-providers`, or `/api/v1/auth/login/phone`. The token is not a bearer token. Phone-only account responses omit the nullable `email` field under the API's non-null JSON policy.
+
 ## Profiles and availability
 
 | Method | Path | Role |
@@ -83,6 +87,16 @@ Client-side image selection should limit JPEG/PNG and the documented 10 MiB defa
 4. `POST /me/contact-verification/phone/otp/verify` with `{ "challengeId": "...", "code": "123456" }`.
 
 Codes expire in five minutes, may be used once, and are tied to both the authenticated account and its current phone. Respect `resendAvailableAt`; the backend also enforces attempt and hourly account/phone limits. A `202` request response means Tera accepted the SMS for queuing, not that the handset received it and not that the phone is verified.
+
+For registration/login before an account exists, use the public `/auth/phone/otp` pair described above. It applies the same five-minute code expiry and five-attempt cap plus per-phone and client-fingerprint throttling. Successful verification returns a single-use exchange token valid for ten minutes. Do not store it after consumption.
+
+## Email verification
+
+- `POST /api/v1/auth/email/verification/resend` sends `{ "email": "..." }` and always receives `202` for unknown or already-verified addresses as well as accepted requests.
+- `GET /api/v1/auth/email/verify?token=...` is the link target.
+- `POST /api/v1/auth/email/verify` accepts `{ "token": "..." }` for a native mobile confirmation screen.
+
+Links expire after 24 hours, are single-use, and are invalidated by a replacement link or contact change. Respect the 60-second resend cooldown and five-per-hour cap. Never put email tokens, OTP codes, SMTP credentials, or Tera credentials into analytics or application logs.
 
 Compatibility: the former documented `bole-medhanialem` request value is accepted and stored as canonical `bole`. Existing profiles with any other legacy service-area ID remain readable and may retain that same value during unrelated edits, but changing the area requires selecting a canonical ID from `GET /districts`.
 

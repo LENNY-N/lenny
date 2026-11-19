@@ -94,6 +94,14 @@ Only the deployed API base URL and Google OAuth client IDs are frontend-safe. Da
 | `SUPABASE_S3_SECRET_KEY` | Yes | **Secret** | Server S3 secret access key |
 | `SUPABASE_STORAGE_BUCKET` | Yes | Backend-only | `lenny-protected` |
 | `GOOGLE_ALLOWED_CLIENT_IDS` | Optional | Backend config | Comma-separated web/Android/iOS OAuth client IDs |
+| `SMTP_HOST` | Email verification | Non-secret | `smtp.resend.com` |
+| `SMTP_PORT` | Email verification | Non-secret | `2587`; Resend STARTTLS port not blocked by Render Free |
+| `SMTP_USERNAME` | Email verification | Non-secret | `resend` |
+| `SMTP_PASSWORD` | Email verification | **Secret** | Resend API key used as the SMTP password |
+| `SMTP_AUTH` | Email verification | Non-secret | Usually `true` |
+| `SMTP_STARTTLS` | Email verification | Non-secret | Usually `true` |
+| `EMAIL_FROM` | Email verification | Backend config | Verified sender address |
+| `EMAIL_VERIFICATION_URL` | Email verification | Non-secret | Public backend URL ending in `/api/v1/auth/email/verify` |
 | `TERA_SMS_API_KEY` | Phone OTP | **Secret** | Newly rotated Tera gateway API key; never expose to a client or log |
 | `TERA_SMS_DEVICE_ID` | Phone OTP | Backend-only | Tera device ID authorized by the rotated key |
 | `SPRING_AI_CHAT_MODEL` | Yes | Non-secret | `none` unless AI is deliberately enabled |
@@ -134,6 +142,12 @@ To perform one controlled real-SMS check after deployment:
 5. Inspect logs for request IDs/status only—never the API key, message body, phone, or OTP—then rotate/remove test credentials if they were temporary.
 
 Automated tests replace the delivery port and never contact Tera.
+
+### SMTP email verification
+
+Use Resend at `smtp.resend.com:2587` with username `resend`, the Resend API key as `SMTP_PASSWORD`, authentication enabled, and STARTTLS enabled. Render Free blocks outbound SMTP ports 25, 465, and 587, so staging must not use those ports.
+
+Set `EMAIL_VERIFICATION_URL` to the base deployed backend GET endpoint without a query string, for example `https://<service>.onrender.com/api/v1/auth/email/verify`. The service appends the URL-encoded `?token=...` parameter. Clicking the resulting link invokes the public GET endpoint, validates and consumes the token, persists `emailVerified=true`, and returns the contact-verification JSON response. Registration commits independently of the external delivery call; a transient SMTP failure is logged only by challenge ID and the user may use the rate-limited resend endpoint. The backend never logs or returns raw email-verification tokens. Confirm the `EMAIL_FROM` sender/domain in Resend before production launch.
 
 ### Spring AI
 

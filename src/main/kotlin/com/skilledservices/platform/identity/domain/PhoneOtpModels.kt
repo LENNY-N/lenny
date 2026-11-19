@@ -3,9 +3,11 @@ package com.skilledservices.platform.identity.domain
 import java.time.Instant
 import java.util.UUID
 
+enum class PhoneOtpPurpose { CONTACT_VERIFICATION, AUTHENTICATION }
+
 data class PhoneOtpChallenge(
     val id: UUID,
-    val accountId: UUID,
+    val accountId: UUID?,
     val phone: String,
     val otpHash: String,
     val attemptCount: Int,
@@ -13,15 +15,23 @@ data class PhoneOtpChallenge(
     val expiresAt: Instant,
     val usedAt: Instant?,
     val invalidatedAt: Instant?,
+    val purpose: PhoneOtpPurpose = PhoneOtpPurpose.CONTACT_VERIFICATION,
+    val requestFingerprint: String? = null,
+    val exchangeTokenHash: String? = null,
+    val exchangeExpiresAt: Instant? = null,
+    val consumedAt: Instant? = null,
 )
 
 interface PhoneOtpChallengeStore {
     fun save(challenge: PhoneOtpChallenge): PhoneOtpChallenge
     fun findByIdForUpdate(id: UUID): PhoneOtpChallenge?
     fun findLatest(accountId: UUID, phone: String): PhoneOtpChallenge?
+    fun findLatestForPhone(phone: String, purpose: PhoneOtpPurpose): PhoneOtpChallenge?
     fun countCreatedForAccountSince(accountId: UUID, since: Instant): Long
     fun countCreatedForPhoneSince(phone: String, since: Instant): Long
+    fun countCreatedForFingerprintSince(requestFingerprint: String, since: Instant): Long
     fun invalidateOpen(accountId: UUID, invalidatedAt: Instant): Int
+    fun invalidateOpenForPhone(phone: String, purpose: PhoneOtpPurpose, invalidatedAt: Instant): Int
 }
 
 fun interface PhoneOtpDeliveryPort {
@@ -44,3 +54,6 @@ class PhoneOtpUsedException : PhoneOtpException("The phone verification code has
 class PhoneOtpInvalidCodeException : PhoneOtpException("The phone verification code is invalid", "identity.phone_otp_invalid")
 class PhoneOtpAttemptLimitException : PhoneOtpException("The phone verification attempt limit has been reached", "identity.phone_otp_attempt_limit")
 class PhoneOtpGatewayUnavailableException : PhoneOtpException("The SMS gateway is unavailable", "identity.phone_otp_gateway_unavailable")
+class PhoneAuthTokenInvalidException : PhoneOtpException("The phone verification token is invalid", "identity.phone_auth_token_invalid")
+class PhoneAuthTokenExpiredException : PhoneOtpException("The phone verification token has expired", "identity.phone_auth_token_expired")
+class PhoneAuthTokenUsedException : PhoneOtpException("The phone verification token has already been used", "identity.phone_auth_token_used")

@@ -55,6 +55,24 @@ class AuthController(
         return ResponseEntity.status(HttpStatus.CREATED).body(result.toResponse())
     }
 
+    @PostMapping("/register/phone/customers")
+    @Operation(summary = "Create a phone-only customer after pre-authentication OTP verification")
+    fun registerPhoneCustomer(
+        @Valid @RequestBody request: PhoneVerificationTokenRequest,
+        servletRequest: HttpServletRequest,
+    ): ResponseEntity<AuthResponse> = ResponseEntity.status(HttpStatus.CREATED).body(
+        authService.registerCustomerWithPhone(request.verificationToken, servletRequest.clientContext()).toResponse(),
+    )
+
+    @PostMapping("/register/phone/service-providers")
+    @Operation(summary = "Create a phone-only service provider after pre-authentication OTP verification")
+    fun registerPhoneProvider(
+        @Valid @RequestBody request: PhoneVerificationTokenRequest,
+        servletRequest: HttpServletRequest,
+    ): ResponseEntity<AuthResponse> = ResponseEntity.status(HttpStatus.CREATED).body(
+        authService.registerServiceProviderWithPhone(request.verificationToken, servletRequest.clientContext()).toResponse(),
+    )
+
     @PostMapping("/login")
     @Operation(summary = "Log in with email and password")
     @ApiResponse(responseCode = "200", description = "Session created")
@@ -64,6 +82,16 @@ class AuthController(
         servletRequest: HttpServletRequest,
     ): AuthResponse = authService.login(
         LoginCommand(request.email, request.password),
+        servletRequest.clientContext(),
+    ).toResponse()
+
+    @PostMapping("/login/phone")
+    @Operation(summary = "Log in an existing phone account with a verified single-use phone token")
+    fun loginPhone(
+        @Valid @RequestBody request: PhoneVerificationTokenRequest,
+        servletRequest: HttpServletRequest,
+    ): AuthResponse = authService.loginWithPhone(
+        request.verificationToken,
         servletRequest.clientContext(),
     ).toResponse()
 

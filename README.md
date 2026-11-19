@@ -2,16 +2,16 @@
 
 Deployable Kotlin/Spring Boot backend for an Addis Ababa home-services marketplace. One modular-monolith REST API and one PostgreSQL database serve web, mobile, and future admin clients.
 
-This branch completes Milestones 1–8: native/Google platform sessions, profiles and verification, provider discovery, service requests and invitations, Posting Fee publication, proposals, transactional Booking lifecycle, communication/support, reciprocal feedback, administrator reporting, and advisory AI category suggestions.
+This branch completes Milestones 1–8 plus verified email/password, phone OTP, and Google platform sessions; profiles and verification; provider discovery; service requests and invitations; Posting Fee publication; proposals; transactional Booking lifecycle; communication/support; reciprocal feedback; administrator reporting; and advisory AI category suggestions.
 
 ## Stack and architecture
 
 - Kotlin, Java 21 toolchain, Spring Boot 4.1.2, MVC, Security and Data JPA
-- PostgreSQL 17, Flyway V1–V12, Testcontainers
+- PostgreSQL 17, Flyway V1–V15, Testcontainers
 - JWT access tokens plus opaque server-side refresh sessions
 - OpenAPI/Swagger, RFC 9457 ProblemDetail responses and correlation IDs
 - Modular-monolith packages with domain/application/API/infrastructure boundaries
-- Protected-object storage abstraction for verification evidence and request attachments
+- Protected-object storage abstraction for profile photos, verification evidence, and request attachments
 
 Flyway owns schema evolution; Hibernate validates it. Clients never connect directly to PostgreSQL. See [architecture](docs/architecture.md) and the [team handoff](docs/TEAM_HANDOFF.md).
 

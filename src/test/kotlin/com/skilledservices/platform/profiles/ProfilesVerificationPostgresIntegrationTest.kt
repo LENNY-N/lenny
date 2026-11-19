@@ -308,6 +308,7 @@ class ProfilesVerificationPostgresIntegrationTest {
             .andExpect { jsonPath("$.ranges", hasSize<Any>(1)) }
 
         submitInvalidEvidence(otherCustomer.accessToken, MediaType.TEXT_PLAIN_VALUE, "unsupported", 415, "UNSUPPORTED_UPLOAD_TYPE")
+        submitInvalidEvidence(otherCustomer.accessToken, MediaType.APPLICATION_PDF_VALUE, "not-a-pdf", 400, "INVALID_VERIFICATION_EVIDENCE")
         submitInvalidEvidence(otherProvider.accessToken, MediaType.APPLICATION_PDF_VALUE, "x".repeat(33), 413, "UPLOAD_TOO_LARGE", provider = true)
 
         assertFalse(customerEligibility.canCreateMarketplaceRequest(customer.account.id))
@@ -337,7 +338,7 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.get("/api/v1/verifications/evidence/$customerEvidence/content") { bearer(admin) }
             .andExpect {
                 status { isOk() }
-                content { bytes("evidence-content".toByteArray()) }
+                content { bytes("%PDF-1.4\n%%EOF".toByteArray()) }
             }
 
         val customerVerificationId = customer.verifications.single().id
@@ -424,7 +425,7 @@ class ProfilesVerificationPostgresIntegrationTest {
             "metadata", "metadata.json", MediaType.APPLICATION_JSON_VALUE,
             """{"evidence":[{"identifier":"$identifier","type":"Supporting evidence"}]}""".toByteArray(),
         )
-        val file = MockMultipartFile("files", "evidence.pdf", MediaType.APPLICATION_PDF_VALUE, "evidence-content".toByteArray())
+        val file = MockMultipartFile("files", "evidence.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4\n%%EOF".toByteArray())
         val response = mockMvc.multipart(path) {
             file(metadata)
             file(file)

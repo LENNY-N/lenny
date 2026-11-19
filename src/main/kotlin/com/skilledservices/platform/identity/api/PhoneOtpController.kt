@@ -2,7 +2,6 @@ package com.skilledservices.platform.identity.api
 
 import com.skilledservices.platform.identity.application.PhoneOtpService
 import com.skilledservices.platform.identity.application.PhoneOtpRequested
-import com.skilledservices.platform.identity.application.AccountContactSnapshot
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
@@ -19,6 +18,8 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.time.Instant
 import java.util.UUID
+import jakarta.servlet.http.HttpServletRequest
+import com.skilledservices.platform.identity.application.PhoneAuthVerified
 
 data class RequestPhoneOtpRequest(
     @field:Pattern(regexp = "^\\+[1-9][0-9]{7,14}$", message = "must use E.164 format, for example +251911234567")
@@ -57,4 +58,30 @@ class PhoneOtpController(private val service: PhoneOtpService) {
 }
 
 private fun PhoneOtpRequested.toResponse() = PhoneOtpRequestedResponse(challengeId, expiresAt, resendAvailableAt)
-private fun AccountContactSnapshot.toResponse() = ContactVerificationResponse(emailVerified, phoneVerified)
+data class PhoneAuthVerifiedResponse(
+    val verificationToken: String,
+    val expiresAt: Instant,
+)
+
+@RestController
+@RequestMapping("/api/v1/auth/phone")
+@Tag(name = "Phone authentication")
+class PublicPhoneOtpController(private val service: PhoneOtpService) {
+    @PostMapping("/otp")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Send a pre-authentication OTP to a phone, whether or not an account exists")
+    fun request(
+        @Valid @RequestBody request: RequestPhoneOtpRequest,
+        servletRequest: HttpServletRequest,
+    ) = service.requestAuthentication(
+        request.phone,
+        "${servletRequest.remoteAddr}|${servletRequest.getHeader("User-Agent").orEmpty().take(256)}",
+    ).toResponse()
+
+    @PostMapping("/otp/verify")
+    @Operation(summary = "Verify a pre-authentication phone OTP and issue a short-lived single-use token")
+    fun verify(@Valid @RequestBody request: VerifyPhoneOtpRequest) =
+        service.verifyAuthentication(request.challengeId, request.code).toResponse()
+}
+
+private fun PhoneAuthVerified.toResponse() = PhoneAuthVerifiedResponse(verificationToken, expiresAt)

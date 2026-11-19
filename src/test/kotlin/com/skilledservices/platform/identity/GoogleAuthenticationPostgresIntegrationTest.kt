@@ -75,6 +75,7 @@ class GoogleAuthenticationPostgresIntegrationTest {
         val linkedLogin = google("valid|link-sub|link-user@example.test", null)
         mockMvc.get("/api/v1/me") { bearer(token(linkedLogin)) }.andExpect {
             status { isOk() }; jsonPath("$.email") { value("link-user@example.test") }
+            jsonPath("$.contactVerification.emailVerified") { value(true) }
         }
         mockMvc.post("/api/v1/me/auth-identities/google") {
             bearer(token(native)); contentType = MediaType.APPLICATION_JSON

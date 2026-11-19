@@ -40,6 +40,22 @@ services:
         value: lenny-protected
       - key: GOOGLE_ALLOWED_CLIENT_IDS
         sync: false
+      - key: SMTP_HOST
+        value: smtp.resend.com
+      - key: SMTP_PORT
+        value: "2587"
+      - key: SMTP_USERNAME
+        value: resend
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_AUTH
+        value: "true"
+      - key: SMTP_STARTTLS
+        value: "true"
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_VERIFICATION_URL
+        sync: false
       - key: TERA_SMS_API_KEY
         sync: false
       - key: TERA_SMS_DEVICE_ID

@@ -18,7 +18,15 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 | `GET` | `/api/v1/districts` | Public | — | `200 DistrictResponse[]` containing only the 11 Addis Ababa districts |
 | `POST` | `/api/v1/auth/register/customers` | Public | `CustomerRegistrationRequest` | `201 AuthResponse` |
 | `POST` | `/api/v1/auth/register/service-providers` | Public | `ProviderRegistrationRequest` | `201 AuthResponse` |
+| `POST` | `/api/v1/auth/phone/otp` | Public | `RequestPhoneOtpRequest` | `202 PhoneOtpRequestedResponse` |
+| `POST` | `/api/v1/auth/phone/otp/verify` | Public | `VerifyPhoneOtpRequest` | `200 PhoneAuthVerifiedResponse` |
+| `POST` | `/api/v1/auth/register/phone/customers` | Public | `PhoneVerificationTokenRequest` | `201 AuthResponse` |
+| `POST` | `/api/v1/auth/register/phone/service-providers` | Public | `PhoneVerificationTokenRequest` | `201 AuthResponse` |
 | `POST` | `/api/v1/auth/login` | Public | `LoginRequest` | `200 AuthResponse` |
+| `POST` | `/api/v1/auth/login/phone` | Public | `PhoneVerificationTokenRequest` | `200 AuthResponse` |
+| `POST` | `/api/v1/auth/email/verification/resend` | Public | `ResendEmailVerificationRequest` | `202 No Content` |
+| `GET` | `/api/v1/auth/email/verify?token=...` | Public | Query: `token` | `200 ContactVerificationResponse` |
+| `POST` | `/api/v1/auth/email/verify` | Public | `VerifyEmailRequest` | `200 ContactVerificationResponse` |
 | `POST` | `/api/v1/auth/google` | Public | `GoogleAuthRequest` | `200 AuthResponse` |
 | `POST` | `/api/v1/auth/refresh` | Public | `RefreshRequest` | `200 AuthResponse` with rotated tokens |
 | `POST` | `/api/v1/auth/logout` | Bearer | — | `204 No Content` |
@@ -232,7 +240,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 
 - `HealthResponse`: `{ status }`
 - `AuthResponse`: `{ tokenType, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, user: AccountResponse }`
-- `AccountResponse`: `{ id, email, phone?, status, roles[], contactVerification, marketplaceVerifications[], createdAt, updatedAt }`
+- `AccountResponse`: `{ id, email?, phone?, status, roles[], contactVerification, marketplaceVerifications[], createdAt, updatedAt }`; phone-only accounts omit `email` because null JSON properties are omitted.
 - `ExternalIdentityResponse`: `{ provider, verifiedEmail, linkedAt }`
 - `CustomerProfileResponse`: `{ accountId, fullName, email, emailVerified, phone?, phoneVerified, serviceAreaId, serviceAreaName, preferredLanguage, profilePhotoUrl?, setupComplete, createdAt, updatedAt }`
 - `DistrictResponse`: `{ id, name, city }`, where `city` is always `Addis Ababa`.
