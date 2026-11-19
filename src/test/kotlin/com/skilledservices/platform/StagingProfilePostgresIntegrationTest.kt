@@ -64,7 +64,7 @@ class StagingProfilePostgresIntegrationTest {
     fun `staging starts safely without AI key or dev admin`() {
         assertTrue(environment.activeProfiles.contains("staging"))
         assertEquals("0.0.0.0", environment.getProperty("server.address"))
-        assertEquals("8080", environment.getProperty("server.port"))
+        assertEquals("10000", environment.getProperty("server.port"))
         assertEquals(5, dataSource.maximumPoolSize)
         assertEquals(1, dataSource.minimumIdle)
         assertTrue(protectedObjectStorage is LocalProtectedObjectStorage)
