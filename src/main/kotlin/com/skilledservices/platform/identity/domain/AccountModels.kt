@@ -17,7 +17,7 @@ enum class AccountStatus {
 
 data class Account(
     val id: UUID,
-    val email: String,
+    val email: String?,
     val phone: String?,
     val passwordHash: String?,
     val status: AccountStatus,
@@ -27,6 +27,7 @@ data class Account(
     val credentialVersion: Int,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val emailLoginVerificationRequired: Boolean = false,
 )
 
 enum class ExternalIdentityProvider { GOOGLE }

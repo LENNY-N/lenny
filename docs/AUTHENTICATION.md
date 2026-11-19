@@ -1,6 +1,6 @@
 # Authentication
 
-The backend supports native email/password authentication and Google ID-token exchange. Both paths issue the same platform JWT access token and opaque, server-side refresh session. Google tokens are never accepted as API bearer tokens.
+The backend supports verified email/password, verified phone OTP, and Google ID-token authentication. Every path issues the same platform JWT access token and opaque, server-side refresh session. Google ID tokens and phone verification tokens are never accepted as API bearer tokens.
 
 ## Endpoints
 
@@ -8,7 +8,15 @@ The backend supports native email/password authentication and Google ID-token ex
 | --- | --- | --- | --- |
 | `POST` | `/api/v1/auth/register/customers` | Public | Create a `CUSTOMER` account and session |
 | `POST` | `/api/v1/auth/register/service-providers` | Public | Create a `SERVICE_PROVIDER` account and session |
+| `POST` | `/api/v1/auth/phone/otp` | Public | Send a pre-authentication phone OTP |
+| `POST` | `/api/v1/auth/phone/otp/verify` | Public | Verify an OTP and obtain a short-lived single-use verification token |
+| `POST` | `/api/v1/auth/register/phone/customers` | Public, verified phone token in body | Create a phone-only `CUSTOMER` account and session |
+| `POST` | `/api/v1/auth/register/phone/service-providers` | Public, verified phone token in body | Create a phone-only `SERVICE_PROVIDER` account and session |
 | `POST` | `/api/v1/auth/login` | Public | Create a session using email and password |
+| `POST` | `/api/v1/auth/login/phone` | Public, verified phone token in body | Create a session for an existing phone account |
+| `POST` | `/api/v1/auth/email/verification/resend` | Public | Resend an email verification link without disclosing account existence |
+| `GET` | `/api/v1/auth/email/verify?token=...` | Public | Consume a verification link |
+| `POST` | `/api/v1/auth/email/verify` | Public | Consume `{ "token": "..." }` from a mobile client |
 | `POST` | `/api/v1/auth/google` | Public | Verify a Google ID token, resolve/register an account, and create a platform session |
 | `POST` | `/api/v1/auth/refresh` | Public, refresh token in body | Rotate a refresh session and issue new tokens |
 | `POST` | `/api/v1/auth/logout` | Bearer JWT | Revoke the access token's current refresh session |
@@ -60,6 +68,31 @@ Successful registration returns HTTP `201`:
 ```
 
 Passwords are BCrypt-hashed. Refresh tokens are never stored directly; PostgreSQL stores a SHA-256 fingerprint.
+
+Creating an email/password account does **not** mark its email verified. Registration queues a verification email containing a random, HMAC-protected, single-use token that expires after 24 hours. The registration response contains a session so the user can continue the allowed onboarding steps, but a later password login returns `identity.email_not_verified` until verification succeeds. Accounts that existed before this migration retain their previous password-login behavior; they are not falsely marked verified.
+
+## Email verification
+
+SMTP delivery is backend-only. `EMAIL_VERIFICATION_URL` must be the base GET endpoint, such as `https://<service>.onrender.com/api/v1/auth/email/verify`, without a token query. The service appends a URL-encoded `?token=...` parameter. Clicking the complete link invokes that public GET endpoint; a successful GET or POST persists email verification and returns the two independent contact flags. Tokens are stored only as hashes, bound to the account and current email, expire after 24 hours, and cannot be replayed. Issuing a replacement invalidates older open tokens.
+
+```http
+POST /api/v1/auth/email/verification/resend
+Content-Type: application/json
+
+{ "email": "customer@example.test" }
+```
+
+The resend endpoint returns `202` for unknown or already-verified addresses as well as accepted requests, preventing account enumeration. Known unverified accounts have a 60-second cooldown and a maximum of five issued links per account/email per hour. Changing a provider email clears only email verification and sends a new link.
+
+## Phone registration and login
+
+Phone registration and phone login use the same three-step pre-authentication flow:
+
+1. `POST /api/v1/auth/phone/otp` with `{ "phone": "+251911234567" }`; save the returned `challengeId`.
+2. `POST /api/v1/auth/phone/otp/verify` with `{ "challengeId": "...", "code": "123456" }`; save the returned `verificationToken`.
+3. Consume that token exactly once at one of the phone registration endpoints or `/api/v1/auth/login/phone` using `{ "verificationToken": "..." }`.
+
+The OTP expires after five minutes; the verification token expires after ten minutes. Both are single-use. OTP hashes are bound to the exact phone/challenge, attempts are capped at five, and resend plus hourly account/phone/client limits are enforced. A Tera queue-success response means only that submission was accepted—not delivery and not verification. Phone-only accounts store `email=null`, `phoneVerified=true`, and no password hash. They can later add identity-owned email through the supported profile flow, but cannot use password login without a password credential.
 
 ## Login and access tokens
 
@@ -122,11 +155,18 @@ All errors use `application/problem+json` and include a stable `code` and correl
 | `400` | `request.validation_failed` | Registration/login fields fail validation |
 | `400` | `request.invalid_body` | JSON is missing or malformed |
 | `401` | `identity.invalid_credentials` | Email/password is incorrect or unknown |
+| `401` | `identity.email_not_verified` | A newly registered native account has not completed email verification |
 | `401` | `identity.account_inactive` | Account is suspended or deactivated |
 | `401` | `identity.invalid_refresh_token` | Refresh session is invalid, expired, reused, or revoked |
 | `401` | `security.authentication_required` | JWT is absent, invalid, expired, or account state is no longer valid |
 | `403` | `security.access_denied` | JWT is valid but its role cannot perform the operation |
 | `409` | `identity.contact_already_registered` | Email or phone is already registered |
+| `409` | `identity.email_verification_used` | Email token was already consumed |
+| `409` | `identity.phone_auth_token_used` | Phone verification token was already consumed |
+| `410` | `identity.email_verification_expired` | Email token expired |
+| `410` | `identity.phone_otp_expired` / `identity.phone_auth_token_expired` | OTP or verification token expired |
+| `429` | `identity.email_verification_cooldown` / `identity.email_verification_rate_limit` | Email resend limit reached |
+| `429` | `identity.phone_otp_cooldown` / `identity.phone_otp_rate_limit` | Phone OTP limit reached |
 
 ## Required secrets
 
@@ -143,3 +183,5 @@ $env:JWT_SECRET_BASE64 = [Convert]::ToBase64String($bytes)
 Never commit JWT keys, passwords, access tokens, refresh tokens, or payment webhook secrets.
 
 `GOOGLE_ALLOWED_CLIENT_IDS` is an optional comma-separated allowlist for web, Android and iOS OAuth client IDs. When blank, native authentication remains available and the Google endpoint returns `identity.google_auth_unavailable`.
+
+Email delivery requires `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH`, `SMTP_STARTTLS`, `EMAIL_FROM`, and the public backend `EMAIL_VERIFICATION_URL`. For Resend on Render Free, use `smtp.resend.com`, port `2587`, username `resend`, the Resend API key as the password, and enable authentication plus STARTTLS. Phone OTP delivery requires newly rotated `TERA_SMS_API_KEY` and `TERA_SMS_DEVICE_ID`; `TERA_SMS_BASE_URL` defaults to the official gateway. None of these values belongs in a client app.

@@ -72,6 +72,9 @@ class AuthenticationPostgresIntegrationTest {
         assertTrue(jdbc.queryForObject("select count(*) from account_roles where account_id = ? and role = 'SERVICE_PROVIDER'", Long::class.java, providerId) == 1L)
         assertFalse((jdbc.queryForObject("select password_hash from accounts where id = ?", String::class.java, providerId) ?: "") == PASSWORD)
 
+        markEmailVerified(customerEmail)
+        markEmailVerified(providerEmail)
+
         login(customerEmail, PASSWORD, 200)
         val providerLogin = login(providerEmail, PASSWORD, 200)
         val providerToken = JsonPath.read<String>(providerLogin, "$.accessToken")
@@ -201,6 +204,10 @@ class AuthenticationPostgresIntegrationTest {
     }
 
     private fun randomDigits() = UUID.randomUUID().toString().filter(Char::isDigit).padEnd(8, '7').take(8)
+    private fun markEmailVerified(email: String) {
+        val account = accounts.findByEmail(email)!!
+        accounts.save(account.copy(emailVerified = true, updatedAt = clock.instant()))
+    }
     private fun org.springframework.test.web.servlet.MockHttpServletRequestDsl.bearer(token: String) { header("Authorization", "Bearer $token") }
 
     companion object {

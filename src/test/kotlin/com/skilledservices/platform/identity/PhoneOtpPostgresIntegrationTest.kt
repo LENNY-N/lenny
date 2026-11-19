@@ -32,6 +32,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import org.hamcrest.Matchers.nullValue
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -102,7 +103,7 @@ class PhoneOtpPostgresIntegrationTest {
         mockMvc.put("/api/v1/providers/me/profile") {
             bearer(provider.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = providerProfileJson("Abebe Kebede", ownerOfDuplicate.account.email, changedPhone)
+            content = providerProfileJson("Abebe Kebede", requireNotNull(ownerOfDuplicate.account.email), changedPhone)
         }.andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("identity.contact_already_registered") }
@@ -269,7 +270,7 @@ class PhoneOtpPostgresIntegrationTest {
         mockMvc.put("/api/v1/providers/me/profile") {
             bearer(provider.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = providerProfileJson("Sara Tadesse", provider.account.email, phone)
+            content = providerProfileJson("Sara Tadesse", requireNotNull(provider.account.email), phone)
         }.andExpect { jsonPath("$.setupComplete") { value(false) } }
 
         val challengeId = requestOtp(provider.accessToken, phone)
@@ -292,6 +293,98 @@ class PhoneOtpPostgresIntegrationTest {
             }
     }
 
+    @Test
+    fun `public phone OTP creates and logs in phone-only customers and providers with single-use tokens`() {
+        val customerPhone = randomPhone()
+        val customerToken = verifyPublicOtp(customerPhone)
+        val customerRegistration = mockMvc.post("/api/v1/auth/register/phone/customers") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"verificationToken":"$customerToken"}"""
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.user.email") { doesNotExist() }
+            jsonPath("$.user.phone") { value(customerPhone) }
+            jsonPath("$.user.contactVerification.emailVerified") { value(false) }
+            jsonPath("$.user.contactVerification.phoneVerified") { value(true) }
+        }.andReturn().response.contentAsString
+        val accessToken = JsonPath.read<String>(customerRegistration, "$.accessToken")
+
+        mockMvc.post("/api/v1/auth/register/phone/customers") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"verificationToken":"$customerToken"}"""
+        }.andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("identity.phone_auth_token_used") }
+        }
+        val firstAuthChallenge = challenges.findById(UUID.fromString(customerToken.substringBefore('.'))).orElseThrow()
+        firstAuthChallenge.createdAt = Instant.now().minusSeconds(61)
+        challenges.save(firstAuthChallenge)
+
+        mockMvc.put("/api/v1/customers/me/profile") {
+            bearer(accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"fullName":"Phone Customer","email":null,"phone":"$customerPhone","preferredLanguage":"en","serviceAreaId":"bole"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.email") { doesNotExist() }
+            jsonPath("$.phoneVerified") { value(true) }
+            jsonPath("$.setupComplete") { value(true) }
+        }
+
+        val loginToken = verifyPublicOtp(customerPhone)
+        mockMvc.post("/api/v1/auth/login/phone") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"verificationToken":"$loginToken"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.user.phone") { value(customerPhone) }
+            jsonPath("$.refreshToken") { exists() }
+        }
+
+        val providerPhone = randomPhone()
+        val providerToken = verifyPublicOtp(providerPhone)
+        mockMvc.post("/api/v1/auth/register/phone/service-providers") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"verificationToken":"$providerToken"}"""
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.user.roles[0]") { value("SERVICE_PROVIDER") }
+            jsonPath("$.user.contactVerification.phoneVerified") { value(true) }
+        }
+    }
+
+    @Test
+    fun `public phone OTP and exchange-token expiration are rejected`() {
+        val expiredOtpPhone = randomPhone()
+        val challengeId = requestPublicOtp(expiredOtpPhone)
+        val code = delivery.codeFor(expiredOtpPhone)
+        val challenge = challenges.findById(challengeId).orElseThrow()
+        challenge.createdAt = Instant.now().minusSeconds(301)
+        challenge.expiresAt = Instant.now().minusSeconds(1)
+        challenges.save(challenge)
+        mockMvc.post("/api/v1/auth/phone/otp/verify") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"challengeId":"$challengeId","code":"$code"}"""
+        }.andExpect {
+            status { isGone() }
+            jsonPath("$.code") { value("identity.phone_otp_expired") }
+        }
+
+        val expiredTokenPhone = randomPhone()
+        val token = verifyPublicOtp(expiredTokenPhone)
+        val tokenChallengeId = UUID.fromString(token.substringBefore('.'))
+        val tokenChallenge = challenges.findById(tokenChallengeId).orElseThrow()
+        tokenChallenge.exchangeExpiresAt = Instant.now().minusSeconds(1)
+        challenges.save(tokenChallenge)
+        mockMvc.post("/api/v1/auth/register/phone/customers") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"verificationToken":"$token"}"""
+        }.andExpect {
+            status { isGone() }
+            jsonPath("$.code") { value("identity.phone_auth_token_expired") }
+        }
+    }
+
     private fun requestOtp(token: String, phone: String): UUID {
         val response = mockMvc.post("/api/v1/me/contact-verification/phone/otp") {
             bearer(token)
@@ -299,6 +392,30 @@ class PhoneOtpPostgresIntegrationTest {
             content = """{"phone":"$phone"}"""
         }.andExpect { status { isAccepted() } }.andReturn().response.contentAsString
         return UUID.fromString(JsonPath.read(response, "$.challengeId"))
+    }
+
+    private fun requestPublicOtp(phone: String): UUID {
+        val response = mockMvc.post("/api/v1/auth/phone/otp") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"phone":"$phone"}"""
+        }.andExpect {
+            status { isAccepted() }
+            jsonPath("$.code") { doesNotExist() }
+        }.andReturn().response.contentAsString
+        return UUID.fromString(JsonPath.read(response, "$.challengeId"))
+    }
+
+    private fun verifyPublicOtp(phone: String): String {
+        val challengeId = requestPublicOtp(phone)
+        val code = delivery.codeFor(phone)
+        val response = mockMvc.post("/api/v1/auth/phone/otp/verify") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"challengeId":"$challengeId","code":"$code"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.verificationToken") { exists() }
+        }.andReturn().response.contentAsString
+        return JsonPath.read(response, "$.verificationToken")
     }
 
     private fun verifyWrong(token: String, challengeId: UUID, expectedStatus: Int) {

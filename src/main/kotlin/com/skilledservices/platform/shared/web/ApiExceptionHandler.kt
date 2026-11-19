@@ -85,12 +85,18 @@ class ApiExceptionHandler {
         val status = when (exception) {
             is DuplicateContactException -> HttpStatus.CONFLICT
             is GoogleAuthUnavailableException -> HttpStatus.SERVICE_UNAVAILABLE
+            is EmailVerificationDeliveryUnavailableException -> HttpStatus.BAD_GATEWAY
+            is EmailVerificationCooldownException, is EmailVerificationRateLimitException -> HttpStatus.TOO_MANY_REQUESTS
+            is EmailVerificationExpiredException -> HttpStatus.GONE
+            is EmailVerificationUsedException, is EmailAlreadyVerifiedException -> HttpStatus.CONFLICT
             is GoogleAccountLinkRequiredException, is GoogleIdentityAlreadyLinkedException -> HttpStatus.CONFLICT
             is GoogleRegistrationRoleRequiredException, is GoogleIdentityEmailMismatchException,
             is AccountStatusChangeInvalidException, is ContactEmailMismatchException -> HttpStatus.BAD_REQUEST
             is GoogleTokenInvalidException, is GoogleTokenExpiredException, is GoogleAudienceInvalidException,
             is GoogleEmailNotVerifiedException -> HttpStatus.UNAUTHORIZED
-            is InvalidCredentialsException, is InvalidRefreshTokenException, is InactiveAccountException -> HttpStatus.UNAUTHORIZED
+            is InvalidCredentialsException, is InvalidRefreshTokenException, is InactiveAccountException,
+            is EmailNotVerifiedException -> HttpStatus.UNAUTHORIZED
+            is EmailVerificationInvalidException -> HttpStatus.BAD_REQUEST
             else -> HttpStatus.NOT_FOUND
         }
         return problem(status, exception.code, exception.message ?: status.reasonPhrase, request)
@@ -103,8 +109,8 @@ class ApiExceptionHandler {
             is PhoneOtpGatewayUnavailableException -> HttpStatus.BAD_GATEWAY
             is PhoneOtpForbiddenException -> HttpStatus.FORBIDDEN
             is PhoneOtpNotFoundException -> HttpStatus.NOT_FOUND
-            is PhoneOtpUsedException -> HttpStatus.CONFLICT
-            is PhoneOtpExpiredException -> HttpStatus.GONE
+            is PhoneOtpUsedException, is PhoneAuthTokenUsedException -> HttpStatus.CONFLICT
+            is PhoneOtpExpiredException, is PhoneAuthTokenExpiredException -> HttpStatus.GONE
             else -> HttpStatus.BAD_REQUEST
         }
         return problem(status, exception.otpCode, exception.message ?: status.reasonPhrase, request)

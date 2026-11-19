@@ -21,8 +21,8 @@ class AccountEntity(
     @Id
     var id: UUID,
 
-    @Column(nullable = false, length = 320)
-    var email: String,
+    @Column(length = 320)
+    var email: String?,
 
     @Column(length = 32)
     var phone: String?,
@@ -45,6 +45,9 @@ class AccountEntity(
 
     @Column(name = "phone_verified", nullable = false)
     var phoneVerified: Boolean,
+
+    @Column(name = "email_login_verification_required", nullable = false)
+    var emailLoginVerificationRequired: Boolean,
 
     @Column(name = "credential_version", nullable = false)
     var credentialVersion: Int,

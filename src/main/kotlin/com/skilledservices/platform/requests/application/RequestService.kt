@@ -15,6 +15,7 @@ import com.skilledservices.platform.shared.storage.ProtectedObject
 import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
 import com.skilledservices.platform.shared.storage.ProtectedObjectStore
 import com.skilledservices.platform.shared.storage.ProtectedUploadPolicy
+import com.skilledservices.platform.shared.storage.ProtectedFileContentInspector
 import com.skilledservices.platform.shared.events.PlatformNotification
 import com.skilledservices.platform.shared.events.PlatformNotificationPort
 import com.skilledservices.platform.shared.events.MarketplaceInteractionPolicy
@@ -235,6 +236,7 @@ class RequestService(
         val admin = identity.hasRole(requesterId, AccountRole.ADMIN)
         if (request.customerId != requesterId && !invitedProvider && !eligibleJobProvider && !admin) throw AttachmentAccessDeniedException()
         val protectedObject = protectedObjects.findById(attachment.protectedObjectId) ?: throw RequestNotFoundException()
+        if (protectedObject.createdBy != request.customerId) throw RequestNotFoundException()
         return RequestAttachmentDownload(attachment.originalFilename, attachment.contentType, storage.get(protectedObject.storageKey))
     }
 
@@ -275,6 +277,9 @@ class RequestService(
         if (upload.content.isEmpty()) throw InvalidRequestException("Attachment cannot be empty")
         if (upload.content.size.toLong() > uploadPolicy.maxFileSizeBytes) throw RequestAttachmentTooLargeException(uploadPolicy.maxFileSizeBytes)
         if (upload.contentType.lowercase() !in uploadPolicy.allowedContentTypes.map(String::lowercase)) throw UnsupportedRequestAttachmentTypeException(upload.contentType)
+        if (!ProtectedFileContentInspector.matches(upload.contentType, upload.content)) {
+            throw InvalidRequestException("Attachment content does not match its declared file type")
+        }
         safeFilename(upload.originalFilename)
     }
 

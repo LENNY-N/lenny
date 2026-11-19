@@ -21,6 +21,7 @@ import com.skilledservices.platform.identity.domain.GoogleIdentityAlreadyLinkedE
 import com.skilledservices.platform.identity.domain.GoogleIdentityEmailMismatchException
 import com.skilledservices.platform.identity.domain.GoogleRegistrationRoleRequiredException
 import com.skilledservices.platform.identity.domain.AccountNotFoundException
+import com.skilledservices.platform.identity.domain.EmailNotVerifiedException
 import com.skilledservices.platform.profiles.application.VerificationRegistrationPort
 import com.skilledservices.platform.profiles.domain.MarketplaceSubjectType
 import org.springframework.stereotype.Service
@@ -40,6 +41,8 @@ class AuthService(
     private val refreshSessionStore: RefreshSessionStore,
     private val externalIdentityStore: ExternalIdentityStore,
     private val googleIdentityVerifier: GoogleIdentityVerifier,
+    private val phoneAuthenticationTokens: PhoneAuthenticationTokenPort,
+    private val emailVerificationIssuance: EmailVerificationIssuancePort,
     private val passwordHashPort: PasswordHashPort,
     private val accessTokenPort: AccessTokenPort,
     private val sessionPolicy: SessionPolicy,
@@ -65,6 +68,23 @@ class AuthService(
             throw InvalidCredentialsException()
         }
         ensureActive(account)
+        if (account.emailLoginVerificationRequired && !account.emailVerified) throw EmailNotVerifiedException()
+        return createAuthenticatedSession(account, context)
+    }
+
+    @Transactional
+    fun registerCustomerWithPhone(verificationToken: String, context: ClientContext): AuthResult =
+        registerWithPhone(verificationToken, AccountRole.CUSTOMER, context)
+
+    @Transactional
+    fun registerServiceProviderWithPhone(verificationToken: String, context: ClientContext): AuthResult =
+        registerWithPhone(verificationToken, AccountRole.SERVICE_PROVIDER, context)
+
+    @Transactional
+    fun loginWithPhone(verificationToken: String, context: ClientContext): AuthResult {
+        val phone = phoneAuthenticationTokens.consumeAuthenticationToken(verificationToken)
+        val account = accountStore.findByPhone(phone) ?: throw InvalidCredentialsException()
+        ensureActive(account)
         return createAuthenticatedSession(account, context)
     }
 
@@ -74,9 +94,18 @@ class AuthService(
         val now = clock.instant()
         val linked = externalIdentityStore.findByProviderAndSubject(ExternalIdentityProvider.GOOGLE, verified.subject)
         if (linked != null) {
-            val account = accountStore.findById(linked.accountId) ?: throw InvalidCredentialsException()
+            var account = accountStore.findByIdForUpdate(linked.accountId) ?: throw InvalidCredentialsException()
             ensureActive(account)
-            externalIdentityStore.save(linked.copy(verifiedEmail = verified.email, lastLoginAt = now))
+            val verifiedEmail = normalizeEmail(verified.email)
+            if (account.email != verifiedEmail) {
+                if (accountStore.findByEmail(verifiedEmail)?.id?.let { it != account.id } == true) {
+                    throw GoogleIdentityAlreadyLinkedException()
+                }
+                account = accountStore.save(account.copy(email = verifiedEmail, emailVerified = true, updatedAt = now))
+            } else if (!account.emailVerified) {
+                account = accountStore.save(account.copy(emailVerified = true, updatedAt = now))
+            }
+            externalIdentityStore.save(linked.copy(verifiedEmail = verifiedEmail, lastLoginAt = now))
             return createAuthenticatedSession(account, context)
         }
         if (accountStore.findByEmail(normalizeEmail(verified.email)) != null) throw GoogleAccountLinkRequiredException()
@@ -87,7 +116,7 @@ class AuthService(
         val account = accountStore.save(Account(
             id = UUID.randomUUID(), email = normalizeEmail(verified.email), phone = phone, passwordHash = null,
             status = AccountStatus.ACTIVE, roles = setOf(role!!), emailVerified = true, phoneVerified = false,
-            credentialVersion = 1, createdAt = now, updatedAt = now,
+            credentialVersion = 1, createdAt = now, updatedAt = now, emailLoginVerificationRequired = false,
         ))
         verificationTrustService.initializePending(account.id, role.toMarketplaceSubjectType(), now)
         externalIdentityStore.save(ExternalIdentity(
@@ -102,14 +131,21 @@ class AuthService(
         val account = accountStore.findById(accountId) ?: throw AccountNotFoundException()
         ensureActive(account)
         val verified = googleIdentityVerifier.verifyIdToken(idToken)
-        if (!account.email.equals(verified.email, ignoreCase = true)) throw GoogleIdentityEmailMismatchException()
+        val verifiedEmail = normalizeEmail(verified.email)
+        if (account.email != null && !account.email.equals(verifiedEmail, ignoreCase = true)) {
+            throw GoogleIdentityEmailMismatchException()
+        }
         if (externalIdentityStore.findByProviderAndSubject(ExternalIdentityProvider.GOOGLE, verified.subject) != null ||
             externalIdentityStore.findByAccountAndProvider(accountId, ExternalIdentityProvider.GOOGLE) != null
         ) throw GoogleIdentityAlreadyLinkedException()
+        if (accountStore.findByEmail(verifiedEmail)?.id?.let { it != accountId } == true) {
+            throw GoogleIdentityAlreadyLinkedException()
+        }
         val now = clock.instant()
+        accountStore.save(account.copy(email = verifiedEmail, emailVerified = true, updatedAt = now))
         return GoogleLinkResult(externalIdentityStore.save(ExternalIdentity(
             UUID.randomUUID(), account.id, ExternalIdentityProvider.GOOGLE, verified.subject,
-            verified.email, now, now,
+            verifiedEmail, now, now,
         )))
     }
 
@@ -168,6 +204,7 @@ class AuthService(
                 credentialVersion = 1,
                 createdAt = now,
                 updatedAt = now,
+                emailLoginVerificationRequired = true,
             ),
         )
         verificationTrustService.initializePending(
@@ -175,6 +212,35 @@ class AuthService(
             subjectType = role.toMarketplaceSubjectType(),
             now = now,
         )
+        emailVerificationIssuance.issueForRegistration(account)
+        return createAuthenticatedSession(account, context)
+    }
+
+    private fun registerWithPhone(
+        verificationToken: String,
+        role: AccountRole,
+        context: ClientContext,
+    ): AuthResult {
+        val phone = phoneAuthenticationTokens.consumeAuthenticationToken(verificationToken)
+        if (accountStore.existsByPhone(phone)) throw DuplicateContactException("phone number")
+        val now = clock.instant()
+        val account = accountStore.save(
+            Account(
+                id = UUID.randomUUID(),
+                email = null,
+                phone = phone,
+                passwordHash = null,
+                status = AccountStatus.ACTIVE,
+                roles = setOf(role),
+                emailVerified = false,
+                phoneVerified = true,
+                credentialVersion = 1,
+                createdAt = now,
+                updatedAt = now,
+                emailLoginVerificationRequired = false,
+            ),
+        )
+        verificationTrustService.initializePending(account.id, role.toMarketplaceSubjectType(), now)
         return createAuthenticatedSession(account, context)
     }
 

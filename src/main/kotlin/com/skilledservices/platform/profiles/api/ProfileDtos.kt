@@ -30,9 +30,9 @@ data class CustomerProfileRequest(
     @field:NotBlank @field:Size(min = 2, max = 160)
     @field:Schema(example = "Sara Tadesse")
     val fullName: String,
-    @field:NotBlank @field:Email @field:Size(max = 320)
-    @field:Schema(example = "sara@example.com", description = "Must match the authenticated account email")
-    val email: String,
+    @field:Email @field:Size(max = 320)
+    @field:Schema(example = "sara@example.com", nullable = true, description = "Must match the authenticated account email; null for phone-only accounts")
+    val email: String? = null,
     @field:Pattern(regexp = "^\\+[1-9][0-9]{7,14}$", message = "must use E.164 format, for example +251911234567")
     @field:Schema(example = "+251911234567", nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
     val phone: String?,
@@ -57,7 +57,8 @@ data class DistrictResponse(
 data class CustomerProfileResponse(
     val accountId: UUID,
     val fullName: String,
-    val email: String,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    val email: String?,
     val emailVerified: Boolean,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
@@ -102,7 +103,8 @@ data class ProviderProfileResponse(
     val accountId: UUID,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     val fullName: String?,
-    val email: String,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    val email: String?,
     val emailVerified: Boolean,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     val phone: String?,

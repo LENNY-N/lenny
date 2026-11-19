@@ -20,7 +20,15 @@ Protected calls use `Authorization: Bearer <access-token>`. `C` means `CUSTOMER`
 | `GET /api/v1/districts` | Public | Return the 11 canonical Addis Ababa district-level service areas as `{id, name, city}`. | New area selections use these IDs; the narrow legacy behavior for existing clients and profiles is documented under profile PUT. |
 | `POST /api/v1/auth/register/customers` | Public | Register native account from `email` and `password`; returns access/refresh tokens and `user`. | Assigns only `CUSTOMER`; 400 validation, 409 `identity.contact_already_registered`. |
 | `POST /api/v1/auth/register/service-providers` | Public | Register from `email`, optional E.164 `phone`, and `password`; returns session. | Assigns only `SERVICE_PROVIDER`; 400 validation, 409 duplicate contact. |
-| `POST /api/v1/auth/login` | Public | `email`, `password`; returns token pair and account. | Account must be active; 401 invalid credentials/account inactive. |
+| `POST /api/v1/auth/phone/otp` | Public | Send a six-digit pre-authentication OTP to `{phone}` and return challenge/expiry/cooldown metadata. | Five-minute expiry; no account-existence disclosure; 429 cooldown/rate limit, 502 gateway failure. |
+| `POST /api/v1/auth/phone/otp/verify` | Public | Verify `{challengeId, code}` and return a ten-minute `verificationToken`. | Five attempts; OTP and resulting token are single-use and bound to the phone. |
+| `POST /api/v1/auth/register/phone/customers` | Public verified-phone token | Consume `{verificationToken}` to create a phone-only customer and token pair. | Email/password remain absent; phone is verified; duplicate phone returns 409. |
+| `POST /api/v1/auth/register/phone/service-providers` | Public verified-phone token | Consume `{verificationToken}` to create a phone-only provider and token pair. | Marketplace verification remains independently `PENDING`. |
+| `POST /api/v1/auth/login` | Public | `email`, `password`; returns token pair and account. | New native accounts must verify email; 401 invalid credentials, inactive account, or `identity.email_not_verified`. |
+| `POST /api/v1/auth/login/phone` | Public verified-phone token | Consume `{verificationToken}` to log in an existing phone account. | Unknown phone is a generic invalid-credentials response; token cannot be replayed. |
+| `POST /api/v1/auth/email/verification/resend` | Public | Queue another verification link for `{email}`. | Always 202 for unknown/already-verified addresses; known unverified accounts enforce cooldown/hourly limits. |
+| `GET /api/v1/auth/email/verify?token=...` | Public | Consume a 24-hour single-use verification-link token. | Returns contact flags; invalid/expired/used/current-email mismatch are rejected. |
+| `POST /api/v1/auth/email/verify` | Public | Mobile equivalent with `{token}` JSON. | Same validation and result as link verification. |
 | `POST /api/v1/auth/google` | Public | Google `idToken`, optional first-registration `requestedRole` and `phone`; returns the platform token pair. | Validates Google issuer/signature/expiry/audience/email; existing-email collision requires explicit linking. |
 | `POST /api/v1/auth/refresh` | Refresh token | `refreshToken`; atomically rotates session and returns a new token pair. | Token is one-use; 401 `identity.invalid_refresh_token` for expired/revoked/reused tokens. |
 | `POST /api/v1/auth/logout` | Bearer, any role | Revokes the refresh session identified by the JWT; no body, 204 response. | A revoked refresh token cannot rotate again. |
@@ -29,7 +37,7 @@ Protected calls use `Authorization: Bearer <access-token>`. `C` means `CUSTOMER`
 | `POST /api/v1/me/contact-verification/phone/otp` | Bearer, any role | Submit one six-digit OTP to the account's current E.164 phone; returns challenge/expiry/cooldown metadata only. | 202 means gateway queue acceptance only; 429 cooldown/rate limit; 502 gateway failure. |
 | `POST /api/v1/me/contact-verification/phone/otp/verify` | Bearer, any role | Verify `{challengeId, code}` for the owning account/current phone. | Five-minute expiry, five attempts, one-time use; only success sets `phoneVerified=true`. |
 
-See [`AUTHENTICATION.md`](AUTHENTICATION.md) for examples and the full session model. Google is an identity provider only; the platform session remains authoritative.
+See [`AUTHENTICATION.md`](AUTHENTICATION.md) for examples and the full session model. Email creation is not verification, Tera queue acceptance is not phone verification, and Google is only an identity provider; the platform session remains authoritative.
 
 ## Communication, notifications, moderation, and preferences
 

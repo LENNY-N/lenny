@@ -45,7 +45,16 @@ class SecurityConfiguration(
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests {
                 it.requestMatchers(HttpMethod.POST, "/api/v1/auth/register/**").permitAll()
-                it.requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/google").permitAll()
+                it.requestMatchers(
+                    HttpMethod.POST,
+                    "/api/v1/auth/login",
+                    "/api/v1/auth/login/phone",
+                    "/api/v1/auth/refresh",
+                    "/api/v1/auth/google",
+                    "/api/v1/auth/phone/**",
+                    "/api/v1/auth/email/**",
+                ).permitAll()
+                it.requestMatchers(HttpMethod.GET, "/api/v1/auth/email/verify").permitAll()
                 it.requestMatchers(HttpMethod.GET, "/api/v1/health", "/actuator/health/**").permitAll()
                 it.requestMatchers(HttpMethod.GET, "/api/v1/districts").permitAll()
                 it.requestMatchers(HttpMethod.POST, "/api/v1/payment-webhooks/**").permitAll()

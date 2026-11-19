@@ -167,15 +167,17 @@ class MarketplaceRequestsPostgresIntegrationTest {
             .andReturn().response.contentAsString
         val invitationId = UUID.fromString(JsonPath.read<String>(invitationsResponse, "$.items[0].invitationId"))
 
-        val attachmentId = uploadAttachment(approvedCustomer.accessToken, directId, "photo.png", MediaType.IMAGE_PNG_VALUE, "photo")
+        val validPdf = "%PDF-1.4\n%%EOF"
+        val attachmentId = uploadAttachment(approvedCustomer.accessToken, directId, "evidence.pdf", MediaType.APPLICATION_PDF_VALUE, validPdf)
         uploadInvalid(approvedCustomer.accessToken, directId, MediaType.TEXT_PLAIN_VALUE, "text", 415, "UNSUPPORTED_UPLOAD_TYPE")
+        uploadInvalid(approvedCustomer.accessToken, directId, MediaType.IMAGE_PNG_VALUE, "not-a-png", 400, "REQUEST_INVALID")
         uploadInvalid(approvedCustomer.accessToken, directId, MediaType.IMAGE_PNG_VALUE, "x".repeat(33), 413, "UPLOAD_TOO_LARGE")
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(unrelatedCustomer.accessToken) }
             .andExpect { status { isForbidden() }; jsonPath("$.code") { value("FORBIDDEN_REQUEST_ATTACHMENT_ACCESS") } }
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(approvedCustomer.accessToken) }
-            .andExpect { status { isOk() }; content { bytes("photo".toByteArray()) } }
+            .andExpect { status { isOk() }; content { bytes(validPdf.toByteArray()) } }
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(providerA.accessToken) }
-            .andExpect { status { isOk() }; content { bytes("photo".toByteArray()) } }
+            .andExpect { status { isOk() }; content { bytes(validPdf.toByteArray()) } }
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(providerE.accessToken) }
             .andExpect { status { isForbidden() } }
         mockMvc.get("/api/v1/providers/me/invitations/$invitationId") { bearer(providerA.accessToken) }.andExpect {

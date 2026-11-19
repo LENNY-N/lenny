@@ -18,7 +18,7 @@ import java.util.UUID
 
 data class CustomerProfileCommand(
     val fullName: String,
-    val email: String,
+    val email: String?,
     val phone: String?,
     val preferredLanguage: String,
     val serviceAreaId: String,
