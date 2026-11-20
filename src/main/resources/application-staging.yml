@@ -2,6 +2,14 @@ spring:
   config:
     activate:
       on-profile: staging
+  main:
+    lazy-initialization: true
+  jpa:
+    defer-datasource-initialization: true
+    properties:
+      hibernate:
+        boot:
+          allow_jdbc_metadata_access: false
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
