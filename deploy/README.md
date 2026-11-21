@@ -14,7 +14,7 @@ GitHub Actions variables: SSH_HOST (DEV or PROD), DEV, PROD, SSH_USERNAME, SSH_P
 
 Install Docker with Compose supporting `up --wait`, Bash, and rsync. The SSH user needs noninteractive Docker access and write access to FOLDER_BACKEND. Allow outbound access to Supabase and configured email/SMS providers.
 
-Configure a host reverse proxy with your domain and TLS, forwarding to `127.0.0.1:3339` (or BACKEND_HOST_PORT). Only the reverse proxy should expose the API publicly. The stack runs the backend and PostgreSQL 17. PostgreSQL has no published host port, uses the private Compose network, and persists data in the postgres_data named volume. Supabase continues to provide upload storage. The backend waits for PostgreSQL health before starting; Flyway applies migrations on startup.
+Configure a host reverse proxy with your domain and TLS, forwarding to `127.0.0.1:3339` (or BACKEND_HOST_PORT). Only the reverse proxy should expose the API publicly. The stack runs the backend and PostgreSQL 17. PostgreSQL publishes `0.0.0.0:4321` (POSTGRES_HOST_PORT), remains accessible to the backend through the Compose network, and persists data in the postgres_data named volume. Supabase continues to provide upload storage. The backend waits for PostgreSQL health before starting; Flyway applies migrations on startup.
 
 ## Release and verification
 
