@@ -82,3 +82,7 @@ Docker must be running because integration tests use real PostgreSQL rather than
 - [Postman collection and local environment](docs/postman/SkilledServices.postman_collection.json)
 
 The Spring AI feature is disabled by default. Set `SPRING_AI_CHAT_MODEL=openai`, `OPENAI_API_KEY`, and optionally `OPENAI_CHAT_MODEL` to enable advisory suggestions; customers always make the authoritative category selection. The backend does not implement provider service payments, escrow, wallets, payouts, automatic final pricing, government/background checking, or autonomous AI decisions.
+
+## Server deployment
+
+See [the deployment guide](deploy/README.md) for the manual GitHub Actions deployment to Docker Compose.

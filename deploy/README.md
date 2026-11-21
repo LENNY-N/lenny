@@ -1,0 +1,32 @@
+# Server deployment
+
+The manually triggered Deploy Backend GitHub workflow tests and builds the Java 21 application, then uploads a runtime JAR and this directory's configuration over SSH. Existing Render and local configurations are independent.
+
+## Configuration
+
+Fill `deploy/.env.server` before deploying. This file intentionally tracks real credentials in Git. Each deployment replaces the server copy; change configuration through the repository. Use single quotes for values containing `$`, `#`, or whitespace. Never print resolved Compose configuration into CI logs.
+
+Set DB_PASSWORD for the Compose PostgreSQL service and supply Supabase S3 storage credentials. POSTGRES_DB and the database name in DB_URL must match. DB_USERNAME and DB_PASSWORD are shared by PostgreSQL and the backend. Set JWT_SECRET_BASE64 to a stable Base64-encoded secret of at least 32 random bytes. Configure exact CORS origins, Google client IDs, email and SMS settings for the actual domain. Production keeps developer bootstrap and Swagger disabled. Posting fees remain unavailable.
+
+GitHub Actions variables: SSH_HOST (DEV or PROD), DEV, PROD, SSH_USERNAME, SSH_PORT, FOLDER_BACKEND (relative to the SSH user's home). Secrets: SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS (verified out of band).
+
+## Server preparation
+
+Install Docker with Compose supporting `up --wait`, Bash, and rsync. The SSH user needs noninteractive Docker access and write access to FOLDER_BACKEND. Allow outbound access to Supabase and configured email/SMS providers.
+
+Configure a host reverse proxy with your domain and TLS, forwarding to `127.0.0.1:3339` (or BACKEND_HOST_PORT). Only the reverse proxy should expose the API publicly. The stack runs the backend and PostgreSQL 17. PostgreSQL has no published host port, uses the private Compose network, and persists data in the postgres_data named volume. Supabase continues to provide upload storage. The backend waits for PostgreSQL health before starting; Flyway applies migrations on startup.
+
+## Release and verification
+
+Commit the configuration and run Actions → Deploy Backend → Run workflow for the desired revision. The workflow tests the backend, validates the executable JAR, uploads artifacts including `.env.server`, records the commit in `release.txt`, and waits for health. It performs no automatic rollback and may briefly interrupt requests.
+
+On the server, from the deployment directory:
+
+```bash
+export RELEASE_SHA="$(cat release.txt)"
+docker compose --env-file .env.server config --quiet
+docker compose --env-file .env.server up --build --detach --wait --wait-timeout 180
+docker compose --env-file .env.server ps
+```
+
+Check the public HTTPS endpoint after deployment. Inspect backend logs on failure, taking care with sensitive information. For application recovery, rerun the workflow against a known good revision whose workflow supports deployment. That restores its configuration too; review credentials before doing so. Flyway migrations are not rolled back by restoring the image: use compatible forward fixes and PostgreSQL backups for database recovery. Keep database backups outside this release process. Do not use `docker compose down -v` unless intentionally deleting the database. PostgreSQL initialization settings only apply to an empty volume; changing DB_PASSWORD in the file does not rotate an existing database password. This does not migrate any existing Supabase data.

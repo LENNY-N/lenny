@@ -1,0 +1,78 @@
+name: Deploy Backend
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-backend-${{ vars.SSH_HOST }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HOST_SELECTOR: ${{ vars.SSH_HOST }}
+      DEV_HOST: ${{ vars.DEV }}
+      PROD_HOST: ${{ vars.PROD }}
+      SSH_USERNAME: ${{ vars.SSH_USERNAME }}
+      SSH_PORT: ${{ vars.SSH_PORT }}
+      BACKEND_FOLDER: ${{ vars.FOLDER_BACKEND }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Test and build
+        run: bash gradlew clean test bootJar --no-daemon --console=plain
+      - name: Stage release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lenny-release"
+          mapfile -t jars < <(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar')
+          test "${#jars[@]}" -eq 1
+          unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep -q '^Main-Class: org.springframework.boot.loader.launch.JarLauncher'
+          cp "${jars[0]}" "$RUNNER_TEMP/lenny-release/app.jar"
+          cp deploy/Dockerfile deploy/docker-compose.yml deploy/.env.server "$RUNNER_TEMP/lenny-release/"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/lenny-release/release.txt"
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SSH_PRIVATE_KEY"
+          test -n "$SSH_KNOWN_HOSTS"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+      - name: Upload and deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$HOST_SELECTOR" in
+            DEV) host="$DEV_HOST" ;;
+            PROD) host="$PROD_HOST" ;;
+            *) echo 'SSH_HOST must be DEV or PROD'; exit 1 ;;
+          esac
+          [[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$SSH_USERNAME" =~ ^[A-Za-z_][A-Za-z0-9._-]*$ ]]
+          [[ "$SSH_PORT" =~ ^[0-9]+$ ]]
+          [[ -n "$BACKEND_FOLDER" && "$BACKEND_FOLDER" != /* && "$BACKEND_FOLDER" != *..* && "$BACKEND_FOLDER" =~ ^[A-Za-z0-9._/-]+$ ]]
+          ssh_options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -p "$SSH_PORT")
+          remote="$SSH_USERNAME@$host"
+          ssh "${ssh_options[@]}" "$remote" "mkdir -p '$BACKEND_FOLDER'"
+          rsync -az --checksum -e "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p $SSH_PORT" "$RUNNER_TEMP/lenny-release/" "$remote:$BACKEND_FOLDER/"
+          ssh "${ssh_options[@]}" "$remote" "cd '$BACKEND_FOLDER' && bash -s" <<'REMOTE'
+          set -euo pipefail
+          chmod 600 .env.server
+          export RELEASE_SHA="$(cat release.txt)"
+          docker compose --env-file .env.server config --quiet
+          docker compose --env-file .env.server up --build --detach --wait --wait-timeout 180
+          docker compose --env-file .env.server ps
+          REMOTE
