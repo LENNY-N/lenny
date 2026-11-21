@@ -1,10 +1,14 @@
 name: Deploy Backend
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: deploy-backend-${{ vars.SSH_HOST }}
+  group: deploy-backend-${{ github.event_name == 'pull_request' && github.event.pull_request.number || vars.SSH_HOST }}
   cancel-in-progress: false
 jobs:
   deploy:
@@ -27,6 +31,7 @@ jobs:
       - name: Test and build
         run: bash gradlew clean test bootJar --no-daemon --console=plain
       - name: Stage release
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -38,6 +43,7 @@ jobs:
           cp deploy/Dockerfile deploy/docker-compose.yml deploy/.env.server "$RUNNER_TEMP/lenny-release/"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/lenny-release/release.txt"
       - name: Configure SSH
+        if: github.event_name != 'pull_request'
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
@@ -52,6 +58,7 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
       - name: Upload and deploy
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail

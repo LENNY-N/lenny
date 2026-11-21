@@ -1,6 +1,6 @@
 # Server deployment
 
-The manually triggered Deploy Backend GitHub workflow tests and builds the Java 21 application, then uploads a runtime JAR and this directory's configuration over SSH. Existing Render and local configurations are independent.
+The Deploy Backend GitHub workflow runs on pushes to main, pull requests targeting main, or manually. Pull requests run tests and build only; SSH upload and deployment run on pushes and manual runs. It tests and builds the Java 21 application, then uploads a runtime JAR and this directory's configuration over SSH. Existing Render and local configurations are independent.
 
 ## Configuration
 
@@ -18,7 +18,7 @@ Configure a host reverse proxy with your domain and TLS, forwarding to `127.0.0.
 
 ## Release and verification
 
-Commit the configuration and run Actions → Deploy Backend → Run workflow for the desired revision. The workflow tests the backend, validates the executable JAR, uploads artifacts including `.env.server`, records the commit in `release.txt`, and waits for health. It performs no automatic rollback and may briefly interrupt requests.
+Push the configuration to main to deploy, or run Actions → Deploy Backend → Run workflow for the desired revision. The workflow tests the backend, validates the executable JAR, uploads artifacts including `.env.server`, records the commit in `release.txt`, and waits for health. It performs no automatic rollback and may briefly interrupt requests.
 
 On the server, from the deployment directory:
 
