@@ -8,6 +8,8 @@ Fill `deploy/.env.server` before deploying. This file intentionally tracks real 
 
 Set DB_PASSWORD for the Compose PostgreSQL service and supply Supabase S3 storage credentials. POSTGRES_DB and the database name in DB_URL must match. DB_USERNAME and DB_PASSWORD are shared by PostgreSQL and the backend. Set JWT_SECRET_BASE64 to a stable Base64-encoded secret of at least 32 random bytes. Configure exact CORS origins, Google client IDs, email and SMS settings for the actual domain. Production keeps developer bootstrap and Swagger disabled. Posting fees remain unavailable.
 
+The OTP delivery settings are stored in GitHub Actions repository secrets. Set `BREVO_API_KEY`, `BREVO_FROM_EMAIL` (a sender verified in Brevo), `TERA_SMS_API_KEY` and `TERA_SMS_DEVICE_ID`. `BREVO_FROM_NAME` defaults to `Lenny`. The workflow writes these settings to a private `.env.otp` on the server and exports them before running Compose. `SMS_PROVIDER=tera` selects the adapter that uses the configured TextBee URL.
+
 GitHub Actions variables: SSH_HOST (DEV or PROD), DEV, PROD, SSH_USERNAME, SSH_PORT, FOLDER_BACKEND (relative to the SSH user's home). Secrets: SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS (verified out of band).
 
 ## Server preparation
@@ -23,6 +25,9 @@ Push the configuration to main to deploy, or run Actions → Deploy Backend → 
 On the server, from the deployment directory:
 
 ```bash
+set -a
+. ./.env.otp
+set +a
 export RELEASE_SHA="$(cat release.txt)"
 docker compose --env-file .env.server config --quiet
 docker compose --env-file .env.server up --build --detach --wait --wait-timeout 180

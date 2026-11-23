@@ -32,15 +32,37 @@ jobs:
         run: bash gradlew clean test bootJar --no-daemon --console=plain
       - name: Stage release
         if: github.event_name != 'pull_request'
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          BREVO_FROM_EMAIL: ${{ secrets.BREVO_FROM_EMAIL }}
+          BREVO_FROM_NAME: ${{ secrets.BREVO_FROM_NAME }}
+          TERA_SMS_API_KEY: ${{ secrets.TERA_SMS_API_KEY }}
+          TERA_SMS_DEVICE_ID: ${{ secrets.TERA_SMS_DEVICE_ID }}
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
           mkdir -p "$RUNNER_TEMP/lenny-release"
           mapfile -t jars < <(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar')
           test "${#jars[@]}" -eq 1
           unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep -q '^Main-Class: org.springframework.boot.loader.launch.JarLauncher'
           cp "${jars[0]}" "$RUNNER_TEMP/lenny-release/app.jar"
           cp deploy/Dockerfile deploy/docker-compose.yml deploy/.env.server "$RUNNER_TEMP/lenny-release/"
+          python3 - "$RUNNER_TEMP/lenny-release/.env.otp" <<'PY'
+          import os
+          import shlex
+          import sys
+          from pathlib import Path
+
+          names = ("BREVO_API_KEY", "BREVO_FROM_EMAIL", "BREVO_FROM_NAME", "TERA_SMS_API_KEY", "TERA_SMS_DEVICE_ID")
+          settings = []
+          for name in names:
+              value = os.environ.get(name) or ("Lenny" if name == "BREVO_FROM_NAME" else "")
+              if not value.strip() or any(character in value for character in "\r\n"):
+                  raise SystemExit(f"Missing or invalid deployment secret: {name}")
+              settings.append(f"{name}={shlex.quote(value)}\n")
+          Path(sys.argv[1]).write_text("".join(settings), encoding="utf-8", newline="\n")
+          PY
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/lenny-release/release.txt"
       - name: Configure SSH
         if: github.event_name != 'pull_request'
@@ -77,7 +99,10 @@ jobs:
           rsync -az --checksum -e "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p $SSH_PORT" "$RUNNER_TEMP/lenny-release/" "$remote:$BACKEND_FOLDER/"
           ssh "${ssh_options[@]}" "$remote" "cd '$BACKEND_FOLDER' && bash -s" <<'REMOTE'
           set -euo pipefail
-          chmod 600 .env.server
+          chmod 600 .env.server .env.otp
+          set -a
+          . ./.env.otp
+          set +a
           export RELEASE_SHA="$(cat release.txt)"
           docker compose --env-file .env.server config --quiet
           docker compose --env-file .env.server up --build --detach --wait --wait-timeout 180
