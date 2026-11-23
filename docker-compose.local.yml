@@ -42,7 +42,7 @@ services:
       SMS_PROVIDER: "${SMS_PROVIDER:-tera}"
       TERA_SMS_API_KEY: "${TERA_SMS_API_KEY:-}"
       TERA_SMS_DEVICE_ID: "${TERA_SMS_DEVICE_ID:-}"
-      TERA_SMS_BASE_URL: "${TERA_SMS_BASE_URL:-https://sms.tera.et}"
+      TERA_SMS_BASE_URL: "${TERA_SMS_BASE_URL:-https://api.textbee.dev}"
       SMSETHIOPIA_API_KEY: "${SMSETHIOPIA_API_KEY:-}"
       PROTECTED_STORAGE_BACKEND: local
       PROTECTED_STORAGE_ROOT: /app/data/protected

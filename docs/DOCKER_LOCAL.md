@@ -46,6 +46,15 @@ BREVO_FROM_NAME=Lenny
 
 Team members using their own Brevo accounts can set their own key and verified sender. The backend reads these settings when the container starts.
 
+For phone OTP, the local Docker backend uses the TextBee URL and the existing `tera` adapter. Add the key and device ID from the same TextBee account to `.env.docker.local`, then rerun the startup script.
+
+```dotenv
+TERA_SMS_API_KEY=
+TERA_SMS_DEVICE_ID=
+```
+
+If your credentials were issued by another compatible gateway, set `TERA_SMS_BASE_URL` to that gateway's base URL in the same file.
+
 Do not delete `.env.docker.local` while keeping the PostgreSQL volume: a regenerated database password will no longer match that existing database. If the file is lost, reset the local volumes as described below and let the script create a fresh environment.
 
 To update from another branch:
