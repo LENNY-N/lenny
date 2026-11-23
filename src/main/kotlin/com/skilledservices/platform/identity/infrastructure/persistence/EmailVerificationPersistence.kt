@@ -27,9 +27,13 @@ class EmailVerificationChallengeEntity(
     @Column(name = "expires_at", nullable = false) var expiresAt: Instant,
     @Column(name = "used_at") var usedAt: Instant?,
     @Column(name = "invalidated_at") var invalidatedAt: Instant?,
+    @Column(name = "otp_attempt_count") var otpAttemptCount: Int?,
 )
 
 interface EmailVerificationChallengeJpaRepository : JpaRepository<EmailVerificationChallengeEntity, UUID> {
+    @Query("select c.accountId from EmailVerificationChallengeEntity c where c.id = :id")
+    fun findAccountId(@Param("id") id: UUID): UUID?
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from EmailVerificationChallengeEntity c where c.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): EmailVerificationChallengeEntity?
@@ -56,6 +60,7 @@ class JpaEmailVerificationChallengeStore(
     private val repository: EmailVerificationChallengeJpaRepository,
 ) : EmailVerificationChallengeStore {
     override fun save(challenge: EmailVerificationChallenge) = repository.save(challenge.toEntity()).toDomain()
+    override fun findAccountId(id: UUID) = repository.findAccountId(id)
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findLatest(accountId: UUID, email: String) =
         repository.findTopByAccountIdAndEmailOrderByCreatedAtDesc(accountId, email)?.toDomain()
@@ -67,9 +72,9 @@ class JpaEmailVerificationChallengeStore(
 }
 
 private fun EmailVerificationChallengeEntity.toDomain() = EmailVerificationChallenge(
-    id, accountId, email, tokenHash, createdAt, expiresAt, usedAt, invalidatedAt,
+    id, accountId, email, tokenHash, createdAt, expiresAt, usedAt, invalidatedAt, otpAttemptCount,
 )
 
 private fun EmailVerificationChallenge.toEntity() = EmailVerificationChallengeEntity(
-    id, accountId, email, tokenHash, createdAt, expiresAt, usedAt, invalidatedAt,
+    id, accountId, email, tokenHash, createdAt, expiresAt, usedAt, invalidatedAt, otpAttemptCount,
 )

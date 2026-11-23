@@ -26,9 +26,9 @@ Protected calls use `Authorization: Bearer <access-token>`. `C` means `CUSTOMER`
 | `POST /api/v1/auth/register/phone/service-providers` | Public verified-phone token | Consume `{verificationToken}` to create a phone-only provider and token pair. | Marketplace verification remains independently `PENDING`. |
 | `POST /api/v1/auth/login` | Public | `email`, `password`; returns token pair and account. | New native accounts must verify email; 401 invalid credentials, inactive account, or `identity.email_not_verified`. |
 | `POST /api/v1/auth/login/phone` | Public verified-phone token | Consume `{verificationToken}` to log in an existing phone account. | Unknown phone is a generic invalid-credentials response; token cannot be replayed. |
-| `POST /api/v1/auth/email/verification/resend` | Public | Queue another verification link for `{email}`. | Always 202 for unknown/already-verified addresses; known unverified accounts enforce cooldown/hourly limits. |
-| `GET /api/v1/auth/email/verify?token=...` | Public | Consume a 24-hour single-use verification-link token. | Returns contact flags; invalid/expired/used/current-email mismatch are rejected. |
-| `POST /api/v1/auth/email/verify` | Public | Mobile equivalent with `{token}` JSON. | Same validation and result as link verification. |
+| `POST /api/v1/auth/email/verification/resend` | Public | Request another OTP for `{email}`. | Empty 202 acknowledges processing. Cooldown and hourly limits apply without disclosing account state. |
+| `GET /api/v1/auth/email/verify?token=...` | Public | Consume an existing legacy verification-link token. | Returns contact flags. New challenges use codes. |
+| `POST /api/v1/auth/email/verify` | Public | Verify `{email, code}`. Also accepts existing legacy tokens as `{token}`. | Returns contact flags on success. Codes expire after five minutes and lock after five incorrect attempts. |
 | `POST /api/v1/auth/google` | Public | Google `idToken`, optional first-registration `requestedRole` and `phone`; returns the platform token pair. | Validates Google issuer/signature/expiry/audience/email; existing-email collision requires explicit linking. |
 | `POST /api/v1/auth/refresh` | Refresh token | `refreshToken`; atomically rotates session and returns a new token pair. | Token is one-use; 401 `identity.invalid_refresh_token` for expired/revoked/reused tokens. |
 | `POST /api/v1/auth/logout` | Bearer, any role | Revokes the refresh session identified by the JWT; no body, 204 response. | A revoked refresh token cannot rotate again. |

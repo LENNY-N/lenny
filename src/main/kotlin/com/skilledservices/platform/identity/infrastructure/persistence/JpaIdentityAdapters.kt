@@ -21,6 +21,8 @@ class JpaAccountStore(
 
     override fun findByEmail(email: String): Account? = repository.findByEmail(email)?.toDomain()
 
+    override fun findByEmailForUpdate(email: String): Account? = repository.findByEmailForUpdate(email)?.toDomain()
+
     override fun findByPhone(phone: String): Account? = repository.findByPhone(phone)?.toDomain()
 
     override fun findById(id: UUID): Account? = repository.findById(id).orElse(null)?.toDomain()

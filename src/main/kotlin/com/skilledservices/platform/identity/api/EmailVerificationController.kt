@@ -1,12 +1,16 @@
 package com.skilledservices.platform.identity.api
 
 import com.skilledservices.platform.identity.application.EmailVerificationService
+import com.skilledservices.platform.identity.domain.EmailVerificationInvalidException
+import com.skilledservices.platform.identity.domain.EmailVerificationRateLimitException
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
+import org.springframework.core.task.TaskRejectedException
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -20,8 +24,10 @@ data class ResendEmailVerificationRequest(
     @field:NotBlank @field:Email @field:Size(max = 320) val email: String,
 )
 
-data class VerifyEmailRequest(
-    @field:NotBlank @field:Size(max = 512) val token: String,
+class VerifyEmailRequest(
+    @field:Email @field:Size(max = 320) val email: String? = null,
+    @field:Pattern(regexp = "[0-9]{6}") val code: String? = null,
+    @field:Size(max = 512) val token: String? = null,
 )
 
 @RestController
@@ -30,18 +36,28 @@ data class VerifyEmailRequest(
 class EmailVerificationController(private val service: EmailVerificationService) {
     @PostMapping("/verification/resend")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @Operation(summary = "Resend email verification without disclosing unknown email addresses")
+    @Operation(summary = "Request a new code; acceptance does not confirm email delivery")
     fun resend(@Valid @RequestBody request: ResendEmailVerificationRequest) {
-        service.resend(request.email)
+        try {
+            service.resend(request.email)
+        } catch (_: TaskRejectedException) {
+            throw EmailVerificationRateLimitException()
+        }
     }
 
     @GetMapping("/verify")
-    @Operation(summary = "Verify an email from a single-use verification link")
-    fun verifyLink(@RequestParam @Size(max = 512) token: String) = service.verify(token).toResponse()
+    @Operation(summary = "Verify an email from a legacy single-use verification link", deprecated = true)
+    fun verifyLink(@RequestParam @Size(max = 512) token: String) = service.verifyLegacyToken(token).toResponse()
 
     @PostMapping("/verify")
-    @Operation(summary = "Verify an email token from a mobile client")
-    fun verify(@Valid @RequestBody request: VerifyEmailRequest) = service.verify(request.token).toResponse()
+    @Operation(summary = "Verify a six-digit email code")
+    fun verify(@Valid @RequestBody request: VerifyEmailRequest): ContactVerificationResponse = when {
+        request.email != null && request.code != null && request.token == null ->
+            service.verifyCode(request.email, request.code).toResponse()
+        request.email == null && request.code == null && request.token != null ->
+            service.verifyLegacyToken(request.token).toResponse()
+        else -> throw EmailVerificationInvalidException()
+    }
 }
 
 internal fun com.skilledservices.platform.identity.application.AccountContactSnapshot.toResponse() =

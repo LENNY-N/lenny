@@ -14,9 +14,9 @@ The backend supports verified email/password, verified phone OTP, and Google ID-
 | `POST` | `/api/v1/auth/register/phone/service-providers` | Public, verified phone token in body | Create a phone-only `SERVICE_PROVIDER` account and session |
 | `POST` | `/api/v1/auth/login` | Public | Create a session using email and password |
 | `POST` | `/api/v1/auth/login/phone` | Public, verified phone token in body | Create a session for an existing phone account |
-| `POST` | `/api/v1/auth/email/verification/resend` | Public | Resend an email verification link without disclosing account existence |
-| `GET` | `/api/v1/auth/email/verify?token=...` | Public | Consume a verification link |
-| `POST` | `/api/v1/auth/email/verify` | Public | Consume `{ "token": "..." }` from a mobile client |
+| `POST` | `/api/v1/auth/email/verification/resend` | Public | Request another email code without disclosing account existence |
+| `GET` | `/api/v1/auth/email/verify?token=...` | Public | Consume a previously issued legacy link |
+| `POST` | `/api/v1/auth/email/verify` | Public | Verify `{ "email": "...", "code": "..." }` |
 | `POST` | `/api/v1/auth/google` | Public | Verify a Google ID token, resolve/register an account, and create a platform session |
 | `POST` | `/api/v1/auth/refresh` | Public, refresh token in body | Rotate a refresh session and issue new tokens |
 | `POST` | `/api/v1/auth/logout` | Bearer JWT | Revoke the access token's current refresh session |
@@ -69,11 +69,11 @@ Successful registration returns HTTP `201`:
 
 Passwords are BCrypt-hashed. Refresh tokens are never stored directly; PostgreSQL stores a SHA-256 fingerprint.
 
-Creating an email/password account does **not** mark its email verified. Registration queues a verification email containing a random, HMAC-protected, single-use token that expires after 24 hours. The registration response contains a session so the user can continue the allowed onboarding steps, but a later password login returns `identity.email_not_verified` until verification succeeds. Accounts that existed before this migration retain their previous password-login behavior; they are not falsely marked verified.
+Creating an email/password account does **not** mark its email verified. Registration requests delivery of a six-digit verification code after the account commits. The registration response contains a session so the user can continue the allowed onboarding steps, but a later password login returns `identity.email_not_verified` until verification succeeds. Accounts that existed before this migration retain their previous password-login behavior; they are not falsely marked verified.
 
 ## Email verification
 
-SMTP delivery is backend-only. `EMAIL_VERIFICATION_URL` must be the base GET endpoint, such as `https://<service>.onrender.com/api/v1/auth/email/verify`, without a token query. The service appends a URL-encoded `?token=...` parameter. Clicking the complete link invokes that public GET endpoint; a successful GET or POST persists email verification and returns the two independent contact flags. Tokens are stored only as hashes, bound to the account and current email, expire after 24 hours, and cannot be replayed. Issuing a replacement invalidates older open tokens.
+Brevo's HTTPS transactional API delivers codes. A code expires after five minutes and can be used once. Only its keyed hash is stored, bound to the account and current email. Five incorrect submissions lock the challenge. A replacement invalidates the prior challenge. Changing an email clears its verified flag and requests a code subject to the issuance limits.
 
 ```http
 POST /api/v1/auth/email/verification/resend
@@ -82,7 +82,16 @@ Content-Type: application/json
 { "email": "customer@example.test" }
 ```
 
-The resend endpoint returns `202` for unknown or already-verified addresses as well as accepted requests, preventing account enumeration. Known unverified accounts have a 60-second cooldown and a maximum of five issued links per account/email per hour. Changing a provider email clears only email verification and sends a new link.
+The resend endpoint returns an empty `202` for eligible, unknown, verified and throttled addresses. This acknowledges the request for processing. Delivery can fail independently. A 60-second cooldown and a limit of five issuances per hour apply per account and address. An overloaded resend queue can return `429` regardless of address.
+
+```http
+POST /api/v1/auth/email/verify
+Content-Type: application/json
+
+{ "email": "customer@example.test", "code": "<six digits>" }
+```
+
+A successful submission persists email verification and returns the email and phone verification flags. Invalid, expired, used, and locked codes return the same error as an unknown address. Legacy verification links and `{ "token": "..." }` requests remain accepted until those links expire.
 
 ## Phone registration and login
 
@@ -184,4 +193,4 @@ Never commit JWT keys, passwords, access tokens, refresh tokens, or payment webh
 
 `GOOGLE_ALLOWED_CLIENT_IDS` is an optional comma-separated allowlist for web, Android and iOS OAuth client IDs. When blank, native authentication remains available and the Google endpoint returns `identity.google_auth_unavailable`.
 
-Email delivery requires `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH`, `SMTP_STARTTLS`, `EMAIL_FROM`, and the public backend `EMAIL_VERIFICATION_URL`. For Resend on Render Free, use `smtp.resend.com`, port `2587`, username `resend`, the Resend API key as the password, and enable authentication plus STARTTLS. Phone OTP delivery uses the adapter selected by `SMS_PROVIDER`: `tera` requires `TERA_SMS_API_KEY` and `TERA_SMS_DEVICE_ID`, while `smsethiopia` requires `SMSETHIOPIA_API_KEY`. None of these values belongs in a client app.
+For local email delivery, set `BREVO_API_KEY`, `BREVO_FROM_EMAIL` (a sender verified in Brevo) and optionally `BREVO_FROM_NAME` (defaults to `Lenny`) in the backend process environment. Run against an isolated development database, register an address you control, read the code in the inbox, and submit it to the verification endpoint. Confirm password login succeeds after verification. Phone OTP delivery uses the adapter selected by `SMS_PROVIDER`: `tera` requires `TERA_SMS_API_KEY` and `TERA_SMS_DEVICE_ID`, while `smsethiopia` requires `SMSETHIOPIA_API_KEY`. Keep provider credentials in the backend environment.

@@ -12,10 +12,12 @@ data class EmailVerificationChallenge(
     val expiresAt: Instant,
     val usedAt: Instant?,
     val invalidatedAt: Instant?,
+    val otpAttemptCount: Int?,
 )
 
 interface EmailVerificationChallengeStore {
     fun save(challenge: EmailVerificationChallenge): EmailVerificationChallenge
+    fun findAccountId(id: UUID): UUID?
     fun findByIdForUpdate(id: UUID): EmailVerificationChallenge?
     fun findLatest(accountId: UUID, email: String): EmailVerificationChallenge?
     fun countCreatedForAccountSince(accountId: UUID, since: Instant): Long
@@ -24,12 +26,12 @@ interface EmailVerificationChallengeStore {
 }
 
 fun interface EmailVerificationDeliveryPort {
-    fun sendVerificationEmail(email: String, verificationToken: String)
+    fun sendVerificationEmail(email: String, code: String)
 }
 
 open class EmailVerificationException(message: String, code: String) : IdentityException(message, code)
 class EmailVerificationInvalidException : EmailVerificationException(
-    "The email verification token is invalid",
+    "The email verification code or token is invalid",
     "identity.email_verification_invalid",
 )
 class EmailVerificationExpiredException : EmailVerificationException(
@@ -39,14 +41,6 @@ class EmailVerificationExpiredException : EmailVerificationException(
 class EmailVerificationUsedException : EmailVerificationException(
     "The email verification token has already been used",
     "identity.email_verification_used",
-)
-class EmailAlreadyVerifiedException : EmailVerificationException(
-    "The current email is already verified",
-    "identity.email_already_verified",
-)
-class EmailVerificationCooldownException : EmailVerificationException(
-    "Wait before requesting another verification email",
-    "identity.email_verification_cooldown",
 )
 class EmailVerificationRateLimitException : EmailVerificationException(
     "The email verification request limit has been reached",

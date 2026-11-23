@@ -36,6 +36,16 @@ By default each script:
 
 The generated `.env.docker.local` file is ignored by Git. Do not share or commit it. It is retained across updates so existing refresh sessions remain valid.
 
+To enable Brevo email verification, add these variables to your own `.env.docker.local`, then rerun the startup script. Get the API key from your team's approved secret store. Use a sender verified in the same Brevo account.
+
+```dotenv
+BREVO_API_KEY=
+BREVO_FROM_EMAIL=
+BREVO_FROM_NAME=Lenny
+```
+
+Team members using their own Brevo accounts can set their own key and verified sender. The backend reads these settings when the container starts.
+
 Do not delete `.env.docker.local` while keeping the PostgreSQL volume: a regenerated database password will no longer match that existing database. If the file is lost, reset the local volumes as described below and let the script create a fresh environment.
 
 To update from another branch:

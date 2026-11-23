@@ -92,11 +92,9 @@ For registration/login before an account exists, use the public `/auth/phone/otp
 
 ## Email verification
 
-- `POST /api/v1/auth/email/verification/resend` sends `{ "email": "..." }` and always receives `202` for unknown or already-verified addresses as well as accepted requests.
-- `GET /api/v1/auth/email/verify?token=...` is the link target.
-- `POST /api/v1/auth/email/verify` accepts `{ "token": "..." }` for a native mobile confirmation screen.
-
-Links expire after 24 hours, are single-use, and are invalidated by a replacement link or contact change. Respect the 60-second resend cooldown and five-per-hour cap. Never put email tokens, OTP codes, SMTP credentials, or Tera credentials into analytics or application logs.
+- `POST /api/v1/auth/email/verification/resend` accepts `{ "email": "..." }`. A `202` acknowledges processing. Show the same response for all addresses.
+- `POST /api/v1/auth/email/verify` accepts `{ "email": "...", "code": "<six digits>" }`. Keep the code as a string so leading zeros are preserved.
+- Codes expire after five minutes, can be used once, and lock after five incorrect attempts. Wait at least 60 seconds before offering resend. Keep codes and credentials out of logs and analytics.
 
 Compatibility: the former documented `bole-medhanialem` request value is accepted and stored as canonical `bole`. Existing profiles with any other legacy service-area ID remain readable and may retain that same value during unrelated edits, but changing the area requires selecting a canonical ID from `GET /districts`.
 

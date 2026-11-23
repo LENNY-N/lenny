@@ -7,7 +7,6 @@ import com.skilledservices.platform.shared.storage.SupabaseS3Properties
 import com.skilledservices.platform.requests.infrastructure.payment.PostingFeeProperties
 import com.skilledservices.platform.identity.infrastructure.bootstrap.DevAdminProperties
 import com.skilledservices.platform.identity.infrastructure.google.GoogleAuthProperties
-import com.skilledservices.platform.identity.infrastructure.email.EmailVerificationProperties
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication
@@ -21,7 +20,6 @@ import org.springframework.boot.runApplication
     PostingFeeProperties::class,
     DevAdminProperties::class,
     GoogleAuthProperties::class,
-    EmailVerificationProperties::class,
 )
 class SkilledServicesPlatformApplication
 

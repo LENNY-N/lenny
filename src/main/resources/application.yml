@@ -32,21 +32,6 @@ spring:
     multipart:
       max-file-size: ${VERIFICATION_MAX_FILE_SIZE:10MB}
       max-request-size: ${VERIFICATION_MAX_REQUEST_SIZE:30MB}
-  mail:
-    host: ${SMTP_HOST:localhost}
-    port: ${SMTP_PORT:2587}
-    username: ${SMTP_USERNAME:}
-    password: ${SMTP_PASSWORD:}
-    properties:
-      mail:
-        smtp:
-          auth: ${SMTP_AUTH:true}
-          starttls:
-            enable: ${SMTP_STARTTLS:true}
-            required: ${SMTP_STARTTLS:true}
-          connectiontimeout: ${SMTP_CONNECTION_TIMEOUT_MS:5000}
-          timeout: ${SMTP_READ_TIMEOUT_MS:10000}
-          writetimeout: ${SMTP_WRITE_TIMEOUT_MS:10000}
 
 server:
   address: ${SERVER_ADDRESS:0.0.0.0}
@@ -59,9 +44,6 @@ server:
     include-stacktrace: never
 
 management:
-  health:
-    mail:
-      enabled: false
   endpoints:
     web:
       exposure:
@@ -110,8 +92,10 @@ platform:
   google-auth:
     allowed-client-ids: ${GOOGLE_ALLOWED_CLIENT_IDS:}
   email-verification:
-    from: ${EMAIL_FROM:}
-    verification-url: ${EMAIL_VERIFICATION_URL:http://localhost:8080/api/v1/auth/email/verify}
+    brevo:
+      api-key: ${BREVO_API_KEY:}
+      from-email: ${BREVO_FROM_EMAIL:}
+      from-name: ${BREVO_FROM_NAME:Lenny}
   sms:
     provider: ${SMS_PROVIDER:tera}
     tera:

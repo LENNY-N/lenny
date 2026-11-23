@@ -95,9 +95,9 @@ class ApiExceptionHandler {
             is DuplicateContactException -> HttpStatus.CONFLICT
             is GoogleAuthUnavailableException -> HttpStatus.SERVICE_UNAVAILABLE
             is EmailVerificationDeliveryUnavailableException -> HttpStatus.BAD_GATEWAY
-            is EmailVerificationCooldownException, is EmailVerificationRateLimitException -> HttpStatus.TOO_MANY_REQUESTS
+            is EmailVerificationRateLimitException -> HttpStatus.TOO_MANY_REQUESTS
             is EmailVerificationExpiredException -> HttpStatus.GONE
-            is EmailVerificationUsedException, is EmailAlreadyVerifiedException -> HttpStatus.CONFLICT
+            is EmailVerificationUsedException -> HttpStatus.CONFLICT
             is GoogleAccountLinkRequiredException, is GoogleIdentityAlreadyLinkedException -> HttpStatus.CONFLICT
             is GoogleRegistrationRoleRequiredException, is GoogleIdentityEmailMismatchException,
             is AccountStatusChangeInvalidException, is ContactEmailMismatchException -> HttpStatus.BAD_REQUEST

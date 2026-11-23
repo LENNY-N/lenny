@@ -13,6 +13,10 @@ interface AccountJpaRepository : JpaRepository<AccountEntity, UUID> {
     fun existsByEmail(email: String): Boolean
     fun existsByPhone(phone: String): Boolean
     fun findByEmail(email: String): AccountEntity?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AccountEntity a where a.email = :email")
+    fun findByEmailForUpdate(@Param("email") email: String): AccountEntity?
     fun findByPhone(phone: String): AccountEntity?
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from AccountEntity a where a.id = :id")
