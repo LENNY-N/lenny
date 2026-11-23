@@ -2,6 +2,8 @@ package com.skilledservices.platform.identity
 
 import com.jayway.jsonpath.JsonPath
 import com.skilledservices.platform.identity.domain.*
+import com.skilledservices.platform.shared.storage.AccountFileCleanup
+import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -12,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm
 import org.springframework.security.oauth2.jwt.*
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.testcontainers.junit.jupiter.Container
@@ -20,7 +23,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -35,6 +40,101 @@ class AuthenticationPostgresIntegrationTest {
     @Autowired lateinit var accessTokens: AccessTokenPort
     @Autowired lateinit var jwtEncoder: JwtEncoder
     @Autowired lateinit var clock: Clock
+    @Autowired lateinit var storage: ProtectedObjectStorage
+    @Autowired lateinit var fileCleanup: AccountFileCleanup
+
+    @Test
+    fun `customers and providers can permanently remove their own identity and retain anonymized shared history`() {
+        val customerEmail = "delete-customer-${UUID.randomUUID()}@example.test"
+        val providerEmail = "delete-provider-${UUID.randomUUID()}@example.test"
+        val customer = register("customers", customerEmail, null)
+        val provider = register("service-providers", providerEmail, null)
+        val customerId = UUID.fromString(JsonPath.read(customer, "$.user.id"))
+        val providerId = UUID.fromString(JsonPath.read(provider, "$.user.id"))
+        val customerToken = JsonPath.read<String>(customer, "$.accessToken")
+        val providerToken = JsonPath.read<String>(provider, "$.accessToken")
+        val refreshToken = JsonPath.read<String>(customer, "$.refreshToken")
+        val request = UUID.randomUUID()
+        val proposal = UUID.randomUUID()
+        val booking = UUID.randomUUID()
+        val conversation = UUID.randomUUID()
+        val message = UUID.randomUUID()
+        val file = UUID.randomUUID()
+        val key = "requests/$request/$file"
+        val category = jdbc.queryForObject("select id from service_categories where active limit 1", UUID::class.java)!!
+
+        jdbc.update(
+            """insert into service_requests(id,customer_id,request_type,status,category_id,provider_id,description,
+              general_area,exact_location,preferred_date,created_at,updated_at)
+              values (?,?,'DIRECT_INVITATION','PROVIDER_SELECTED',?,?,'private description','private area',
+              'private address',current_date,now(),now())""", request, customerId, category, providerId,
+        )
+        jdbc.update(
+            """insert into proposals(id,request_id,provider_id,proposed_price,expected_timeline,provider_message,
+              status,created_at,updated_at) values (?,?,?,100,'Tomorrow','Provider content','ACCEPTED',now(),now())""",
+            proposal, request, providerId,
+        )
+        jdbc.update(
+            """insert into bookings(id,request_id,proposal_id,customer_id,provider_id,scheduled_start,scheduled_end,
+              agreed_price,currency,status,confirmed_at)
+              values (?,?,?,?,?,now(),now()+interval '1 hour',100,'ETB','CONFIRMED',now())""",
+            booking, request, proposal, customerId, providerId,
+        )
+        jdbc.update(
+            """insert into posting_fee_transactions(id,request_id,customer_id,amount,currency,status,provider_identifier,
+              idempotency_key,created_at,updated_at,verified_at) values (gen_random_uuid(),?,?,20,'ETB','SUCCESSFUL',
+              'TEST',gen_random_uuid(),now(),now(),now())""", request, customerId,
+        )
+        jdbc.update(
+            """insert into conversations(id,request_id,booking_id,customer_id,provider_id,created_at,last_activity_at)
+              values (?,?,?,?,?,now(),now())""", conversation, request, booking, customerId, providerId,
+        )
+        jdbc.update("insert into messages(id,conversation_id,sender_account_id,body,sent_at) values (?,?,?,'Private message',now())",
+            message, conversation, customerId)
+        jdbc.update("insert into messages(id,conversation_id,sender_account_id,body,sent_at) values (gen_random_uuid(),?,?,'Other party message',now())",
+            conversation, providerId)
+        storage.put(key, byteArrayOf(1), "application/octet-stream")
+        jdbc.update("insert into protected_objects(id,storage_key,created_by,created_at) values (?,?,?,now())", file, key, customerId)
+        jdbc.update(
+            """insert into request_attachments(id,request_id,original_filename,content_type,size_bytes,protected_object_id,uploaded_at)
+              values (gen_random_uuid(),?,'document','application/octet-stream',1,?,now())""", request, file,
+        )
+
+        mockMvc.delete("/api/v1/me").andExpect { status { isUnauthorized() } }
+        mockMvc.delete("/api/v1/me") { bearer(customerToken) }.andExpect { status { isNoContent() } }
+        assertEquals(null, accounts.findById(customerId))
+        assertEquals(null, accounts.findByEmail(customerEmail))
+        mockMvc.get("/api/v1/me") { bearer(customerToken) }.andExpect { status { isUnauthorized() } }
+        mockMvc.post("/api/v1/auth/refresh") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"refreshToken":"$refreshToken"}"""
+        }.andExpect { status { isUnauthorized() } }
+
+        val anonymousCustomer = jdbc.queryForObject("select customer_id from bookings where id=?", UUID::class.java, booking)!!
+        assertNotEquals(customerId, anonymousCustomer)
+        assertEquals(true, jdbc.queryForObject("select history_only from accounts where id=?", Boolean::class.java, anonymousCustomer))
+        assertEquals(null, accounts.findById(anonymousCustomer)?.email)
+        assertEquals("[Removed]", jdbc.queryForObject("select exact_location from service_requests where id=?", String::class.java, request))
+        assertEquals("[Removed]", jdbc.queryForObject("select body from messages where id=?", String::class.java, message))
+        assertEquals(1, jdbc.queryForObject("select count(*)::int from messages where conversation_id=? and body='Other party message'", Int::class.java, conversation))
+        assertEquals(anonymousCustomer, jdbc.queryForObject("select customer_id from posting_fee_transactions where request_id=?", UUID::class.java, request))
+        assertEquals(0, jdbc.queryForObject("select count(*)::int from protected_objects where id=?", Int::class.java, file))
+        fileCleanup.deletePendingFiles()
+        assertFailsWith<java.io.IOException> { storage.get(key) }
+        assertEquals(0, jdbc.queryForObject("select count(*)::int from account_file_deletions where storage_key=?", Int::class.java, key))
+
+        mockMvc.get("/api/v1/me") { bearer(providerToken) }.andExpect { status { isOk() } }
+        mockMvc.delete("/api/v1/me") { bearer(providerToken) }.andExpect { status { isNoContent() } }
+        assertEquals(null, accounts.findById(providerId))
+        val anonymousProvider = jdbc.queryForObject("select provider_id from bookings where id=?", UUID::class.java, booking)
+        assertNotEquals(providerId, anonymousProvider)
+        assertNotEquals(anonymousCustomer, anonymousProvider)
+        assertEquals("CLOSED", jdbc.queryForObject("select state from conversations where id=?", String::class.java, conversation))
+        val replacement = register("customers", customerEmail, null)
+        assertNotEquals(customerId.toString(), JsonPath.read<String>(replacement, "$.user.id"))
+        val providerReplacement = register("service-providers", providerEmail, null)
+        assertNotEquals(providerId.toString(), JsonPath.read<String>(providerReplacement, "$.user.id"))
+    }
 
     @Test
     fun `customer registration persists only hashed credentials and me uses JWT identity`() {

@@ -38,3 +38,8 @@ class GoogleAccountLinkRequiredException : IdentityException("Authenticate to th
 class GoogleIdentityAlreadyLinkedException : IdentityException("This Google identity or account is already linked", "identity.google_identity_already_linked")
 class GoogleRegistrationRoleRequiredException : IdentityException("A CUSTOMER or SERVICE_PROVIDER role is required for first-time Google registration", "identity.google_registration_role_required")
 class GoogleIdentityEmailMismatchException : IdentityException("Google verified email must match the platform account email", "identity.google_identity_email_mismatch")
+
+class AccountDeletionForbiddenException : IdentityException(
+    "Only active customer and service provider accounts can use self-service deletion",
+    "identity.account_deletion_forbidden",
+)

@@ -93,6 +93,7 @@ class ApiExceptionHandler {
     fun identity(exception: IdentityException, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
         val status = when (exception) {
             is DuplicateContactException -> HttpStatus.CONFLICT
+            is AccountDeletionForbiddenException -> HttpStatus.FORBIDDEN
             is GoogleAuthUnavailableException -> HttpStatus.SERVICE_UNAVAILABLE
             is EmailVerificationDeliveryUnavailableException -> HttpStatus.BAD_GATEWAY
             is EmailVerificationRateLimitException -> HttpStatus.TOO_MANY_REQUESTS

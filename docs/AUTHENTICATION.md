@@ -123,6 +123,12 @@ Authorization: Bearer <access-token>
 
 Access tokens contain account ID, roles, session ID, issuer, expiration, account status and credential version. Protected requests re-read current account state; suspended, deactivated, deleted, or credential-version-invalid accounts are rejected even if a JWT has not expired.
 
+### Delete the current account
+
+After the user confirms deletion, send `DELETE /api/v1/me` with their bearer access token. The endpoint takes no account ID or body and returns `204`. On success, clear saved tokens and sign out. Active customer and service provider accounts can use the endpoint. Administrator accounts cannot use self-service deletion.
+
+Deletion removes the original account, credentials, sessions, linked identities, profiles, and private verification data. Shared bookings, payment records and conversations retain an anonymous participant. Conversations close and text authored by the deleted account in shared messages, requests and proposals is removed. Protected files become inaccessible immediately and storage deletion is retried in the background.
+
 ## `/me`
 
 `GET /api/v1/me` derives identity only from the validated JWT subject. The client cannot supply a user ID. The response includes account/contact-verification and marketplace-verification state but never password hashes, refresh-token hashes, or refresh-token secrets.
