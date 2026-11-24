@@ -30,7 +30,8 @@ class ArchitectureBoundaryTest {
             }
         }
         val requestService = Files.readString(root.resolve("requests/application/RequestService.kt"))
-        assertFalse(!requestService.contains("CustomerEligibilityService") || !requestService.contains("ProviderEligibilityService"), "Request module must use both eligibility interfaces")
+        assertTrue(requestService.contains("CustomerEligibilityService"), "Requests must use the customer eligibility boundary")
+        assertTrue(requestService.contains("ProviderRequestEligibility"), "Direct invitations must use the shared provider request eligibility check")
         val requestSources = marketplaceAndRequests.filter { it.startsWith(root.resolve("requests")) }
         val providerSdkMarkers = listOf("com.stripe", "chapa", "telebirr", "paypal", "stripe")
         requestSources.filterNot { it.toString().contains("${java.io.File.separator}infrastructure${java.io.File.separator}") }.forEach { file ->
@@ -40,7 +41,7 @@ class ArchitectureBoundaryTest {
         val paymentDomain = Files.readString(root.resolve("requests/domain/PaymentProposalModels.kt"))
         assertTrue(paymentDomain.contains("interface PostingFeePaymentGateway"), "Payment gateway must remain a project-owned port")
         val participation = Files.readString(root.resolve("requests/application/MarketplaceParticipationServices.kt"))
-        assertTrue(participation.contains("ProviderEligibilityService"), "Provider job feed must use the eligibility boundary")
+        assertTrue(participation.contains("ProviderEligibilityService"), "Shared provider request eligibility must use the profile eligibility boundary")
         val discovery = Files.readString(root.resolve("marketplace/application/MarketplaceServices.kt"))
         assertTrue(discovery.contains("ProviderBookingAvailabilityQuery"), "Marketplace discovery must use the Booking-owned availability query")
         assertFalse(discovery.contains("booking.infrastructure"), "Marketplace discovery must not access Booking persistence")
