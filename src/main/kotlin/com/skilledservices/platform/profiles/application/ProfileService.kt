@@ -11,8 +11,12 @@ import com.skilledservices.platform.profiles.domain.ProfileNotFoundException
 import com.skilledservices.platform.profiles.domain.ProfileRoleRequiredException
 import com.skilledservices.platform.profiles.domain.ProviderProfile
 import com.skilledservices.platform.profiles.domain.ProviderProfileStore
+import com.skilledservices.platform.profiles.domain.ProviderQualification
+import com.skilledservices.platform.profiles.domain.ProviderWorkSample
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.net.URI
 import java.time.Clock
 import java.util.UUID
 
@@ -40,6 +44,11 @@ data class ProviderProfileCommand(
     val serviceArea: String,
     val pricingSummary: String,
     val portfolioSummary: String?,
+    val professionalTitle: String?,
+    val qualificationSummary: String?,
+    val startingRateEtb: BigDecimal?,
+    val qualifications: List<ProviderQualification>?,
+    val previousWork: List<ProviderWorkSample>?,
 )
 
 data class ProviderProfileView(
@@ -122,6 +131,19 @@ class ProfileService(
         if (skills.isEmpty() || skills.size > 30) throw ProfileInvalidException("skills must contain between 1 and 30 unique values")
         val portfolio = command.portfolioSummary?.trim()?.takeIf { it.isNotEmpty() }
         if (portfolio != null && portfolio.length > 4000) throw ProfileInvalidException("portfolioSummary must not exceed 4000 characters")
+        val qualifications = command.qualifications?.map {
+            it.copy(
+                title = cleanRequired(it.title, "qualification title", 2, 160),
+                issuer = it.issuer?.let { issuer -> cleanRequired(issuer, "qualification issuer", 2, 160) },
+            )
+        } ?: existing?.qualifications.orEmpty()
+        val previousWork = command.previousWork?.map {
+            it.copy(
+                title = cleanRequired(it.title, "work title", 2, 160),
+                description = cleanRequired(it.description, "work description", 2, 2000),
+                imageUrl = it.imageUrl?.let(::cleanWorkImageUrl),
+            )
+        } ?: existing?.previousWork.orEmpty()
 
         val contact = identityContactService.updateProviderContact(accountId, command.email, command.phone)
         val now = clock.instant()
@@ -140,6 +162,13 @@ class ProfileService(
                 setupComplete = setupComplete,
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
+                professionalTitle = command.professionalTitle?.let { cleanRequired(it, "professionalTitle", 2, 160) }
+                    ?: existing?.professionalTitle,
+                qualificationSummary = command.qualificationSummary?.let { cleanRequired(it, "qualificationSummary", 2, 240) }
+                    ?: existing?.qualificationSummary,
+                startingRateEtb = command.startingRateEtb ?: existing?.startingRateEtb,
+                qualifications = qualifications,
+                previousWork = previousWork,
             ),
         )
         return saved.toView(contact)
@@ -147,6 +176,15 @@ class ProfileService(
 
     private fun requireRole(accountId: UUID, role: AccountRole) {
         if (!identityAccountQuery.hasRole(accountId, role)) throw ProfileRoleRequiredException()
+    }
+
+    private fun cleanWorkImageUrl(value: String): String {
+        val cleaned = cleanRequired(value, "work image URL", 1, 2048)
+        val uri = runCatching { URI(cleaned) }.getOrNull()
+        if (uri?.scheme?.lowercase() != "https" || uri.host == null || uri.userInfo != null) {
+            throw ProfileInvalidException("work image URL must be an HTTPS URL")
+        }
+        return cleaned
     }
 
     private fun cleanRequired(value: String, field: String, min: Int, max: Int): String {

@@ -77,8 +77,9 @@ class MarketplaceRequestsPostgresIntegrationTest {
         val providerE = registerProvider()
         val providerHistorical = registerProvider()
         listOf(providerA, providerBPending, providerCRejected, providerDInactive, providerE, providerHistorical).forEachIndexed { index, provider ->
-            completeProvider(provider, if (index == 4) "Kazanchis" else "Bole", 3 + index)
+            completeProvider(provider, if (index == 4) "Kazanchis" else "Bole", 3 + index, includeCardDetails = index == 0)
         }
+        saveProviderProfile(providerA, "Bole", 3)
         setVerification(providerA, MarketplaceVerificationStatus.APPROVED, admin.id)
         setVerification(providerCRejected, MarketplaceVerificationStatus.REJECTED, admin.id)
         setVerification(providerDInactive, MarketplaceVerificationStatus.APPROVED, admin.id)
@@ -113,6 +114,18 @@ class MarketplaceRequestsPostgresIntegrationTest {
             status { isOk() }
             jsonPath("$.totalItems") { value(1) }
             jsonPath("$.items[0].providerId") { value(providerA.account.id.toString()) }
+            jsonPath("$.items[0].fullName") { value("Tesfaye Mamo") }
+            jsonPath("$.items[0].professionalTitle") { value("Residential plumber") }
+            jsonPath("$.items[0].qualificationSummary") { value("Master technician") }
+            jsonPath("$.items[0].serviceArea") { value("Bole") }
+            jsonPath("$.items[0].districts[0].id") { value("bole") }
+            jsonPath("$.items[0].districts[0].name") { value("Bole") }
+            jsonPath("$.items[0].coversAllAddisAbaba") { value(false) }
+            jsonPath("$.items[0].startingRateEtb") { value(800.5) }
+            jsonPath("$.items[0].pricingSummary") { value("From ETB 800 depending on scope") }
+            jsonPath("$.items[0].availability[0].dayOfWeek") { value("MONDAY") }
+            jsonPath("$.items[0].qualifications") { doesNotExist() }
+            jsonPath("$.items[0].previousWork") { doesNotExist() }
             jsonPath("$.items[0].verificationApproved") { value(true) }
             jsonPath("$.items[0].email") { doesNotExist() }
             jsonPath("$.items[0].phone") { doesNotExist() }
@@ -130,7 +143,29 @@ class MarketplaceRequestsPostgresIntegrationTest {
         }
         mockMvc.get("/api/v1/providers/${providerA.account.id}").andExpect {
             status { isOk() }; jsonPath("$.providerId") { value(providerA.account.id.toString()) }
+            jsonPath("$.fullName") { value("Tesfaye Mamo") }
+            jsonPath("$.startingRateEtb") { value(800.5) }
+            jsonPath("$.qualifications[0].title") { value("Domestic Plumbing Certificate") }
+            jsonPath("$.qualifications[0].issuer") { value("Polytechnic College") }
+            jsonPath("$.qualifications[0].awardedYear") { value(2018) }
+            jsonPath("$.qualifications[1].title") { value("Pipe Jointing Training") }
+            jsonPath("$.qualifications[1].awardedYear") { doesNotExist() }
+            jsonPath("$.previousWork[0].title") { value("Kitchen Pipe Replacement") }
+            jsonPath("$.previousWork[0].description") { value("Replaced the sink trap and shutoff valves.") }
+            jsonPath("$.previousWork[0].imageUrl") { value("https://images.example.com/kitchen.jpg") }
+            jsonPath("$.qualifications[0].verified") { doesNotExist() }
+            jsonPath("$.previousWork[0].verified") { doesNotExist() }
             jsonPath("$.verificationEvidence") { doesNotExist() }
+        }
+        mockMvc.get("/api/v1/providers/${providerE.account.id}").andExpect {
+            status { isOk() }
+            jsonPath("$.qualifications", hasSize<Any>(0))
+            jsonPath("$.previousWork", hasSize<Any>(0))
+        }
+        mockMvc.get("/api/v1/providers/me/profile") { bearer(providerA.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.qualifications", hasSize<Any>(2))
+            jsonPath("$.previousWork", hasSize<Any>(1))
         }
         mockMvc.get("/api/v1/providers/${providerBPending.account.id}").andExpect { status { isNotFound() } }
         mockMvc.get("/api/v1/providers/compare?ids=${providerA.account.id}&ids=${providerE.account.id}").andExpect {
@@ -230,14 +265,28 @@ class MarketplaceRequestsPostgresIntegrationTest {
         return UUID.fromString(JsonPath.read(response, "$.id"))
     }
 
-    private fun completeProvider(provider: AuthResult, area: String, experience: Int) {
-        mockMvc.put("/api/v1/providers/me/profile") {
-            bearer(provider.accessToken); contentType = MediaType.APPLICATION_JSON
-            content = """{"professionalDescription":"Experienced household plumbing professional","skills":["Plumbing"],"experienceYears":$experience,"serviceArea":"$area","pricingSummary":"From ETB 800 depending on scope","portfolioSummary":"Public project summary"}"""
-        }.andExpect { status { isOk() } }
+    private fun completeProvider(provider: AuthResult, area: String, experience: Int, includeCardDetails: Boolean = false) {
+        saveProviderProfile(provider, area, experience, includeCardDetails)
         mockMvc.put("/api/v1/providers/me/availability") {
             bearer(provider.accessToken); contentType = MediaType.APPLICATION_JSON
             content = """{"available":true,"ranges":[{"dayOfWeek":"MONDAY","startTime":"08:00:00","endTime":"12:00:00"}]}"""
+        }.andExpect { status { isOk() } }
+    }
+
+    private fun saveProviderProfile(provider: AuthResult, area: String, experience: Int, includeCardDetails: Boolean = false) {
+        val cardDetails = if (includeCardDetails) {
+            """
+                "fullName":"Tesfaye Mamo",
+                "professionalTitle":"Residential plumber",
+                "qualificationSummary":"Master technician",
+                "startingRateEtb":800.50,
+                "qualifications":[{"title":"Domestic Plumbing Certificate","issuer":"Polytechnic College","awardedYear":2018},{"title":"Pipe Jointing Training"}],
+                "previousWork":[{"title":"Kitchen Pipe Replacement","description":"Replaced the sink trap and shutoff valves.","imageUrl":"https://images.example.com/kitchen.jpg"}],
+            """.trimIndent()
+        } else ""
+        mockMvc.put("/api/v1/providers/me/profile") {
+            bearer(provider.accessToken); contentType = MediaType.APPLICATION_JSON
+            content = """{$cardDetails"professionalDescription":"Experienced household plumbing professional","skills":["Plumbing"],"experienceYears":$experience,"serviceArea":"$area","pricingSummary":"From ETB 800 depending on scope","portfolioSummary":"Public project summary"}"""
         }.andExpect { status { isOk() } }
     }
 

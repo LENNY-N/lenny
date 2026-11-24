@@ -5,10 +5,15 @@ import com.skilledservices.platform.marketplace.application.CategoryTree
 import com.skilledservices.platform.marketplace.application.CategoryUpdateCommand
 import com.skilledservices.platform.marketplace.application.PublicProvider
 import com.skilledservices.platform.marketplace.domain.ServiceCategory
+import com.skilledservices.platform.profiles.api.DistrictResponse
+import com.skilledservices.platform.profiles.api.toResponse
 import com.skilledservices.platform.profiles.application.ProfilePhotoUrls
+import com.skilledservices.platform.profiles.domain.ProviderQualification
+import com.skilledservices.platform.profiles.domain.ProviderWorkSample
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
+import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalTime
@@ -54,12 +59,19 @@ data class PublicAvailabilityRangeResponse(
 
 data class PublicProviderResponse(
     val providerId: UUID,
+    val fullName: String?,
+    val professionalTitle: String?,
+    val qualificationSummary: String?,
     val professionalDescription: String,
     val categories: List<CategoryResponse>,
     val skills: Set<String>,
     val experienceYears: Int,
     val serviceArea: String,
+    @field:Schema(description = "Recognized Addis Ababa districts explicitly listed in the provider's service area")
+    val districts: List<DistrictResponse>,
+    val coversAllAddisAbaba: Boolean,
     val pricingSummary: String,
+    val startingRateEtb: BigDecimal?,
     val portfolioSummary: String?,
     val profilePhotoAvailable: Boolean,
     val profilePhotoUrl: String?,
@@ -69,6 +81,10 @@ data class PublicProviderResponse(
     val averageRating: Double?,
     val ratingCount: Long,
     val profileUpdatedAt: Instant,
+    @field:Schema(description = "Provider-submitted qualifications included on the public profile detail")
+    val qualifications: List<ProviderQualification>?,
+    @field:Schema(description = "Provider-submitted portfolio entries included on the public profile detail")
+    val previousWork: List<ProviderWorkSample>?,
 )
 
 internal fun CreateCategoryRequest.toCommand() = CategoryCommand(parentId, nameEn, nameAm, description, active)
@@ -77,12 +93,29 @@ internal fun ServiceCategory.toResponse(subcategories: List<CategoryResponse> = 
     id, parentId, LocalizedCategoryName(nameEn, nameAm), description, active, createdAt, updatedAt, subcategories,
 )
 internal fun CategoryTree.toResponse() = category.toResponse(subcategories.map { it.toResponse() })
-internal fun PublicProvider.toResponse() = PublicProviderResponse(
-    profile.providerId, profile.professionalDescription, categories.map { it.toResponse() }, profile.skills,
-    profile.experienceYears, profile.serviceArea, profile.pricingSummary, profile.portfolioSummary,
-    profile.profilePhotoAvailable,
-    profile.profilePhotoObjectId?.let { ProfilePhotoUrls.publicProvider(profile.providerId, it) },
-    profile.available,
-    profile.availabilityRanges.map { PublicAvailabilityRangeResponse(it.dayOfWeek, it.startTime, it.endTime) },
-    verificationApproved, averageRating, ratingCount, profile.profileUpdatedAt,
+internal fun PublicProvider.toResponse(includeDetails: Boolean = false) = PublicProviderResponse(
+    providerId = profile.providerId,
+    fullName = profile.fullName,
+    professionalTitle = profile.professionalTitle,
+    qualificationSummary = profile.qualificationSummary,
+    professionalDescription = profile.professionalDescription,
+    categories = categories.map { it.toResponse() },
+    skills = profile.skills,
+    experienceYears = profile.experienceYears,
+    serviceArea = profile.serviceArea,
+    districts = districts.map { it.toResponse() },
+    coversAllAddisAbaba = coversAllAddisAbaba,
+    pricingSummary = profile.pricingSummary,
+    startingRateEtb = profile.startingRateEtb,
+    portfolioSummary = profile.portfolioSummary,
+    profilePhotoAvailable = profile.profilePhotoAvailable,
+    profilePhotoUrl = profile.profilePhotoObjectId?.let { ProfilePhotoUrls.publicProvider(profile.providerId, it) },
+    available = profile.available,
+    availability = profile.availabilityRanges.map { PublicAvailabilityRangeResponse(it.dayOfWeek, it.startTime, it.endTime) },
+    verificationApproved = verificationApproved,
+    averageRating = averageRating,
+    ratingCount = ratingCount,
+    profileUpdatedAt = profile.profileUpdatedAt,
+    qualifications = profile.qualifications.takeIf { includeDetails },
+    previousWork = profile.previousWork.takeIf { includeDetails },
 )

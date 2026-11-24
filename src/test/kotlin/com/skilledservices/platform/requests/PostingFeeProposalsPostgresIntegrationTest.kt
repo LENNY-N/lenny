@@ -287,6 +287,15 @@ class PostingFeeProposalsPostgresIntegrationTest {
             setOf(bole.account.id.toString(), yeka.account.id.toString(), citywide.account.id.toString()),
             JsonPath.read<List<String>>(citySearch, "$.items[*].providerId").toSet(),
         )
+        val byId = JsonPath.read<List<Map<String, Any>>>(citySearch, "$.items").associateBy { it["providerId"] }
+        val boleCard = byId.getValue(bole.account.id.toString())
+        val districts = boleCard["districts"] as List<*>
+        assertEquals("bole", (districts.single() as Map<*, *>)["id"])
+        assertEquals(false, boleCard["coversAllAddisAbaba"])
+        val citywideCard = byId.getValue(citywide.account.id.toString())
+        assertEquals("All Addis Ababa", citywideCard["serviceArea"])
+        assertEquals(emptyList<Any>(), citywideCard["districts"])
+        assertEquals(true, citywideCard["coversAllAddisAbaba"])
 
         val jobId = createJob(customer.accessToken, category, "bole-medhanialem")
         val attachment = uploadAttachment(customer.accessToken, jobId)

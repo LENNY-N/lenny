@@ -4,7 +4,11 @@ import org.springframework.stereotype.Component
 
 @Component
 class ProviderServiceAreaMatcher(catalog: AddisAbabaDistrictCatalog) {
-    private val districtNames = catalog.districts.map { normalize(it.name) }
+    private val districtsByName = catalog.districts.associateBy { normalize(it.name) }
+
+    fun districtsFor(serviceArea: String): List<AddisAbabaDistrict> = matchingDistricts(normalize(serviceArea))
+
+    fun isCitywide(serviceArea: String): Boolean = normalize(serviceArea) in citywideAreas
 
     fun covers(providerArea: String, requestedArea: String): Boolean {
         val offered = normalize(providerArea)
@@ -12,14 +16,17 @@ class ProviderServiceAreaMatcher(catalog: AddisAbabaDistrictCatalog) {
         if (offered.isEmpty() || requested.isEmpty()) return false
         if (offered == requested) return true
 
-        val offeredDistricts = districtNames.filter { " $it " in " $offered " }
-        val requestedDistricts = districtNames.filter { " $it " in " $requested " }
+        val offeredDistricts = matchingDistricts(offered)
+        val requestedDistricts = matchingDistricts(requested)
         val offeredCitywide = offered in citywideAreas
         val requestedCitywide = requested in citywideAreas
         return offeredDistricts.any { it in requestedDistricts } ||
             (offeredCitywide && (requestedCitywide || requestedDistricts.isNotEmpty())) ||
             (requestedCitywide && offeredDistricts.isNotEmpty())
     }
+
+    private fun matchingDistricts(normalizedArea: String): List<AddisAbabaDistrict> =
+        districtsByName.filterKeys { " $it " in " $normalizedArea " }.values.toList()
 
     private fun normalize(value: String) = value.lowercase().replace(separators, " ").trim()
 

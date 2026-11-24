@@ -12,6 +12,8 @@ import com.skilledservices.platform.profiles.application.ProviderProfileView
 import com.skilledservices.platform.profiles.application.ProviderOnboardingStatus
 import com.skilledservices.platform.profiles.application.ProfilePhotoUrls
 import com.skilledservices.platform.profiles.domain.ProviderAvailability
+import com.skilledservices.platform.profiles.domain.ProviderQualification
+import com.skilledservices.platform.profiles.domain.ProviderWorkSample
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
@@ -21,6 +23,9 @@ import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
+import jakarta.validation.constraints.DecimalMin
+import jakarta.validation.constraints.Digits
+import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalTime
@@ -75,6 +80,18 @@ data class CustomerProfileResponse(
     val updatedAt: Instant,
 )
 
+data class ProviderQualificationRequest(
+    @field:NotBlank @field:Size(max = 160) val title: String,
+    @field:Size(max = 160) val issuer: String? = null,
+    @field:Min(1900) @field:Max(9999) val awardedYear: Int? = null,
+)
+
+data class ProviderWorkSampleRequest(
+    @field:NotBlank @field:Size(max = 160) val title: String,
+    @field:NotBlank @field:Size(max = 2000) val description: String,
+    @field:Size(max = 2048) val imageUrl: String? = null,
+)
+
 data class ProviderProfileRequest(
     @field:Size(min = 2, max = 160)
     @field:Schema(example = "Sara Tadesse", description = "Optional for backward compatibility; required to complete onboarding")
@@ -97,6 +114,16 @@ data class ProviderProfileRequest(
     val pricingSummary: String,
     @field:Size(max = 4000)
     val portfolioSummary: String? = null,
+    @field:Size(min = 2, max = 160)
+    val professionalTitle: String? = null,
+    @field:Size(min = 2, max = 240)
+    val qualificationSummary: String? = null,
+    @field:DecimalMin("0.00") @field:Digits(integer = 10, fraction = 2)
+    val startingRateEtb: BigDecimal? = null,
+    @field:Valid @field:Size(max = 20)
+    val qualifications: List<@jakarta.validation.constraints.NotNull ProviderQualificationRequest>? = null,
+    @field:Valid @field:Size(max = 20)
+    val previousWork: List<@jakarta.validation.constraints.NotNull ProviderWorkSampleRequest>? = null,
 )
 
 data class ProviderProfileResponse(
@@ -115,6 +142,11 @@ data class ProviderProfileResponse(
     val serviceArea: String,
     val pricingSummary: String,
     val portfolioSummary: String?,
+    val professionalTitle: String?,
+    val qualificationSummary: String?,
+    val startingRateEtb: BigDecimal?,
+    val qualifications: List<ProviderQualification>,
+    val previousWork: List<ProviderWorkSample>,
     val profilePhotoAvailable: Boolean,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
@@ -200,6 +232,9 @@ internal fun CustomerProfileRequest.toCommand() =
 internal fun AddisAbabaDistrict.toResponse() = DistrictResponse(id, name)
 internal fun ProviderProfileRequest.toCommand() = ProviderProfileCommand(
     fullName, email, phone, professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
+    professionalTitle, qualificationSummary, startingRateEtb,
+    qualifications?.map { ProviderQualification(it.title, it.issuer, it.awardedYear) },
+    previousWork?.map { ProviderWorkSample(it.title, it.description, it.imageUrl) },
 )
 internal fun ProviderAvailabilityRequest.toCommand() = ProviderAvailabilityCommand(
     available, ranges.map { AvailabilityRangeCommand(it.dayOfWeek, it.startTime, it.endTime) },
@@ -232,6 +267,11 @@ internal fun ProviderProfileView.toResponse() = ProviderProfileResponse(
     serviceArea = profile.serviceArea,
     pricingSummary = profile.pricingSummary,
     portfolioSummary = profile.portfolioSummary,
+    professionalTitle = profile.professionalTitle,
+    qualificationSummary = profile.qualificationSummary,
+    startingRateEtb = profile.startingRateEtb,
+    qualifications = profile.qualifications,
+    previousWork = profile.previousWork,
     profilePhotoAvailable = profile.profilePhotoObjectId != null,
     profilePhotoUrl = profile.profilePhotoObjectId?.let(ProfilePhotoUrls::own),
     setupComplete = setupComplete,

@@ -4,6 +4,8 @@ import com.skilledservices.platform.profiles.domain.CustomerProfile
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.profiles.domain.ProviderProfile
 import com.skilledservices.platform.profiles.domain.ProviderProfileStore
+import com.skilledservices.platform.profiles.domain.ProviderQualification
+import com.skilledservices.platform.profiles.domain.ProviderWorkSample
 import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
 import jakarta.persistence.ElementCollection
@@ -12,9 +14,12 @@ import jakarta.persistence.FetchType
 import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.stereotype.Repository
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 
@@ -51,6 +56,13 @@ class ProviderProfileEntity(
     @Column(name = "setup_complete", nullable = false) var setupComplete: Boolean,
     @Column(name = "created_at", nullable = false) var createdAt: Instant,
     @Column(name = "updated_at", nullable = false) var updatedAt: Instant,
+    @Column(name = "professional_title", length = 160) var professionalTitle: String?,
+    @Column(name = "qualification_summary", length = 240) var qualificationSummary: String?,
+    @Column(name = "starting_rate_etb", precision = 12, scale = 2) var startingRateEtb: BigDecimal?,
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "qualifications", nullable = false) var qualifications: List<ProviderQualification>,
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "previous_work", nullable = false) var previousWork: List<ProviderWorkSample>,
 )
 
 interface CustomerProfileJpaRepository : JpaRepository<CustomerProfileEntity, UUID>
@@ -83,9 +95,11 @@ private fun CustomerProfile.toEntity() = CustomerProfileEntity(
 private fun ProviderProfileEntity.toDomain() = ProviderProfile(
     accountId, fullName, professionalDescription, skills.toSet(), experienceYears, serviceArea, pricingSummary,
     portfolioSummary, profilePhotoObjectId, setupComplete, createdAt, updatedAt,
+    professionalTitle, qualificationSummary, startingRateEtb, qualifications, previousWork,
 )
 
 private fun ProviderProfile.toEntity() = ProviderProfileEntity(
     accountId, fullName, professionalDescription, skills.toMutableSet(), experienceYears, serviceArea, pricingSummary,
     portfolioSummary, profilePhotoObjectId, setupComplete, createdAt, updatedAt,
+    professionalTitle, qualificationSummary, startingRateEtb, qualifications, previousWork,
 )

@@ -4,6 +4,7 @@ import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.marketplace.domain.*
+import com.skilledservices.platform.profiles.application.AddisAbabaDistrict
 import com.skilledservices.platform.profiles.application.ProviderServiceAreaMatcher
 import com.skilledservices.platform.profiles.application.DiscoverableProviderProfile
 import com.skilledservices.platform.profiles.application.ProviderDiscoveryProfileQuery
@@ -112,6 +113,8 @@ data class ProviderDiscoveryFilter(
 data class PublicProvider(
     val profile: DiscoverableProviderProfile,
     val categories: List<ServiceCategory>,
+    val districts: List<AddisAbabaDistrict>,
+    val coversAllAddisAbaba: Boolean,
     val verificationApproved: Boolean = true,
     val averageRating: Double? = null,
     val ratingCount: Long = 0,
@@ -189,8 +192,15 @@ class ProviderDiscoveryService(
     private fun publicProvider(profile: DiscoverableProviderProfile, rating: ProviderRatingAggregate?,
         assignments: List<ProviderCategoryAssignment>, categoriesById: Map<UUID, ServiceCategory>): PublicProvider? {
         val categories = assignments.mapNotNull { categoriesById[it.categoryId] }.filter { it.active }
-        return categories.takeIf { it.isNotEmpty() }?.let { PublicProvider(profile, it.sortedBy { c -> c.nameEn.lowercase() },
-            averageRating = rating?.averageRating, ratingCount = rating?.ratingCount ?: 0) }
+        if (categories.isEmpty()) return null
+        return PublicProvider(
+            profile = profile,
+            categories = categories.sortedBy { it.nameEn.lowercase() },
+            districts = serviceAreas.districtsFor(profile.serviceArea),
+            coversAllAddisAbaba = serviceAreas.isCitywide(profile.serviceArea),
+            averageRating = rating?.averageRating,
+            ratingCount = rating?.ratingCount ?: 0,
+        )
     }
 
     private fun categoryAndChildren(categoryId: UUID): Set<UUID> {

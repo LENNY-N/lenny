@@ -97,8 +97,8 @@ class ProviderDiscoveryController(
     fun compare(@RequestParam ids: List<UUID>) = service.compare(ids).map { it.toResponse() }
 
     @GetMapping("/{providerId}")
-    @Operation(summary = "Get the public projection of an approved provider")
-    fun get(@PathVariable providerId: UUID) = service.get(providerId).toResponse()
+    @Operation(summary = "Get an approved provider's public profile, qualifications, and previous work")
+    fun get(@PathVariable providerId: UUID) = service.get(providerId).toResponse(includeDetails = true)
 
     @GetMapping("/{providerId}/profile-photo")
     @Operation(summary = "Download the profile photo of a publicly discoverable provider")
