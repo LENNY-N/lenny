@@ -31,6 +31,7 @@ data class ServiceRequest(
     val createdAt: Instant,
     val updatedAt: Instant,
     val cancelledAt: Instant?,
+    val title: String? = null,
 )
 
 data class DirectInvitation(

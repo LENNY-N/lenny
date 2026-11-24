@@ -41,6 +41,8 @@ class BookingLifecyclePostgresIntegrationTest {
         start(f).andExpect { status { isOk() }; jsonPath("$.status") { value("IN_PROGRESS") }; jsonPath("$.startedAt") { exists() } }
         start(f).andExpect { status { isOk() }; jsonPath("$.statusHistory.length()") { value(2) } }
         assertEquals(2L, historyCount(f.booking))
+        mockMvc.get("/api/v1/providers/me/bookings?current=true") { bearer(access(f.provider)) }
+            .andExpect { status { isOk() }; jsonPath("$.items[0].status") { value("IN_PROGRESS") }; jsonPath("$.items[0].title") { exists() } }
 
         mockMvc.post("/api/v1/providers/me/bookings/${f.booking}/report-complete") { bearer(access(f.provider)) }
             .andExpect { status { isOk() }; jsonPath("$.status") { value("COMPLETION_PENDING") }; jsonPath("$.providerReportedCompleteAt") { exists() } }
@@ -57,6 +59,8 @@ class BookingLifecyclePostgresIntegrationTest {
         jdbc.update("update marketplace_verifications set status='REJECTED', updated_at=now() where account_id=?", f.provider)
         mockMvc.get("/api/v1/providers/me/bookings?status=COMPLETED&page=0&size=10") { bearer(access(f.provider)) }
             .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(1) }; jsonPath("$.items[0].exactLocation") { value("Lifecycle address 12") } }
+        mockMvc.get("/api/v1/providers/me/bookings?current=true") { bearer(access(f.provider)) }
+            .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
         mockMvc.get("/api/v1/customers/me/bookings?status=COMPLETED&page=0&size=10") { bearer(access(f.customer)) }
             .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(1) } }
         mockMvc.get("/api/v1/providers/me/bookings/${f.booking}") { bearer(access(unrelatedProvider)) }

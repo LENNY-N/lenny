@@ -28,6 +28,7 @@ data class CreateServiceRequestRequest(
     @field:DecimalMin("0.00") @field:Digits(integer = 10, fraction = 2) val budgetMin: BigDecimal? = null,
     @field:DecimalMin("0.00") @field:Digits(integer = 10, fraction = 2) val budgetMax: BigDecimal? = null,
     @field:Size(max = 4000) val specialInstructions: String? = null,
+    @field:Size(min = 2, max = 160) val title: String? = null,
 )
 
 data class UpdateServiceRequestRequest(
@@ -41,6 +42,7 @@ data class UpdateServiceRequestRequest(
     @field:DecimalMin("0.00") @field:Digits(integer = 10, fraction = 2) val budgetMin: BigDecimal? = null,
     @field:DecimalMin("0.00") @field:Digits(integer = 10, fraction = 2) val budgetMax: BigDecimal? = null,
     @field:Size(max = 4000) val specialInstructions: String? = null,
+    @field:Size(min = 2, max = 160) val title: String? = null,
 )
 
 data class RequestAttachmentResponse(
@@ -75,6 +77,7 @@ data class CustomerServiceRequestResponse(
     val createdAt: Instant,
     val updatedAt: Instant,
     val cancelledAt: Instant?,
+    val title: String?,
 )
 
 data class ProviderInvitationResponse(
@@ -95,8 +98,8 @@ data class ProviderInvitationResponse(
     val createdAt: Instant,
 )
 
-internal fun CreateServiceRequestRequest.toCommand() = CreateRequestCommand(type, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions)
-internal fun UpdateServiceRequestRequest.toCommand() = UpdateRequestCommand(description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions)
+internal fun CreateServiceRequestRequest.toCommand() = CreateRequestCommand(type, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title)
+internal fun UpdateServiceRequestRequest.toCommand() = UpdateRequestCommand(description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title)
 internal fun RequestAttachment.toResponse() = RequestAttachmentResponse(id, originalFilename, contentType, sizeBytes, uploadedAt, "/api/v1/requests/attachments/$id/content")
 internal fun RequestDetails.toCustomerResponse() = CustomerServiceRequestResponse(
     request.id, request.type, request.status, request.categoryId, request.providerId, request.description, request.generalArea,
@@ -104,6 +107,7 @@ internal fun RequestDetails.toCustomerResponse() = CustomerServiceRequestRespons
     request.budgetMin, request.budgetMax, request.specialInstructions, invitation?.status,
     request.type == ServiceRequestType.JOB_POSTING && request.status == ServiceRequestStatus.AWAITING_POSTING_FEE,
     request.status == ServiceRequestStatus.OPEN, attachments.map { it.toResponse() }, request.createdAt, request.updatedAt, request.cancelledAt,
+    request.title,
 )
 internal fun ProviderInvitationDetails.toProviderResponse() = ProviderInvitationResponse(
     invitation.id, invitation.status, request.id, request.categoryId, request.description, request.generalArea,

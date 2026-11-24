@@ -308,6 +308,8 @@ The response is a `CONFIRMED` Booking. The operation is atomic and rechecks both
 
 Use `GET /customers/me/bookings` and `GET /customers/me/bookings/{bookingId}` for customer views. Use the separate provider endpoints under `/providers/me/bookings`; only the selected provider receives exact location and customer phone after confirmation. Losing providers never receive those fields. Discovery requests with a date/time automatically exclude overlapping confirmed Bookings, but the accept operation remains authoritative.
 
+For the provider's Current Jobs tab, call `GET /providers/me/bookings?current=true` with the provider's access token. It pages confirmed, in-progress, and completion-pending bookings in scheduled order. Show `parentCategory.name` and `category.name` in the selected language, followed by `title` and `customerName` when available. Use `generalArea` for the location above the time, `scheduledLocalStart` for the time in `scheduledTimeZone`, and `agreedPrice` with `currency`. Display the `CONFIRMED` status as Scheduled. Open View Details by booking `id` to retrieve the same fields and the participant-only address. Customer request creation and draft updates accept an optional `title`. Older bookings use the first line of the description as their title.
+
 ## Booking lifecycle
 
 The selected provider calls `/providers/me/bookings/{bookingId}/start`, then `/report-complete`. The booking customer calls `/customers/me/bookings/{bookingId}/confirm-completion`. Successful responses return the updated participant-specific Booking DTO and `statusHistory`.

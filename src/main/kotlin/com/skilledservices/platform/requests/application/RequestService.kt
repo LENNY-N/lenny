@@ -42,12 +42,14 @@ data class CreateRequestCommand(
     val budgetMin: BigDecimal?,
     val budgetMax: BigDecimal?,
     val specialInstructions: String?,
+    val title: String? = null,
 )
 
 data class UpdateRequestCommand(
     val description: String?, val generalArea: String?, val exactLocation: String?, val preferredDate: LocalDate?,
     val preferredStartTime: LocalTime?, val preferredEndTime: LocalTime?, val urgency: RequestUrgency?,
     val budgetMin: BigDecimal?, val budgetMax: BigDecimal?, val specialInstructions: String?,
+    val title: String? = null,
 )
 
 data class AttachmentUpload(val originalFilename: String, val contentType: String, val content: ByteArray)
@@ -93,6 +95,7 @@ class RequestService(
                 command.description.trim(), command.generalArea.trim(), command.exactLocation.trim(), command.preferredDate,
                 command.preferredStartTime, command.preferredEndTime, command.urgency, command.budgetMin, command.budgetMax,
                 command.specialInstructions?.trim()?.takeIf { it.isNotEmpty() }, now, now, null,
+                command.title?.trim(),
             ),
         )
         val invitation = if (command.type == ServiceRequestType.DIRECT_INVITATION) {
@@ -139,6 +142,7 @@ class RequestService(
             command.preferredStartTime ?: existing.preferredStartTime, command.preferredEndTime ?: existing.preferredEndTime,
             command.urgency ?: existing.urgency, command.budgetMin ?: existing.budgetMin,
             command.budgetMax ?: existing.budgetMax, command.specialInstructions ?: existing.specialInstructions,
+            command.title ?: existing.title,
         )
         validate(updatedCommand)
         val now = clock.instant()
@@ -150,6 +154,7 @@ class RequestService(
                 preferredStartTime = updatedCommand.preferredStartTime, preferredEndTime = updatedCommand.preferredEndTime,
                 urgency = updatedCommand.urgency, budgetMin = updatedCommand.budgetMin, budgetMax = updatedCommand.budgetMax,
                 specialInstructions = updatedCommand.specialInstructions?.trim()?.takeIf { it.isNotEmpty() }, updatedAt = now,
+                title = updatedCommand.title?.trim(),
             ),
         )
         return details(saved)
@@ -253,6 +258,7 @@ class RequestService(
         if (command.type == ServiceRequestType.JOB_POSTING && command.providerId != null) throw InvalidRequestTypeException("Job Posting must not specify providerId")
         cleanRequired(command.description, "description", 10, 4000)
         cleanRequired(command.generalArea, "generalArea", 2, 160)
+        command.title?.let { cleanRequired(it, "title", 2, 160) }
         cleanRequired(command.exactLocation, "exactLocation", 5, 1000)
         if (command.preferredDate.isBefore(LocalDate.now(clock.withZone(ZoneId.of("Africa/Addis_Ababa"))))) throw InvalidServiceDateException()
         if ((command.preferredStartTime == null) != (command.preferredEndTime == null) || (command.preferredStartTime != null && command.preferredStartTime >= command.preferredEndTime)) throw InvalidRequestException("Preferred start time must be before end time")

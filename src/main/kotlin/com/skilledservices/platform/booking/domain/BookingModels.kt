@@ -81,6 +81,7 @@ interface BookingStore {
     fun findByRequestId(requestId: UUID): Booking?
     fun findByCustomerId(customerId: UUID, status: BookingStatus?, page: Int, size: Int): PageSlice<Booking>
     fun findByProviderId(providerId: UUID, status: BookingStatus?, page: Int, size: Int): PageSlice<Booking>
+    fun findCurrentByProviderId(providerId: UUID, statuses: Set<BookingStatus>, page: Int, size: Int): PageSlice<Booking>
     fun existsBlockingConflict(providerId: UUID, start: Instant, end: Instant): Boolean
 }
 
@@ -104,6 +105,8 @@ data class BookingRequestSnapshot(
     val generalArea: String,
     val exactLocation: String,
     val description: String,
+    val categoryId: UUID,
+    val title: String?,
 )
 
 interface BookingSelectionPort {

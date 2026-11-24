@@ -1,6 +1,8 @@
 package com.skilledservices.platform.booking.api
 
 import com.skilledservices.platform.booking.application.*
+import com.skilledservices.platform.marketplace.api.LocalizedCategoryName
+import com.skilledservices.platform.marketplace.domain.ServiceCategory
 import com.skilledservices.platform.shared.api.PageResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
@@ -12,12 +14,14 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.*
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
 
 data class ConfirmBookingRequest(val scheduledStart: OffsetDateTime, val scheduledEnd: OffsetDateTime)
 data class CancelBookingRequest(@field:Size(max = 500) val reason: String? = null)
 data class BookingStatusHistoryResponse(val fromStatus: String?, val toStatus: String, val actorContext: String, val occurredAt: Instant, val reason: String?)
+data class BookingCategoryResponse(val id: UUID, val name: LocalizedCategoryName)
 data class CustomerBookingResponse(val id: UUID, val requestId: UUID, val proposalId: UUID, val providerId: UUID,
     val scheduledStart: Instant, val scheduledEnd: Instant, val agreedPrice: BigDecimal, val currency: String,
     val status: String, val generalArea: String, val exactLocation: String, val description: String, val confirmedAt: Instant,
@@ -27,7 +31,9 @@ data class ProviderBookingResponse(val id: UUID, val requestId: UUID, val propos
     val scheduledStart: Instant, val scheduledEnd: Instant, val agreedPrice: BigDecimal, val currency: String,
     val status: String, val generalArea: String, val exactLocation: String, val customerPhone: String?, val description: String, val confirmedAt: Instant,
     val startedAt: Instant?, val providerReportedCompleteAt: Instant?, val completedAt: Instant?, val cancelledAt: Instant?,
-    val cancellationReason: String?, val statusHistory: List<BookingStatusHistoryResponse>)
+    val cancellationReason: String?, val statusHistory: List<BookingStatusHistoryResponse>,
+    val title: String, val customerName: String?, val categoryId: UUID, val category: BookingCategoryResponse?,
+    val parentCategory: BookingCategoryResponse?, val scheduledTimeZone: String, val scheduledLocalStart: LocalDateTime)
 
 @RestController
 @RequestMapping("/api/v1/customers/me")
@@ -56,9 +62,12 @@ class CustomerBookingController(private val service: BookingService) {
 @PreAuthorize("hasRole('SERVICE_PROVIDER')")
 @SecurityRequirement(name = "bearerAuth")
 class ProviderBookingController(private val service: BookingService) {
-    @GetMapping fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(required = false) status: com.skilledservices.platform.booking.domain.BookingStatus?,
-        @RequestParam(defaultValue="0") page: Int, @RequestParam(defaultValue="20") size: Int) =
-        service.listProvider(jwt.accountId(), status, page, size).map { it.toProviderResponse() }
+    @GetMapping
+    @Operation(summary = "List assigned bookings; current=true limits results to confirmed, in-progress and completion-pending bookings")
+    fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(required = false) status: com.skilledservices.platform.booking.domain.BookingStatus?,
+        @RequestParam(defaultValue="0") page: Int, @RequestParam(defaultValue="20") size: Int,
+        @RequestParam(defaultValue="false") current: Boolean) =
+        service.listProvider(jwt.accountId(), status, page, size, current).map { it.toProviderResponse() }
     @GetMapping("/{bookingId}") fun get(@AuthenticationPrincipal jwt: Jwt, @PathVariable bookingId: UUID) = service.getProvider(jwt.accountId(), bookingId).toProviderResponse()
     @PostMapping("/{bookingId}/start")
     @Operation(summary = "Start service for a confirmed Booking")
@@ -75,7 +84,11 @@ private fun BookingDetails.toCustomerResponse() = CustomerBookingResponse(bookin
 private fun BookingDetails.toProviderResponse() = ProviderBookingResponse(booking.id, booking.requestId, booking.proposalId, booking.customerId,
     booking.scheduledStart, booking.scheduledEnd, booking.agreedPrice, booking.currency, booking.status.name,
     request.generalArea, request.exactLocation, customerPhone, request.description, booking.confirmedAt, booking.startedAt,
-    booking.providerReportedCompleteAt, booking.completedAt, booking.cancelledAt, booking.cancellationReason, history.map { it.toResponse() })
+    booking.providerReportedCompleteAt, booking.completedAt, booking.cancelledAt, booking.cancellationReason, history.map { it.toResponse() },
+    request.title ?: request.description.trim().lineSequence().first().take(160), customerName, request.categoryId,
+    category?.toBookingCategoryResponse(), parentCategory?.toBookingCategoryResponse(), BookingService.ADDIS_ABABA.id,
+    LocalDateTime.ofInstant(booking.scheduledStart, BookingService.ADDIS_ABABA))
+private fun ServiceCategory.toBookingCategoryResponse() = BookingCategoryResponse(id, LocalizedCategoryName(nameEn, nameAm))
 private fun com.skilledservices.platform.booking.domain.BookingStatusHistory.toResponse() = BookingStatusHistoryResponse(
     fromStatus?.name, toStatus.name, actorContext.name, occurredAt, reason)
 private fun Jwt.accountId() = UUID.fromString(subject)

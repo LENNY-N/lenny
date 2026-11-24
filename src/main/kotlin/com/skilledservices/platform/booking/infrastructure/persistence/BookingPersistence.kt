@@ -58,6 +58,9 @@ interface BookingJpaRepository : JpaRepository<BookingEntity, UUID> {
     fun findAllByCustomerIdAndStatusOrderByConfirmedAtDescIdDesc(customerId: UUID, status: BookingStatus, pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
     fun findAllByProviderIdOrderByConfirmedAtDescIdDesc(providerId: UUID, pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
     fun findAllByProviderIdAndStatusOrderByConfirmedAtDescIdDesc(providerId: UUID, status: BookingStatus, pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
+    fun findAllByProviderIdAndStatusInOrderByScheduledStartAscIdAsc(
+        providerId: UUID, statuses: Set<BookingStatus>, pageable: org.springframework.data.domain.Pageable,
+    ): Page<BookingEntity>
     @Query("select (count(b) > 0) from BookingEntity b where b.providerId = :providerId and b.status <> com.skilledservices.platform.booking.domain.BookingStatus.CANCELLED and b.scheduledStart < :end and b.scheduledEnd > :start")
     fun existsConflict(@Param("providerId") providerId: UUID, @Param("start") start: Instant, @Param("end") end: Instant): Boolean
 }
@@ -85,6 +88,12 @@ class JpaBookingStore(private val repository: BookingJpaRepository) : BookingSto
         return PageSlice(result.content.map { it.toDomain() }, result.totalElements)
     }
     override fun existsBlockingConflict(providerId: UUID, start: Instant, end: Instant) = repository.existsConflict(providerId, start, end)
+
+    override fun findCurrentByProviderId(providerId: UUID, statuses: Set<BookingStatus>, page: Int, size: Int): PageSlice<Booking> {
+        if (statuses.isEmpty()) return PageSlice(emptyList(), 0)
+        val result = repository.findAllByProviderIdAndStatusInOrderByScheduledStartAscIdAsc(providerId, statuses, PageRequest.of(page, size))
+        return PageSlice(result.content.map { it.toDomain() }, result.totalElements)
+    }
 }
 
 @Repository

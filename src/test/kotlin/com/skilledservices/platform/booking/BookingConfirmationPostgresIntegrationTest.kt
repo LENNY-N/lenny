@@ -41,9 +41,28 @@ class BookingConfirmationPostgresIntegrationTest {
     fun `job proposal acceptance is atomic idempotent private and permits adjacent bookings`() {
         val fixture = fixture()
         val customer = createCustomer(fixture.admin)
+        jdbc.update(
+            "insert into customer_profiles(account_id,full_name,service_area_id,service_area,preferred_language,setup_complete,created_at,updated_at) values (?,'Sara Tefera','yeka','Yeka','en',true,now(),now())",
+            customer,
+        )
         val provider = createProvider(fixture)
         val losingProvider = createAccount(AccountRole.SERVICE_PROVIDER, fixture.admin, approved = false)
-        val request = createRequest(customer, fixture.category, "JOB_POSTING", null)
+        val subcategory = UUID.randomUUID()
+        jdbc.update("insert into service_categories(id,parent_id,name_en,name_am,active,created_at,updated_at) values (?,?,?, ?,true,now(),now())",
+            subcategory, fixture.category, "Leak Repair", "ሌክ ጥገና")
+        jdbc.update("insert into provider_service_categories(provider_id,category_id,created_at) values (?,?,now())", provider, subcategory)
+        val createdRequest = mockMvc.post("/api/v1/customers/me/requests") {
+            bearer(access(customer))
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"type":"JOB_POSTING","categoryId":"$subcategory","title":"Kitchen Sink Leak Repair",
+                "description":"Repair service needed for booking confirmation","generalArea":"Bole, Addis Ababa",
+                "exactLocation":"Private apartment 42","preferredDate":"${LocalDate.now(ADDIS).plusDays(7)}"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.title") { value("Kitchen Sink Leak Repair") }
+        }.andReturn().response.contentAsString
+        val request = UUID.fromString(JsonPath.read(createdRequest, "$.id"))
+        jdbc.update("update service_requests set status = 'OPEN' where id = ?", request)
         val proposal = createProposal(request, provider)
         val losingProposal = createProposal(request, losingProvider)
         val interval = intervalFor(provider, 9, 10)
@@ -65,7 +84,27 @@ class BookingConfirmationPostgresIntegrationTest {
         mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(provider)) }.andExpect {
             status { isOk() }; jsonPath("$.exactLocation") { value("Private apartment 42") }
             jsonPath("$.customerPhone") { value(jdbc.queryForObject("select phone from accounts where id=?", String::class.java, customer)) }
+            jsonPath("$.title") { value("Kitchen Sink Leak Repair") }
+            jsonPath("$.generalArea") { value("Bole, Addis Ababa") }
         }
+        mockMvc.get("/api/v1/providers/me/bookings?current=true") { bearer(access(provider)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].id") { value(bookingId.toString()) }
+            jsonPath("$.items[0].title") { value("Kitchen Sink Leak Repair") }
+            jsonPath("$.items[0].customerName") { value("Sara Tefera") }
+            jsonPath("$.items[0].category.name.en") { value("Leak Repair") }
+            jsonPath("$.items[0].parentCategory.id") { value(fixture.category.toString()) }
+            jsonPath("$.items[0].generalArea") { value("Bole, Addis Ababa") }
+            jsonPath("$.items[0].scheduledStart") { value(interval.first.toInstant().toString()) }
+            jsonPath("$.items[0].scheduledTimeZone") { value("Africa/Addis_Ababa") }
+            jsonPath("$.items[0].scheduledLocalStart") { value("${interval.first.toLocalDate()}T09:00:00") }
+            jsonPath("$.items[0].agreedPrice") { value(1200.0) }
+            jsonPath("$.items[0].currency") { value("ETB") }
+            jsonPath("$.items[0].status") { value("CONFIRMED") }
+        }
+        mockMvc.get("/api/v1/providers/me/bookings?current=true") { bearer(access(losingProvider)) }
+            .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
         mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(losingProvider)) }.andExpect { status { isForbidden() } }
         mockMvc.get("/api/v1/customers/me/bookings/$bookingId") { bearer(access(createCustomer(fixture.admin))) }.andExpect { status { isForbidden() } }
         mockMvc.get("/api/v1/providers?categoryId=${fixture.category}&requestedDate=${interval.first.atZoneSameInstant(ADDIS).toLocalDate()}&startTime=09:00:00&endTime=10:00:00")

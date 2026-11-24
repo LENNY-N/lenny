@@ -3,7 +3,10 @@ package com.skilledservices.platform.booking.application
 import com.skilledservices.platform.booking.domain.*
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountStatus
+import com.skilledservices.platform.marketplace.domain.ServiceCategory
+import com.skilledservices.platform.marketplace.domain.ServiceCategoryStore
 import com.skilledservices.platform.profiles.application.*
+import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.pagination.PageSlice
 import com.skilledservices.platform.shared.events.PlatformNotification
@@ -16,7 +19,8 @@ import java.util.UUID
 
 data class ConfirmBookingCommand(val scheduledStart: OffsetDateTime, val scheduledEnd: OffsetDateTime)
 data class CancelBookingCommand(val reason: String?)
-data class BookingDetails(val booking: Booking, val request: BookingRequestSnapshot, val customerPhone: String?, val history: List<BookingStatusHistory>)
+data class BookingDetails(val booking: Booking, val request: BookingRequestSnapshot, val customerPhone: String?, val history: List<BookingStatusHistory>,
+    val customerName: String? = null, val category: ServiceCategory? = null, val parentCategory: ServiceCategory? = null)
 
 interface ProviderBookingAvailabilityQuery {
     fun hasBlockingConflict(providerId: UUID, start: Instant, end: Instant): Boolean
@@ -44,6 +48,8 @@ class BookingService(
     private val selections: BookingSelectionPort,
     private val schedules: ProviderScheduleAccess,
     private val customers: CustomerEligibilityService,
+    private val customerProfiles: CustomerProfileStore,
+    private val categories: ServiceCategoryStore,
     private val providers: ProviderEligibilityService,
     private val identity: IdentityAccountQuery,
     private val notifications: PlatformNotificationPort,
@@ -94,16 +100,22 @@ class BookingService(
     }
 
     @Transactional(readOnly = true)
-    fun listProvider(providerId: UUID, status: BookingStatus?, page: Int, size: Int): PageResponse<BookingDetails> {
+    fun listProvider(providerId: UUID, status: BookingStatus?, page: Int, size: Int, current: Boolean = false): PageResponse<BookingDetails> {
         requirePage(page, size)
-        return bookings.findByProviderId(providerId, status, page, size).map(::details).toPage(page, size)
+        val results = if (current) {
+            val statuses = if (status == null) currentStatuses else currentStatuses.intersect(setOf(status))
+            bookings.findCurrentByProviderId(providerId, statuses, page, size)
+        } else {
+            bookings.findByProviderId(providerId, status, page, size)
+        }
+        return results.map { details(it).withProviderCard() }.toPage(page, size)
     }
 
     @Transactional(readOnly = true)
     fun getProvider(providerId: UUID, bookingId: UUID): BookingDetails {
         val booking = bookings.findById(bookingId) ?: throw BookingNotFoundException()
         if (booking.providerId != providerId) throw BookingNotOwnedException()
-        return details(booking)
+        return details(booking).withProviderCard()
     }
 
     @Transactional
@@ -114,7 +126,7 @@ class BookingService(
         val result = persistTransition(transition, providerId, BookingActorContext.PROVIDER, null)
         if (transition.changed) notifications.publish(PlatformNotification(booking.customerId, "BOOKING_STARTED", "Service started",
             "Your provider started the booked service.", "BOOKING", booking.id))
-        return result
+        return result.withProviderCard()
     }
 
     @Transactional
@@ -125,7 +137,7 @@ class BookingService(
         val result = persistTransition(transition, providerId, BookingActorContext.PROVIDER, null)
         if (transition.changed) notifications.publish(PlatformNotification(booking.customerId, "COMPLETION_REPORTED", "Completion reported",
             "Your provider reported the service complete.", "BOOKING", booking.id))
-        return result
+        return result.withProviderCard()
     }
 
     @Transactional
@@ -178,6 +190,15 @@ class BookingService(
 
     private fun details(booking: Booking) = BookingDetails(booking, selections.requestSnapshot(booking.requestId), identity.accountPhone(booking.customerId), history.findByBookingId(booking.id))
 
+    private fun BookingDetails.withProviderCard(): BookingDetails {
+        val category = categories.findById(request.categoryId)
+        return copy(
+            customerName = customerProfiles.findByAccountId(booking.customerId)?.fullName?.takeIf { it.isNotBlank() },
+            category = category,
+            parentCategory = category?.parentId?.let(categories::findById),
+        )
+    }
+
     private fun lockedProviderBooking(providerId: UUID, bookingId: UUID): Booking {
         val booking = bookings.findByIdForUpdate(bookingId) ?: throw BookingNotFoundException()
         if (booking.providerId != providerId) throw BookingNotOwnedException()
@@ -212,7 +233,10 @@ class BookingService(
         if (page < 0 || size !in 1..100) throw BookingScheduleInvalidException()
     }
 
-    companion object { private val ADDIS_ABABA = ZoneId.of("Africa/Addis_Ababa") }
+    companion object {
+        internal val ADDIS_ABABA = ZoneId.of("Africa/Addis_Ababa")
+        private val currentStatuses = setOf(BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETION_PENDING)
+    }
 }
 
 private fun <T, R> PageSlice<T>.map(transform: (T) -> R) = PageSlice(items.map(transform), totalItems)

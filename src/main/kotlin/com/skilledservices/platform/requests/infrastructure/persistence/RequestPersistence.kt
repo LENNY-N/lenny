@@ -24,6 +24,7 @@ class ServiceRequestEntity(
     @Column(name = "provider_id") var providerId: UUID?,
     @Column(nullable = false, length = 4000) var description: String,
     @Column(name = "general_area", nullable = false, length = 160) var generalArea: String,
+    @Column(length = 160) var title: String?,
     @Column(name = "exact_location", nullable = false, length = 1000) var exactLocation: String,
     @Column(name = "preferred_date", nullable = false) var preferredDate: LocalDate,
     @Column(name = "preferred_start_time") var preferredStartTime: LocalTime?,
@@ -104,8 +105,8 @@ interface RequestAttachmentJpaRepository : JpaRepository<RequestAttachmentEntity
         repository.findAllByRequestIdInOrderByRequestIdAscUploadedAtAsc(requestIds).map { it.toDomain() }.groupBy { it.requestId }
 }
 
-private fun ServiceRequestEntity.toDomain() = ServiceRequest(id, customerId, type, status, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, createdAt, updatedAt, cancelledAt)
-private fun ServiceRequest.toEntity() = ServiceRequestEntity(id, customerId, type, status, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, createdAt, updatedAt, cancelledAt)
+private fun ServiceRequestEntity.toDomain() = ServiceRequest(id, customerId, type, status, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, createdAt, updatedAt, cancelledAt, title)
+private fun ServiceRequest.toEntity() = ServiceRequestEntity(id, customerId, type, status, categoryId, providerId, description, generalArea, title, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, createdAt, updatedAt, cancelledAt)
 private fun InvitationEntity.toDomain() = DirectInvitation(id, requestId, providerId, status, createdAt, updatedAt)
 private fun DirectInvitation.toEntity() = InvitationEntity(id, requestId, providerId, status, createdAt, updatedAt)
 private fun RequestAttachmentEntity.toDomain() = RequestAttachment(id, requestId, originalFilename, contentType, sizeBytes, protectedObjectId, uploadedAt)
