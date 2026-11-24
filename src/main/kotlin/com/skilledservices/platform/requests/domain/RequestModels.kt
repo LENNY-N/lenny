@@ -63,6 +63,7 @@ interface ServiceRequestStore {
 interface InvitationStore {
     fun save(invitation: DirectInvitation): DirectInvitation
     fun findById(id: UUID): DirectInvitation?
+    fun findRequestId(id: UUID, providerId: UUID): UUID?
     fun findByIdForUpdate(id: UUID): DirectInvitation?
     fun findByRequestId(requestId: UUID): DirectInvitation?
     fun findByProviderId(providerId: UUID): List<DirectInvitation>

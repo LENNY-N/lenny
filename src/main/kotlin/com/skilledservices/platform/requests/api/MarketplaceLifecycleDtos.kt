@@ -105,6 +105,9 @@ internal fun SubmitProposalRequest.toCommand() = SubmitProposalCommand(proposedP
 internal fun Proposal.toResponse() = ProposalResponse(id, requestId, providerId, proposedPrice, expectedTimeline, providerMessage,
     conditions, status, createdAt, updatedAt, withdrawnAt, rejectedAt)
 internal fun CustomerProposalDetails.toResponse() = CustomerProposalResponse(
-    proposal.toResponse(), ProposalProviderSummary(provider.providerId, provider.professionalDescription, provider.skills,
-        provider.experienceYears, provider.serviceArea, provider.pricingSummary, provider.profilePhotoAvailable),
+    proposal.toResponse(),
+    provider?.let {
+        ProposalProviderSummary(it.providerId, it.professionalDescription, it.skills,
+            it.experienceYears, it.serviceArea, it.pricingSummary, it.profilePhotoAvailable)
+    } ?: ProposalProviderSummary(proposal.providerId, "Provider profile unavailable", emptySet(), 0, "", "", false),
 )

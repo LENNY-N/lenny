@@ -70,6 +70,8 @@ interface ServiceRequestJpaRepository : JpaRepository<ServiceRequestEntity, UUID
 interface InvitationJpaRepository : JpaRepository<InvitationEntity, UUID> {
     fun findByRequestId(requestId: UUID): InvitationEntity?
     fun findAllByProviderIdOrderByCreatedAtDesc(providerId: UUID): List<InvitationEntity>
+    @Query("select i.requestId from InvitationEntity i where i.id = :id and i.providerId = :providerId")
+    fun findRequestId(@Param("id") id: UUID, @Param("providerId") providerId: UUID): UUID?
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from InvitationEntity i where i.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): InvitationEntity?
@@ -90,6 +92,7 @@ interface RequestAttachmentJpaRepository : JpaRepository<RequestAttachmentEntity
     override fun save(invitation: DirectInvitation) = repository.save(invitation.toEntity()).toDomain()
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
+    override fun findRequestId(id: UUID, providerId: UUID) = repository.findRequestId(id, providerId)
     override fun findByRequestId(requestId: UUID) = repository.findByRequestId(requestId)?.toDomain()
     override fun findByProviderId(providerId: UUID) = repository.findAllByProviderIdOrderByCreatedAtDesc(providerId).map { it.toDomain() }
 }

@@ -124,7 +124,7 @@ Customer and private provider profile responses return the versioned owner URL i
 
 | Method and path | Auth | Purpose and principal fields | Important state/errors |
 | --- | --- | --- | --- |
-| `GET /api/v1/providers` | Public | Filter by `categoryId`, `serviceArea`, `available`, `minExperience`, `minRating`, requested date/time, `pricingText`, `sort`, `page`, `size`; rating sort is supported. | Only approved, eligible providers; unrated providers return `averageRating=null`, `ratingCount=0`; no private contact/exact location. |
+| `GET /api/v1/providers` | Public | Filter by `categoryId`, `serviceArea`, `available`, `minExperience`, `minRating`, requested date/time, `pricingText`, `sort`, `page`, `size`; rating sort is supported. | Only approved, eligible providers. Service area uses the same district and citywide coverage rules as the job feed. Unrated providers return `averageRating=null`, `ratingCount=0`; no private contact/exact location. |
 | `GET /api/v1/providers/{providerId}` | Public | Public provider projection, categories and availability summary. | 404 when provider is not marketplace-public. |
 | `GET /api/v1/providers/compare?ids=...` | Public | Compare 2–5 approved providers without ranking. | 400 invalid count; 404 any non-public provider. |
 
@@ -165,7 +165,7 @@ Successful verified callbacks atomically mark payment paid and publish the job `
 | Method and path | Auth | Purpose and principal fields | Important state/errors |
 | --- | --- | --- | --- |
 | `GET /api/v1/providers/me/jobs` | P | Page category-matched `OPEN` jobs with privacy-safe details. | Provider must be eligible; exact location/contact remain hidden. |
-| `GET /api/v1/providers/me/jobs/{requestId}` | P | One accessible open job. | 403 ineligible; 404 closed/nonmatching/inaccessible job. |
+| `GET /api/v1/providers/me/jobs/{requestId}` | P | One accessible open job. | 403 for a category or area mismatch; 404 if the job is closed or absent. |
 
 ## Proposals
 

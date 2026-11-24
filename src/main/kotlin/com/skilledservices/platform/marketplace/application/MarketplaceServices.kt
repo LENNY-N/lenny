@@ -4,6 +4,7 @@ import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.marketplace.domain.*
+import com.skilledservices.platform.profiles.application.ProviderServiceAreaMatcher
 import com.skilledservices.platform.profiles.application.DiscoverableProviderProfile
 import com.skilledservices.platform.profiles.application.ProviderDiscoveryProfileQuery
 import com.skilledservices.platform.profiles.application.ProviderEligibilityService
@@ -125,6 +126,7 @@ class ProviderDiscoveryService(
     private val assignmentStore: ProviderCategoryStore,
     private val bookingAvailability: ProviderBookingAvailabilityQuery,
     private val ratings: ProviderRatingQuery,
+    private val serviceAreas: ProviderServiceAreaMatcher,
 ) {
     @Transactional(readOnly = true)
     fun search(filter: ProviderDiscoveryFilter): PageResponse<PublicProvider> {
@@ -146,7 +148,7 @@ class ProviderDiscoveryService(
         }
         results = results.filter { result ->
             (allowedCategories == null || result.categories.any { it.id in allowedCategories }) &&
-                (filter.serviceArea.isNullOrBlank() || result.profile.serviceArea.contains(filter.serviceArea.trim(), true)) &&
+                (filter.serviceArea.isNullOrBlank() || serviceAreas.covers(result.profile.serviceArea, filter.serviceArea)) &&
                 (filter.available == null || result.profile.available == filter.available) &&
                 (filter.minExperience == null || result.profile.experienceYears >= filter.minExperience) &&
                 (filter.minRating == null || (result.averageRating != null && result.averageRating >= filter.minRating)) &&
@@ -162,10 +164,10 @@ class ProviderDiscoveryService(
             "rating,asc" -> results.sortedWith(compareBy<PublicProvider> { it.averageRating ?: Double.MAX_VALUE }.thenBy { it.profile.providerId })
             else -> throw UnsupportedProviderSortException()
         }
-        val from = (filter.page * filter.size).coerceAtMost(results.size)
+        val from = (filter.page.toLong() * filter.size).coerceAtMost(results.size.toLong()).toInt()
         val to = (from + filter.size).coerceAtMost(results.size)
         val totalPages = if (results.isEmpty()) 0 else (results.size + filter.size - 1) / filter.size
-        return PageResponse(results.subList(from, to), filter.page, filter.size, results.size.toLong(), totalPages, filter.page + 1 < totalPages)
+        return PageResponse(results.subList(from, to), filter.page, filter.size, results.size.toLong(), totalPages, to < results.size)
     }
 
     @Transactional(readOnly = true)

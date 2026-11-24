@@ -224,7 +224,7 @@ Customer endpoints require `CUSTOMER` and derive customer identity from the bear
 
 ### Direct Invitation
 
-`providerId` is required. The provider is rechecked for marketplace eligibility and category assignment. Creation atomically creates a `DRAFT` request plus a `PENDING` invitation; there is no Posting Fee.
+`providerId` is required. The provider is rechecked for marketplace eligibility and category assignment. Creation atomically creates an `OPEN` request plus a `PENDING` invitation; there is no Posting Fee.
 
 Providers retrieve only invitations addressed to them:
 
@@ -266,7 +266,7 @@ Webhook endpoints are provider infrastructure, not frontend APIs. Frontends must
 - `GET /providers/me/jobs?page=0&size=20`
 - `GET /providers/me/jobs/{requestId}`
 
-Only active, marketplace-approved providers may use the feed. Results contain only `OPEN` Job Postings matching active category assignments and the currently modeled general service area. `DRAFT`, `AWAITING_POSTING_FEE`, and `CANCELLED` requests are invisible.
+Only active, marketplace-approved providers may use the feed. Results contain only `OPEN` Job Postings matching active category assignments and service area. An Addis Ababa district name or slug matches that district even when the profile also mentions the city. A citywide Addis Ababa service area matches known city districts. Unknown areas match only when the normalized names are equal. `DRAFT`, `AWAITING_POSTING_FEE`, and `CANCELLED` requests are invisible.
 
 Provider job DTOs include service description, general area, schedule preference, budget, constraints, and explicitly attached request files. They never contain exact location, customer email/phone, verification data, or storage keys.
 

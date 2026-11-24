@@ -3,10 +3,12 @@ package com.skilledservices.platform.requests.application
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.marketplace.domain.ProviderCategoryStore
+import com.skilledservices.platform.marketplace.domain.ServiceCategory
 import com.skilledservices.platform.marketplace.domain.ServiceCategoryStore
 import com.skilledservices.platform.profiles.application.DiscoverableProviderProfile
 import com.skilledservices.platform.profiles.application.ProviderDiscoveryProfileQuery
 import com.skilledservices.platform.profiles.application.ProviderEligibilityService
+import com.skilledservices.platform.profiles.application.ProviderServiceAreaMatcher
 import com.skilledservices.platform.requests.domain.*
 import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.events.PlatformNotification
@@ -27,38 +29,41 @@ class ProviderRequestEligibility(
     private val assignments: ProviderCategoryStore,
     private val categories: ServiceCategoryStore,
     private val profiles: ProviderDiscoveryProfileQuery,
+    private val serviceAreas: ProviderServiceAreaMatcher,
 ) {
     fun requireMarketplace(providerId: UUID) {
-        if (identity.accountStatus(providerId) != AccountStatus.ACTIVE || !eligibility.isMarketplaceEligible(providerId)) throw ProviderNotEligibleException()
+        if (!isMarketplaceEligible(providerId)) throw ProviderNotEligibleException()
     }
 
     fun isEligibleFor(providerId: UUID, request: ServiceRequest): Boolean {
-        if (runCatching { requireMarketplace(providerId) }.isFailure) return false
+        if (!isMarketplaceEligible(providerId)) return false
+        val providerArea = profiles.findByProviderId(providerId)?.serviceArea ?: return false
+        if (!serviceAreas.covers(providerArea, request.generalArea)) return false
         val requested = categories.findById(request.categoryId)?.takeIf { it.active } ?: return false
-        val offered = assignments.findByProviderId(providerId).mapNotNull { categories.findById(it.categoryId) }.filter { it.active }
-        val categoryMatch = offered.any { it.id == requested.id || (requested.parentId == null && it.parentId == requested.id) }
-        if (!categoryMatch) return false
-        val area = profiles.findByProviderId(providerId)?.serviceArea?.trim()?.lowercase() ?: return false
-        val requestedArea = request.generalArea.trim().lowercase()
-        return area.contains("addis ababa") || area.contains(requestedArea) || requestedArea.contains(area)
+        return offersActiveCategory(providerId, requested)
     }
+
+    fun offersActiveCategory(providerId: UUID, requested: ServiceCategory): Boolean =
+        requested.active && assignments.findByProviderId(providerId)
+            .mapNotNull { categories.findById(it.categoryId) }
+            .any { offersCategory(it, requested) }
 
     fun eligibleJobs(providerId: UUID, requests: List<ServiceRequest>): List<ServiceRequest> {
         requireMarketplace(providerId)
+        val providerArea = profiles.findByProviderId(providerId)?.serviceArea ?: return emptyList()
         val categoryMap = categories.findAll().filter { it.active }.associateBy { it.id }
-        val offered = assignments.findByProviderId(providerId).map { it.categoryId }.toSet()
-        val area = profiles.findByProviderId(providerId)?.serviceArea?.trim()?.lowercase() ?: return emptyList()
+        val offered = assignments.findByProviderId(providerId).mapNotNull { categoryMap[it.categoryId] }
         return requests.filter { request ->
             val requested = categoryMap[request.categoryId] ?: return@filter false
-            val categoryMatch = offered.any { offeredId ->
-                val offeredCategory = categoryMap[offeredId]
-                offeredCategory != null && (offeredCategory.id == requested.id ||
-                    (requested.parentId == null && offeredCategory.parentId == requested.id))
-            }
-            val requestedArea = request.generalArea.trim().lowercase()
-            categoryMatch && (area.contains("addis ababa") || area.contains(requestedArea) || requestedArea.contains(area))
+            offered.any { offersCategory(it, requested) } && serviceAreas.covers(providerArea, request.generalArea)
         }
     }
+
+    private fun isMarketplaceEligible(providerId: UUID): Boolean =
+        identity.accountStatus(providerId) == AccountStatus.ACTIVE && eligibility.isMarketplaceEligible(providerId)
+
+    private fun offersCategory(offered: ServiceCategory, requested: ServiceCategory): Boolean =
+        offered.active && (offered.id == requested.id || (requested.parentId == null && offered.parentId == requested.id))
 
     fun profile(providerId: UUID): DiscoverableProviderProfile? = profiles.findByProviderId(providerId)
 }
@@ -75,13 +80,13 @@ class ProviderJobService(
     fun list(providerId: UUID, page: Int, size: Int): PageResponse<ProviderJobDetails> {
         requirePage(page, size)
         val eligible = providerEligibility.eligibleJobs(providerId, requests.findOpenJobPostings())
-        val from = (page * size).coerceAtMost(eligible.size)
+        val from = (page.toLong() * size).coerceAtMost(eligible.size.toLong()).toInt()
         val to = (from + size).coerceAtMost(eligible.size)
         val pageRequests = eligible.subList(from, to)
         val attachmentMap = attachments.findByRequestIds(pageRequests.map { it.id }.toSet())
         val items = pageRequests.map { ProviderJobDetails(it, attachmentMap[it.id].orEmpty()) }
         val pages = if (eligible.isEmpty()) 0 else (eligible.size + size - 1) / size
-        return PageResponse(items, page, size, eligible.size.toLong(), pages, page + 1 < pages)
+        return PageResponse(items, page, size, eligible.size.toLong(), pages, to < eligible.size)
     }
 
     @Transactional(readOnly = true)
@@ -113,11 +118,16 @@ class InvitationResponseService(
 
     private fun respond(providerId: UUID, invitationId: UUID, target: InvitationStatus): DirectInvitation {
         providerEligibility.requireMarketplace(providerId)
+        // The customer withdrawal flow locks the request first. Use the same order here.
+        val requestId = invitations.findRequestId(invitationId, providerId) ?: run {
+            if (invitations.findById(invitationId) == null) throw InvitationNotFoundException()
+            throw InvitationNotOwnedException()
+        }
+        val request = requests.findByIdForUpdate(requestId) ?: throw RequestNotFoundException()
         val invitation = invitations.findByIdForUpdate(invitationId) ?: throw InvitationNotFoundException()
         if (invitation.providerId != providerId) throw InvitationNotOwnedException()
         if (invitation.status == target) return invitation
         if (invitation.status != InvitationStatus.PENDING) throw InvitationNotPendingException()
-        val request = requests.findById(invitation.requestId) ?: throw RequestNotFoundException()
         if (request.status != ServiceRequestStatus.OPEN) throw InvitationNotPendingException()
         val now = clock.instant()
         val saved = invitations.save(invitation.copy(status = target, updatedAt = now))
@@ -138,7 +148,7 @@ data class SubmitProposalCommand(
     val conditions: String?,
 )
 
-data class CustomerProposalDetails(val proposal: Proposal, val provider: DiscoverableProviderProfile)
+data class CustomerProposalDetails(val proposal: Proposal, val provider: DiscoverableProviderProfile?)
 
 @Service
 class ProposalService(
@@ -227,8 +237,8 @@ class ProposalService(
         return saved
     }
 
-    private fun customerDetails(proposal: Proposal) = CustomerProposalDetails(proposal,
-        providerEligibility.profile(proposal.providerId) ?: throw ProposalNotFoundException())
+    private fun customerDetails(proposal: Proposal) =
+        CustomerProposalDetails(proposal, providerEligibility.profile(proposal.providerId))
     private fun requireCustomer(id: UUID) {
         if (!identity.hasRole(id, com.skilledservices.platform.identity.domain.AccountRole.CUSTOMER)) throw ProposalNotOwnedException()
     }

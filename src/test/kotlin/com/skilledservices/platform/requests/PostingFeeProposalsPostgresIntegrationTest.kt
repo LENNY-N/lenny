@@ -28,6 +28,11 @@ import java.util.HexFormat
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import org.awaitility.Awaitility.await
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.test.assertEquals
@@ -55,6 +60,8 @@ class PostingFeeProposalsPostgresIntegrationTest {
     @Autowired lateinit var proposalStore: ProposalStore
     @Autowired lateinit var paymentService: com.skilledservices.platform.requests.application.PostingFeePaymentService
     @Autowired lateinit var clock: Clock
+    @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var transactions: TransactionTemplate
 
     private val context = ClientContext("milestone-4-test", "127.0.0.1")
     private val serviceDate: LocalDate get() = LocalDate.now(clock).plusDays(5)
@@ -248,6 +255,163 @@ class PostingFeeProposalsPostgresIntegrationTest {
         }
     }
 
+    @Test
+    fun `published jobs apply the same district and category criteria to feeds details downloads and proposals`() {
+        val admin = createAdmin()
+        val category = createCategory(admin.token, "Matching regression", "Matching regression")
+        val child = createCategory(admin.token, "Specific service", "Specific service", category)
+        val customer = registerCustomer().also { approve(it, admin.id) }
+        val bole = matchingProvider(admin, child, "Addis Ababa, Bole Sub-City")
+        val yeka = matchingProvider(admin, child, "Yeka, Addis Ababa")
+        val citywide = matchingProvider(admin, category, "Addis Ababa")
+        val regional = matchingProvider(admin, category, "Adama")
+        val discovery = mockMvc.get("/api/v1/providers") {
+            param("categoryId", category.toString())
+            param("serviceArea", "bole-medhanialem")
+        }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+        assertEquals(
+            setOf(bole.account.id.toString(), citywide.account.id.toString()),
+            JsonPath.read<List<String>>(discovery, "$.items[*].providerId").toSet(),
+        )
+
+        val jobId = createJob(customer.accessToken, category, "bole-medhanialem")
+        val attachment = uploadAttachment(customer.accessToken, jobId)
+
+        jobFeed(bole).andExpect { jsonPath("$.totalItems") { value(0) } }
+        requestPublication(customer, jobId)
+        val payment = initiatePayment(customer.accessToken, jobId)
+        jobFeed(bole).andExpect { jsonPath("$.totalItems") { value(0) } }
+        callback(callbackBody("matching-success", payment.id, payment.providerReferenceId!!, "SUCCESS", "175.50", "ETB"), null, 200, null)
+
+        for (provider in listOf(bole, citywide)) {
+            jobFeed(provider).andExpect {
+                status { isOk() }; jsonPath("$.items[0].requestId") { value(jobId.toString()) }
+                jsonPath("$.items[0].exactLocation") { doesNotExist() }
+            }
+            mockMvc.get("/api/v1/providers/me/jobs/$jobId") { bearer(provider.accessToken) }.andExpect { status { isOk() } }
+            mockMvc.get("/api/v1/requests/attachments/$attachment/content") { bearer(provider.accessToken) }.andExpect { status { isOk() } }
+            submitProposal(provider.accessToken, jobId, "850.00")
+        }
+        for (provider in listOf(yeka, regional)) {
+            jobFeed(provider).andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
+            mockMvc.get("/api/v1/providers/me/jobs/$jobId") { bearer(provider.accessToken) }.andExpect {
+                status { isForbidden() }; jsonPath("$.code") { value("JOB_NOT_ELIGIBLE") }
+            }
+            mockMvc.get("/api/v1/requests/attachments/$attachment/content") { bearer(provider.accessToken) }
+                .andExpect { status { isForbidden() } }
+            mockMvc.post("/api/v1/providers/me/requests/$jobId/proposals") {
+                bearer(provider.accessToken)
+                contentType = MediaType.APPLICATION_JSON
+                content = proposalJson("900.00")
+            }.andExpect { status { isForbidden() }; jsonPath("$.code") { value("JOB_NOT_ELIGIBLE") } }
+        }
+
+        mockMvc.get("/api/v1/providers/me/jobs?page=${Int.MAX_VALUE}&size=20") {
+            bearer(bole.accessToken)
+        }.andExpect {
+            status { isOk() }; jsonPath("$.items", hasSize<Any>(0)); jsonPath("$.hasNext") { value(false) }
+            jsonPath("$.totalItems") { value(1) }
+        }
+
+        mockMvc.patch("/api/v1/admin/categories/$child") {
+            bearer(admin.token)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"active":false}"""
+        }.andExpect { status { isOk() } }
+        jobFeed(bole).andExpect { jsonPath("$.totalItems") { value(0) } }
+        mockMvc.post("/api/v1/customers/me/requests") {
+            bearer(customer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"type":"DIRECT_INVITATION","categoryId":"$category","providerId":"${bole.account.id}",
+                "description":"Repair leaking kitchen plumbing safely","generalArea":"Bole",
+                "exactLocation":"Private apartment","preferredDate":"$serviceDate"}"""
+        }.andExpect { status { isConflict() }; jsonPath("$.code") { value("PROVIDER_NOT_MARKETPLACE_ELIGIBLE") } }
+
+        mockMvc.delete("/api/v1/me") { bearer(bole.accessToken) }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/customers/me/requests/$jobId/proposals") {
+            bearer(customer.accessToken)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$", hasSize<Any>(2))
+            jsonPath("$[?(@.proposal.status == 'EXPIRED')].provider.professionalDescription") {
+                value(org.hamcrest.Matchers.contains("Provider profile unavailable"))
+            }
+        }
+    }
+
+    @Test
+    fun `withdrawing an invitation serializes against simultaneous provider acceptance`() {
+        val admin = createAdmin()
+        val category = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        val customer = registerCustomer().also { approve(it, admin.id) }
+        val provider = matchingProvider(admin, category, "Bole")
+        val request = createDirect(customer.accessToken, category, provider.account.id)
+        val invitation = invitationFor(provider.accessToken, request)
+
+        Executors.newSingleThreadExecutor().use { executor ->
+            lateinit var acceptance: java.util.concurrent.Future<Int>
+            transactions.executeWithoutResult {
+                assertNotNull(requestStore.findByIdForUpdate(request))
+                acceptance = executor.submit<Int> {
+                    mockMvc.post("/api/v1/providers/me/invitations/$invitation/accept") {
+                        bearer(provider.accessToken)
+                    }.andReturn().response.status
+                }
+                await().atMost(Duration.ofSeconds(10)).until {
+                    jdbc.queryForObject(
+                        "select exists(select 1 from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and pid<>pg_backend_pid())",
+                        Boolean::class.java,
+                    ) == true
+                }
+                mockMvc.post("/api/v1/customers/me/requests/$request/cancel") { bearer(customer.accessToken) }.andExpect {
+                    status { isOk() }; jsonPath("$.invitationStatus") { value("WITHDRAWN") }
+                }
+            }
+            assertEquals(409, acceptance.get(10, TimeUnit.SECONDS))
+        }
+        assertEquals(ServiceRequestStatus.CANCELLED, requestStore.findById(request)?.status)
+        mockMvc.get("/api/v1/providers/me/invitations?page=${Int.MAX_VALUE}&size=20") {
+            bearer(provider.accessToken)
+        }.andExpect {
+            status { isOk() }; jsonPath("$.items", hasSize<Any>(0)); jsonPath("$.hasNext") { value(false) }
+        }
+    }
+
+    @Test
+    fun `late verified payment cannot publish a cancelled job`() {
+        val admin = createAdmin()
+        val category = createCategory(admin.token, "Cancelled publication", "Cancelled publication")
+        val customer = registerCustomer().also { approve(it, admin.id) }
+        val provider = matchingProvider(admin, category, "Bole")
+        val jobId = createJob(customer.accessToken, category)
+        requestPublication(customer, jobId)
+        val payment = initiatePayment(customer.accessToken, jobId)
+
+        mockMvc.post("/api/v1/customers/me/requests/$jobId/cancel") { bearer(customer.accessToken) }
+            .andExpect { status { isOk() }; jsonPath("$.status") { value("CANCELLED") } }
+        callback(
+            callbackBody("cancelled-late-payment", payment.id, payment.providerReferenceId!!, "SUCCESS", "175.50", "ETB"),
+            null, 409, "INVALID_REQUEST_STATE",
+        )
+        assertEquals(ServiceRequestStatus.CANCELLED, requestStore.findById(jobId)?.status)
+        assertEquals(null, paymentStore.findSuccessfulByRequestId(jobId))
+        jobFeed(provider).andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
+    }
+
+    private fun matchingProvider(admin: Admin, category: UUID, area: String) = registerProvider().also {
+        completeProvider(it, area)
+        approve(it, admin.id)
+        assign(it, category)
+    }
+
+    private fun jobFeed(provider: AuthResult) =
+        mockMvc.get("/api/v1/providers/me/jobs") { bearer(provider.accessToken) }
+
+    private fun requestPublication(customer: AuthResult, jobId: UUID) {
+        mockMvc.post("/api/v1/customers/me/requests/$jobId/request-publication") { bearer(customer.accessToken) }
+            .andExpect { status { isOk() }; jsonPath("$.status") { value("AWAITING_POSTING_FEE") } }
+    }
+
     private data class Initiated(val id: UUID, val amount: BigDecimal, val providerReferenceId: String?)
     private fun initiatePayment(token: String, requestId: UUID): Initiated {
         val body = mockMvc.post("/api/v1/customers/me/requests/$requestId/posting-fee/payments") { bearer(token) }
@@ -275,8 +439,8 @@ class PostingFeeProposalsPostgresIntegrationTest {
         return HexFormat.of().formatHex(mac.doFinal(body.toByteArray()))
     }
 
-    private fun createJob(token: String, category: UUID): UUID = createRequest(token,
-        """{"type":"JOB_POSTING","categoryId":"$category","description":"Repair leaking kitchen plumbing safely","generalArea":"Bole","exactLocation":"Private apartment exact address","preferredDate":"$serviceDate","budgetMin":700,"budgetMax":1200}""")
+    private fun createJob(token: String, category: UUID, area: String = "Bole"): UUID = createRequest(token,
+        """{"type":"JOB_POSTING","categoryId":"$category","description":"Repair leaking kitchen plumbing safely","generalArea":"$area","exactLocation":"Private apartment exact address","preferredDate":"$serviceDate","budgetMin":700,"budgetMax":1200}""")
     private fun createDirect(token: String, category: UUID, provider: UUID): UUID {
         val id = createRequest(token,
             """{"type":"DIRECT_INVITATION","categoryId":"$category","providerId":"$provider","description":"Repair leaking kitchen plumbing safely","generalArea":"Bole","exactLocation":"Private apartment exact address","preferredDate":"$serviceDate","budgetMin":700,"budgetMax":1200}""")
@@ -309,8 +473,9 @@ class PostingFeeProposalsPostgresIntegrationTest {
         return UUID.fromString(JsonPath.read(body, "$.id"))
     }
 
-    private fun createCategory(token: String, name: String, am: String): UUID {
-        val body = mockMvc.post("/api/v1/admin/categories") { bearer(token); contentType = MediaType.APPLICATION_JSON; content = """{"nameEn":"$name","nameAm":"$am"}""" }
+    private fun createCategory(token: String, name: String, am: String, parentId: UUID? = null): UUID {
+        val parent = parentId?.let { ",\"parentId\":\"$it\"" }.orEmpty()
+        val body = mockMvc.post("/api/v1/admin/categories") { bearer(token); contentType = MediaType.APPLICATION_JSON; content = """{"nameEn":"$name","nameAm":"$am"$parent}""" }
             .andExpect { status { isOk() } }.andReturn().response.contentAsString
         return UUID.fromString(JsonPath.read(body, "$.id"))
     }

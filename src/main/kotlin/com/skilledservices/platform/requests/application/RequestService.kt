@@ -2,13 +2,10 @@ package com.skilledservices.platform.requests.application
 
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
-import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.marketplace.domain.CategoryInactiveException
 import com.skilledservices.platform.marketplace.domain.CategoryNotFoundException
-import com.skilledservices.platform.marketplace.domain.ProviderCategoryStore
 import com.skilledservices.platform.marketplace.domain.ServiceCategoryStore
 import com.skilledservices.platform.profiles.application.CustomerEligibilityService
-import com.skilledservices.platform.profiles.application.ProviderEligibilityService
 import com.skilledservices.platform.requests.domain.*
 import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.storage.ProtectedObject
@@ -64,9 +61,7 @@ class RequestService(
     private val invitations: InvitationStore,
     private val attachments: RequestAttachmentStore,
     private val categories: ServiceCategoryStore,
-    private val providerCategories: ProviderCategoryStore,
     private val customerEligibility: CustomerEligibilityService,
-    private val providerEligibility: ProviderEligibilityService,
     private val identity: IdentityAccountQuery,
     private val protectedObjects: ProtectedObjectStore,
     private val storage: ProtectedObjectStorage,
@@ -86,7 +81,8 @@ class RequestService(
         if (!category.active) throw CategoryInactiveException()
         if (command.type == ServiceRequestType.DIRECT_INVITATION) {
             interactionPolicy.requireAllowed(customerId, command.providerId!!)
-            validateTargetProvider(command.providerId, category.id)
+            providerRequestEligibility.requireMarketplace(command.providerId)
+            if (!providerRequestEligibility.offersActiveCategory(command.providerId, category)) throw ProviderNotEligibleException()
         }
         val now = clock.instant()
         val request = requests.save(
@@ -114,10 +110,10 @@ class RequestService(
         requireCustomer(customerId)
         requirePage(page, size)
         val all = requests.findByCustomerId(customerId).map(::details)
-        val from = (page * size).coerceAtMost(all.size)
+        val from = (page.toLong() * size).coerceAtMost(all.size.toLong()).toInt()
         val to = (from + size).coerceAtMost(all.size)
         val pages = if (all.isEmpty()) 0 else (all.size + size - 1) / size
-        return PageResponse(all.subList(from, to), page, size, all.size.toLong(), pages, page + 1 < pages)
+        return PageResponse(all.subList(from, to), page, size, all.size.toLong(), pages, to < all.size)
     }
 
     @Transactional(readOnly = true)
@@ -211,10 +207,10 @@ class RequestService(
             val request = requests.findById(invitation.requestId) ?: throw RequestNotFoundException()
             ProviderInvitationDetails(invitation, request, attachments.findByRequestId(request.id))
         }
-        val from = (page * size).coerceAtMost(all.size)
+        val from = (page.toLong() * size).coerceAtMost(all.size.toLong()).toInt()
         val to = (from + size).coerceAtMost(all.size)
         val pages = if (all.isEmpty()) 0 else (all.size + size - 1) / size
-        return PageResponse(all.subList(from, to), page, size, all.size.toLong(), pages, page + 1 < pages)
+        return PageResponse(all.subList(from, to), page, size, all.size.toLong(), pages, to < all.size)
     }
 
     @Transactional(readOnly = true)
@@ -263,14 +259,6 @@ class RequestService(
         if (command.budgetMin?.signum() == -1 || command.budgetMax?.signum() == -1 || (command.budgetMin != null && command.budgetMax != null && command.budgetMin > command.budgetMax)) throw InvalidBudgetRangeException()
         if (command.budgetMin?.scale()?.let { it > 2 } == true || command.budgetMax?.scale()?.let { it > 2 } == true) throw InvalidBudgetRangeException()
         command.specialInstructions?.let { if (it.length > 4000) throw InvalidRequestException("specialInstructions must not exceed 4000 characters") }
-    }
-
-    private fun validateTargetProvider(providerId: UUID, categoryId: UUID) {
-        if (identity.accountStatus(providerId) != AccountStatus.ACTIVE || !providerEligibility.isMarketplaceEligible(providerId)) throw ProviderNotEligibleException()
-        val requested = categories.findById(categoryId) ?: throw CategoryNotFoundException()
-        val offered = providerCategories.findByProviderId(providerId).map { it.categoryId }.toSet()
-        val acceptable = if (requested.parentId == null) categories.findAll().filter { it.id == categoryId || it.parentId == categoryId }.map { it.id }.toSet() else setOf(categoryId)
-        if (offered.intersect(acceptable).isEmpty()) throw ProviderNotEligibleException()
     }
 
     private fun validateUpload(upload: AttachmentUpload) {

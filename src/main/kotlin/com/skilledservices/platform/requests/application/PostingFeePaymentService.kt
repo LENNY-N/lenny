@@ -154,7 +154,9 @@ class PostingFeeTransactionCoordinator(
         if (request.type != ServiceRequestType.JOB_POSTING || request.status != ServiceRequestStatus.AWAITING_POSTING_FEE) {
             val already = payments.findSuccessfulByRequestId(request.id)
             if (request.status == ServiceRequestStatus.OPEN && already != null) return VerifiedPaymentApplicationResult(already, request)
-            return VerifiedPaymentApplicationResult(payment, request, PostingFeeAlreadyPaidException())
+            return VerifiedPaymentApplicationResult(
+                payment, request, InvalidRequestStateException("Job Posting must be awaiting its Posting Fee to be published"),
+            )
         }
         if (payments.findSuccessfulByRequestId(request.id) != null) return VerifiedPaymentApplicationResult(payment, request, PostingFeeAlreadyPaidException())
         val successful = payments.save(payment.copy(status = PostingFeeStatus.SUCCESSFUL, providerReferenceId = event.providerReferenceId,
