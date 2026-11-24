@@ -14,15 +14,17 @@ class ProviderServiceAreaMatcher(catalog: AddisAbabaDistrictCatalog) {
 
         val offeredDistricts = districtNames.filter { " $it " in " $offered " }
         val requestedDistricts = districtNames.filter { " $it " in " $requested " }
+        val offeredCitywide = offered in citywideAreas
+        val requestedCitywide = requested in citywideAreas
         return offeredDistricts.any { it in requestedDistricts } ||
-            (offered in citywideAreas && requestedDistricts.isNotEmpty()) ||
-            (requested in citywideAreas && offeredDistricts.isNotEmpty())
+            (offeredCitywide && (requestedCitywide || requestedDistricts.isNotEmpty())) ||
+            (requestedCitywide && offeredDistricts.isNotEmpty())
     }
 
     private fun normalize(value: String) = value.lowercase().replace(separators, " ").trim()
 
     companion object {
         private val separators = Regex("[^\\p{L}\\p{M}\\p{N}]+")
-        private val citywideAreas = setOf("addis ababa", "addis ababa city", "addis ababa ethiopia", "አዲስ አበባ")
+        private val citywideAreas = setOf("addis ababa", "all addis ababa", "addis ababa city", "addis ababa ethiopia", "አዲስ አበባ")
     }
 }

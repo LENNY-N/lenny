@@ -263,15 +263,29 @@ class PostingFeeProposalsPostgresIntegrationTest {
         val customer = registerCustomer().also { approve(it, admin.id) }
         val bole = matchingProvider(admin, child, "Addis Ababa, Bole Sub-City")
         val yeka = matchingProvider(admin, child, "Yeka, Addis Ababa")
-        val citywide = matchingProvider(admin, category, "Addis Ababa")
+        val citywide = matchingProvider(admin, category, "All Addis Ababa")
         val regional = matchingProvider(admin, category, "Adama")
-        val discovery = mockMvc.get("/api/v1/providers") {
+        val otherCategory = createCategory(admin.token, "Other matching service", "Other matching service")
+        matchingProvider(admin, otherCategory, "All Addis Ababa")
+
+        for (district in listOf("Bole", "bole-medhanialem")) {
+            val discovery = mockMvc.get("/api/v1/providers") {
+                param("categoryId", category.toString())
+                param("serviceArea", district)
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+            assertEquals(
+                setOf(bole.account.id.toString(), citywide.account.id.toString()),
+                JsonPath.read<List<String>>(discovery, "$.items[*].providerId").toSet(),
+            )
+        }
+
+        val citySearch = mockMvc.get("/api/v1/providers") {
             param("categoryId", category.toString())
-            param("serviceArea", "bole-medhanialem")
+            param("serviceArea", "Addis Ababa")
         }.andExpect { status { isOk() } }.andReturn().response.contentAsString
         assertEquals(
-            setOf(bole.account.id.toString(), citywide.account.id.toString()),
-            JsonPath.read<List<String>>(discovery, "$.items[*].providerId").toSet(),
+            setOf(bole.account.id.toString(), yeka.account.id.toString(), citywide.account.id.toString()),
+            JsonPath.read<List<String>>(citySearch, "$.items[*].providerId").toSet(),
         )
 
         val jobId = createJob(customer.accessToken, category, "bole-medhanialem")
