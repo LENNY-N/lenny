@@ -5,6 +5,7 @@ import com.skilledservices.platform.marketplace.api.LocalizedCategoryName
 import com.skilledservices.platform.marketplace.domain.ServiceCategory
 import com.skilledservices.platform.shared.api.PageResponse
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Size
@@ -18,7 +19,11 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
 
-data class ConfirmBookingRequest(val scheduledStart: OffsetDateTime, val scheduledEnd: OffsetDateTime)
+data class ConfirmBookingRequest(
+    val scheduledStart: OffsetDateTime,
+    @field:Schema(description = "Optional scheduling override for existing clients. Defaults to one hour after scheduledStart.")
+    val scheduledEnd: OffsetDateTime? = null,
+)
 data class CancelBookingRequest(@field:Size(max = 500) val reason: String? = null)
 data class BookingStatusHistoryResponse(val fromStatus: String?, val toStatus: String, val actorContext: String, val occurredAt: Instant, val reason: String?)
 data class BookingCategoryResponse(val id: UUID, val name: LocalizedCategoryName)
@@ -41,7 +46,7 @@ data class ProviderBookingResponse(val id: UUID, val requestId: UUID, val propos
 @SecurityRequirement(name = "bearerAuth")
 class CustomerBookingController(private val service: BookingService) {
     @PostMapping("/proposals/{proposalId}/accept")
-    @Operation(summary = "Atomically accept a proposal and confirm one Booking")
+    @Operation(summary = "Accept a proposal and confirm a booking using the requested start time")
     fun accept(@AuthenticationPrincipal jwt: Jwt, @PathVariable proposalId: UUID, @Valid @RequestBody request: ConfirmBookingRequest) =
         service.confirm(jwt.accountId(), proposalId, ConfirmBookingCommand(request.scheduledStart, request.scheduledEnd)).toCustomerResponse()
     @GetMapping("/bookings") fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(required = false) status: com.skilledservices.platform.booking.domain.BookingStatus?,

@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.*
 import java.util.UUID
 
-data class ConfirmBookingCommand(val scheduledStart: OffsetDateTime, val scheduledEnd: OffsetDateTime)
+data class ConfirmBookingCommand(val scheduledStart: OffsetDateTime, val scheduledEnd: OffsetDateTime? = null)
 data class CancelBookingCommand(val reason: String?)
 data class BookingDetails(val booking: Booking, val request: BookingRequestSnapshot, val customerPhone: String?, val history: List<BookingStatusHistory>,
     val customerName: String? = null, val category: ServiceCategory? = null, val parentCategory: ServiceCategory? = null)
@@ -58,7 +58,7 @@ class BookingService(
     @Transactional
     fun confirm(customerId: UUID, proposalId: UUID, command: ConfirmBookingCommand): BookingDetails {
         val start = command.scheduledStart.toInstant()
-        val end = command.scheduledEnd.toInstant()
+        val end = command.scheduledEnd?.toInstant() ?: start.plus(defaultReservationDuration)
         if (!start.isBefore(end)) throw BookingScheduleInvalidException()
         if (identity.accountStatus(customerId) != AccountStatus.ACTIVE || !customers.canCreateMarketplaceRequest(customerId)) throw BookingNotOwnedException()
         val selection = selections.lockForAcceptance(customerId, proposalId)
@@ -235,6 +235,7 @@ class BookingService(
 
     companion object {
         internal val ADDIS_ABABA = ZoneId.of("Africa/Addis_Ababa")
+        private val defaultReservationDuration = Duration.ofHours(1)
         private val currentStatuses = setOf(BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETION_PENDING)
     }
 }

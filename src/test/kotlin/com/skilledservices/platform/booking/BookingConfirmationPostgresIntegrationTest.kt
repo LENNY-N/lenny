@@ -141,10 +141,29 @@ class BookingConfirmationPostgresIntegrationTest {
         val adjacentRequest = createRequest(adjacentCustomer, fixture.category, "JOB_POSTING", null)
         val adjacentProposal = createProposal(adjacentRequest, provider)
         val adjacent = intervalFor(provider, 10, 11)
-        val legacyBooking = bookingService.confirm(adjacentCustomer, adjacentProposal, ConfirmBookingCommand(adjacent.first, adjacent.second))
-        mockMvc.get("/api/v1/providers/me/bookings/${legacyBooking.booking.id}") { bearer(access(provider)) }.andExpect {
+        val adjacentResponse = mockMvc.post("/api/v1/customers/me/proposals/$adjacentProposal/accept") {
+            bearer(access(adjacentCustomer))
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"scheduledStart":"${adjacent.first}"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.scheduledEnd") { value(adjacent.second.toInstant().toString()) }
+        }.andReturn().response.contentAsString
+        val adjacentBookingId = JsonPath.read<String>(adjacentResponse, "$.id")
+        mockMvc.get("/api/v1/providers/me/bookings/$adjacentBookingId") { bearer(access(provider)) }.andExpect {
             status { isOk() }
             jsonPath("$.title") { value("Repair service needed for booking confirmation") }
+        }
+        val overlappingCustomer = createCustomer(fixture.admin)
+        val overlappingRequest = createRequest(overlappingCustomer, fixture.category, "JOB_POSTING", null)
+        val overlappingProposal = createProposal(overlappingRequest, provider)
+        mockMvc.post("/api/v1/customers/me/proposals/$overlappingProposal/accept") {
+            bearer(access(overlappingCustomer))
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"scheduledStart":"${adjacent.first.plusMinutes(30)}"}"""
+        }.andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("BOOKING_SCHEDULE_CONFLICT") }
         }
         assertEquals(2L, jdbc.queryForObject("select count(*) from bookings where provider_id = ?", Long::class.java, provider))
     }

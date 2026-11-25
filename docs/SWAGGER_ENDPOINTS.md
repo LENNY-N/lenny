@@ -209,7 +209,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 - `CreateServiceRequestRequest`: `{ type, providerId?, categoryId, description, generalArea, exactLocation, preferredDate, preferredStartTime?, preferredEndTime?, budgetMin?, budgetMax?, urgency?, specialInstructions? }`
 - `UpdateServiceRequestRequest`: `{ description?, generalArea?, exactLocation?, preferredDate?, preferredStartTime?, preferredEndTime?, budgetMin?, budgetMax?, urgency?, specialInstructions? }`
 - `SubmitProposalRequest`: `{ proposedPrice, expectedTimeline, providerMessage, conditions? }`
-- `ConfirmBookingRequest`: `{ scheduledStart, scheduledEnd }`
+- `ConfirmBookingRequest`: `{ scheduledStart, scheduledEnd? }`. The default reservation is one hour.
 - `CancelBookingRequest`: `{ reason? }`
 - `SubmitFeedbackRequest`: `{ rating, comment? }`, with `rating` from 1 to 5.
 - `VerificationSubmissionRequest`: `{ evidence[] }`, where each descriptor is `{ identifier, type }`. Multipart files match descriptors by array position.

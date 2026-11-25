@@ -302,7 +302,7 @@ One Proposal is permitted per provider/request. A `PENDING` Proposal may become 
 
 ## Proposal acceptance and Booking confirmation
 
-The customer confirms a provider by calling `POST /customers/me/proposals/{proposalId}/accept` with ISO-8601 offset-aware `scheduledStart` and `scheduledEnd`. Do not send customer, provider, request, Proposal status, or Booking status IDs; the backend derives them.
+The customer confirms a provider by calling `POST /customers/me/proposals/{proposalId}/accept` with an ISO-8601 offset-aware `scheduledStart`. The backend reserves one hour for availability and conflict checks when the optional `scheduledEnd` is omitted. The reservation end represents a scheduling window rather than the service completion time. The backend derives the customer, provider, request, and statuses.
 
 The response is a `CONFIRMED` Booking. The operation is atomic and rechecks both accounts, marketplace eligibility, category relationship, current weekly availability, and existing Booking conflicts. Intervals are half-open, so `10:00–11:00` may be followed by `11:00–12:00`. A repeated successful request for the same Proposal returns the same Booking; disable double taps for UX, but do not depend on the UI for correctness.
 
