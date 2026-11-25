@@ -15,7 +15,11 @@ import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.post
+import org.springframework.mock.web.MockMultipartFile
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -25,6 +29,7 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import javax.imageio.ImageIO
 import kotlin.test.*
 
 @SpringBootTest
@@ -63,6 +68,18 @@ class BookingConfirmationPostgresIntegrationTest {
         }.andReturn().response.contentAsString
         val request = UUID.fromString(JsonPath.read(createdRequest, "$.id"))
         jdbc.update("update service_requests set status = 'OPEN' where id = ?", request)
+        mockMvc.get("/api/v1/providers/me/jobs/$request") { bearer(access(provider)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.customerId") { value(customer.toString()) }
+            jsonPath("$.customerName") { value("Sara Tefera") }
+            jsonPath("$.customerProfileUrl") { value("/api/v1/providers/me/jobs/$request/customer") }
+        }
+        mockMvc.get("/api/v1/providers/me/jobs/$request/customer") { bearer(access(provider)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.generalArea") { value("Yeka") }
+            jsonPath("$.district.nameAm") { value("የካ") }
+            jsonPath("$.reviewCount") { value(0) }
+        }
         val proposal = createProposal(request, provider)
         val losingProposal = createProposal(request, losingProvider)
         val interval = intervalFor(provider, 9, 10)
@@ -176,6 +193,120 @@ class BookingConfirmationPostgresIntegrationTest {
         }
         assertFailsWith<BookingNotOwnedException> {
             bookingService.confirm(createCustomer(fixture.admin), proposal, ConfirmBookingCommand(interval.first, interval.second))
+        }
+    }
+
+    @Test
+    fun `matching invitations close only after booking and customer photo requires the invitation relationship`() {
+        val fixture = fixture()
+        val otherCategory = fixture()
+        val customer = createCustomer(fixture.admin)
+        val winner = createProvider(fixture)
+        val competitor = createProvider(fixture)
+        val waiting = createProvider(fixture)
+        val otherTrade = createProvider(otherCategory)
+        jdbc.update(
+            "insert into customer_profiles(account_id,full_name,service_area_id,service_area,preferred_language,setup_complete,created_at,updated_at) values (?,'Sara Tefera','bole','Bole','en',true,now(),now())",
+            customer,
+        )
+        val photo = ByteArrayOutputStream().also {
+            ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", it)
+        }.toByteArray()
+        mockMvc.multipart(org.springframework.http.HttpMethod.PUT, "/api/v1/me/profile-photo") {
+            bearer(access(customer))
+            file(MockMultipartFile("file", "profile.png", "image/png", photo))
+        }.andExpect { status { isOk() } }
+
+        fun invite(provider: UUID, category: UUID, description: String): Pair<UUID, UUID> {
+            val body = mockMvc.post("/api/v1/customers/me/requests") {
+                bearer(access(customer))
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"type":"DIRECT_INVITATION","providerId":"$provider","categoryId":"$category",
+                    "title":"Replace valve","description":"$description","generalArea":"Bole",
+                    "exactLocation":"Private apartment 42","preferredDate":"${LocalDate.now(ADDIS).plusDays(7)}"}"""
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+            val requestId = UUID.fromString(JsonPath.read(body, "$.id"))
+            val invitationId = jdbc.queryForObject("select id from invitations where request_id = ?", UUID::class.java, requestId)!!
+            return requestId to invitationId
+        }
+
+        fun submit(provider: UUID, request: Pair<UUID, UUID>): UUID {
+            mockMvc.post("/api/v1/providers/me/invitations/${request.second}/accept") { bearer(access(provider)) }
+                .andExpect { status { isOk() } }
+            val result = mockMvc.post("/api/v1/providers/me/requests/${request.first}/proposals") {
+                bearer(access(provider))
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"proposedPrice":900,"expectedTimeline":"Two hours","providerMessage":"I can replace the valve."}"""
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+            return UUID.fromString(JsonPath.read(result, "$.id"))
+        }
+
+        val first = invite(winner, fixture.category, "Replace the kitchen valve")
+        val competing = invite(competitor, fixture.category, "replace  the kitchen valve")
+        val pending = invite(waiting, fixture.category, "Replace the kitchen valve")
+        val anotherTask = invite(waiting, fixture.category, "Replace the bathroom valve")
+        val anotherTrade = invite(otherTrade, otherCategory.category, "Replace the kitchen valve")
+        val winningProposal = submit(winner, first)
+        val competingProposal = submit(competitor, competing)
+        val profileUrl = "/api/v1/providers/me/invitations/${first.second}/customer"
+        mockMvc.get("/api/v1/providers/me/invitations/${first.second}") { bearer(access(winner)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.customerId") { value(customer.toString()) }
+            jsonPath("$.customerName") { value("Sara Tefera") }
+            jsonPath("$.customerProfileUrl") { value(profileUrl) }
+        }
+        val profileJson = mockMvc.get(profileUrl) { bearer(access(winner)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.fullName") { value("Sara Tefera") }
+            jsonPath("$.generalArea") { value("Bole") }
+            jsonPath("$.district.nameAm") { value("ቦሌ") }
+            jsonPath("$.reviewCount") { value(0) }
+            jsonPath("$.phone") { doesNotExist() }
+            jsonPath("$.email") { doesNotExist() }
+            jsonPath("$.exactLocation") { doesNotExist() }
+        }.andReturn().response.contentAsString
+        val photoUrl = JsonPath.read<String>(profileJson, "$.profilePhotoUrl")
+        mockMvc.get(photoUrl) { bearer(access(winner)) }.andExpect {
+            status { isOk() }
+            header { string("Cache-Control", "no-store") }
+            content { bytes(photo) }
+        }
+        mockMvc.get(photoUrl) { bearer(access(competitor)) }.andExpect { status { isNotFound() } }
+        mockMvc.get(photoUrl).andExpect { status { isUnauthorized() } }
+        mockMvc.get(profileUrl) { bearer(access(customer)) }.andExpect { status { isForbidden() } }
+
+        fun invitationStatus(provider: UUID, id: UUID, expected: String) {
+            mockMvc.get("/api/v1/providers/me/invitations/$id") { bearer(access(provider)) }.andExpect {
+                status { isOk() }
+                jsonPath("$.invitationStatus") { value(expected) }
+            }
+        }
+        invitationStatus(competitor, competing.second, "ACCEPTED")
+        invitationStatus(waiting, pending.second, "PENDING")
+        val confirmed = accept(customer, winningProposal, intervalFor(winner, 9, 10))
+        val bookingId = JsonPath.read<String>(confirmed, "$.id")
+        invitationStatus(competitor, competing.second, "UNAVAILABLE")
+        invitationStatus(waiting, pending.second, "UNAVAILABLE")
+        invitationStatus(waiting, anotherTask.second, "PENDING")
+        invitationStatus(otherTrade, anotherTrade.second, "PENDING")
+        assertEquals("REJECTED", jdbc.queryForObject("select status from proposals where id = ?", String::class.java, competingProposal))
+        assertFailsWith<ProposalNotAcceptableException> {
+            val (start, end) = intervalFor(competitor, 9, 10)
+            bookingService.confirm(customer, competingProposal, ConfirmBookingCommand(start, end))
+        }
+
+        mockMvc.post("/api/v1/providers/me/bookings/$bookingId/start") { bearer(access(winner)) }.andExpect { status { isOk() } }
+        mockMvc.post("/api/v1/providers/me/bookings/$bookingId/report-complete") { bearer(access(winner)) }.andExpect { status { isOk() } }
+        mockMvc.post("/api/v1/customers/me/bookings/$bookingId/confirm-completion") { bearer(access(customer)) }.andExpect { status { isOk() } }
+        mockMvc.post("/api/v1/providers/me/bookings/$bookingId/customer-feedback") {
+            bearer(access(winner))
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"rating":5}"""
+        }.andExpect { status { isCreated() } }
+        mockMvc.get(profileUrl) { bearer(access(winner)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.averageRating") { value(5.0) }
+            jsonPath("$.reviewCount") { value(1) }
         }
     }
 

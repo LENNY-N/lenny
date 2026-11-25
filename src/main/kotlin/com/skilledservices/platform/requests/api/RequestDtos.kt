@@ -97,6 +97,9 @@ data class ProviderInvitationResponse(
     val attachments: List<RequestAttachmentResponse>,
     val createdAt: Instant,
     val title: String,
+    val customerId: UUID,
+    val customerName: String?,
+    val customerProfileUrl: String,
 )
 
 internal fun CreateServiceRequestRequest.toCommand() = CreateRequestCommand(type, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title)
@@ -114,5 +117,5 @@ internal fun ProviderInvitationDetails.toProviderResponse() = ProviderInvitation
     invitation.id, invitation.status, request.id, request.categoryId, request.description, request.generalArea,
     request.preferredDate, request.preferredStartTime, request.preferredEndTime, request.urgency,
     request.budgetMin, request.budgetMax, request.specialInstructions, attachments.map { it.toResponse() }, invitation.createdAt,
-    request.displayTitle,
+    request.displayTitle, request.customerId, customerName, ProviderCustomerProfileUrls.invitation(invitation.id),
 )

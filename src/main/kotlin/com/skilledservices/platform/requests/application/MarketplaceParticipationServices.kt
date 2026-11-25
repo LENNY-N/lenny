@@ -9,6 +9,7 @@ import com.skilledservices.platform.profiles.application.DiscoverableProviderPro
 import com.skilledservices.platform.profiles.application.ProviderDiscoveryProfileQuery
 import com.skilledservices.platform.profiles.application.ProviderEligibilityService
 import com.skilledservices.platform.profiles.application.ProviderServiceAreaMatcher
+import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.requests.domain.*
 import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.events.PlatformNotification
@@ -68,13 +69,14 @@ class ProviderRequestEligibility(
     fun profile(providerId: UUID): DiscoverableProviderProfile? = profiles.findByProviderId(providerId)
 }
 
-data class ProviderJobDetails(val request: ServiceRequest, val attachments: List<RequestAttachment>)
+data class ProviderJobDetails(val request: ServiceRequest, val attachments: List<RequestAttachment>, val customerName: String?)
 
 @Service
 class ProviderJobService(
     private val requests: ServiceRequestStore,
     private val attachments: RequestAttachmentStore,
     private val providerEligibility: ProviderRequestEligibility,
+    private val customerProfiles: CustomerProfileStore,
 ) {
     @Transactional(readOnly = true)
     fun list(providerId: UUID, page: Int, size: Int): PageResponse<ProviderJobDetails> {
@@ -84,18 +86,31 @@ class ProviderJobService(
         val to = (from + size).coerceAtMost(eligible.size)
         val pageRequests = eligible.subList(from, to)
         val attachmentMap = attachments.findByRequestIds(pageRequests.map { it.id }.toSet())
-        val items = pageRequests.map { ProviderJobDetails(it, attachmentMap[it.id].orEmpty()) }
+        val names = pageRequests.map { it.customerId }.distinct().associateWith { customerProfiles.findByAccountId(it)?.fullName }
+        val items = pageRequests.map { ProviderJobDetails(it, attachmentMap[it.id].orEmpty(), names[it.customerId]?.takeIf(String::isNotBlank)) }
         val pages = if (eligible.isEmpty()) 0 else (eligible.size + size - 1) / size
         return PageResponse(items, page, size, eligible.size.toLong(), pages, to < eligible.size)
     }
 
     @Transactional(readOnly = true)
     fun get(providerId: UUID, requestId: UUID): ProviderJobDetails {
+        val request = jobRequest(providerId, requestId, includeSelected = false)
+        return ProviderJobDetails(request, attachments.findByRequestId(request.id),
+            customerProfiles.findByAccountId(request.customerId)?.fullName?.takeIf(String::isNotBlank))
+    }
+
+    @Transactional(readOnly = true)
+    fun customerRequest(providerId: UUID, requestId: UUID): ServiceRequest =
+        jobRequest(providerId, requestId, includeSelected = true)
+
+    private fun jobRequest(providerId: UUID, requestId: UUID, includeSelected: Boolean): ServiceRequest {
         providerEligibility.requireMarketplace(providerId)
         val request = requests.findById(requestId) ?: throw JobNotOpenException()
-        if (request.type != ServiceRequestType.JOB_POSTING || request.status != ServiceRequestStatus.OPEN) throw JobNotOpenException()
+        if (request.type != ServiceRequestType.JOB_POSTING) throw JobNotOpenException()
+        if (includeSelected && request.status == ServiceRequestStatus.PROVIDER_SELECTED && request.providerId == providerId) return request
+        if (request.status != ServiceRequestStatus.OPEN) throw JobNotOpenException()
         if (!providerEligibility.isEligibleFor(providerId, request)) throw JobNotEligibleException()
-        return ProviderJobDetails(request, attachments.findByRequestId(request.id))
+        return request
     }
 
     private fun requirePage(page: Int, size: Int) { if (page < 0 || size !in 1..100) throw InvalidRequestException("page must be non-negative and size must be between 1 and 100") }

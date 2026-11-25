@@ -36,6 +36,12 @@ interface ProviderRatingQuery {
     fun aggregates(providerIds: Set<UUID>): Map<UUID, ProviderRatingAggregate>
 }
 
+data class CustomerRating(val averageRating: Double?, val reviewCount: Long)
+
+fun interface CustomerRatingQuery {
+    fun ratingForCustomer(customerId: UUID): CustomerRating
+}
+
 open class FeedbackException(val code: String, message: String) : RuntimeException(message)
 class FeedbackBookingNotFoundException : FeedbackException("FEEDBACK_BOOKING_NOT_FOUND", "Booking was not found")
 class FeedbackNotAllowedException : FeedbackException("FEEDBACK_NOT_ALLOWED", "Feedback is allowed only for the correct participant after Booking completion")

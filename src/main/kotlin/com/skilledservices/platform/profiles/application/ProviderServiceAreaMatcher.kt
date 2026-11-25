@@ -4,7 +4,7 @@ import org.springframework.stereotype.Component
 
 @Component
 class ProviderServiceAreaMatcher(catalog: AddisAbabaDistrictCatalog) {
-    private val districtsByName = catalog.districts.associateBy { normalize(it.name) }
+    private val districtNames = catalog.districts.associateWith { listOf(normalize(it.name), normalize(it.nameAm)) }
 
     fun districtsFor(serviceArea: String): List<AddisAbabaDistrict> = matchingDistricts(normalize(serviceArea))
 
@@ -26,7 +26,7 @@ class ProviderServiceAreaMatcher(catalog: AddisAbabaDistrictCatalog) {
     }
 
     private fun matchingDistricts(normalizedArea: String): List<AddisAbabaDistrict> =
-        districtsByName.filterKeys { " $it " in " $normalizedArea " }.values.toList()
+        districtNames.filterValues { names -> names.any { " $it " in " $normalizedArea " } }.keys.toList()
 
     private fun normalize(value: String) = value.lowercase().replace(separators, " ").trim()
 

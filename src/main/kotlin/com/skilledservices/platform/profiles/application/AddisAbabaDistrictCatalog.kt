@@ -5,22 +5,23 @@ import org.springframework.stereotype.Component
 data class AddisAbabaDistrict(
     val id: String,
     val name: String,
+    val nameAm: String,
 )
 
 @Component
 class AddisAbabaDistrictCatalog {
     val districts: List<AddisAbabaDistrict> = listOf(
-        AddisAbabaDistrict("addis-ketema", "Addis Ketema"),
-        AddisAbabaDistrict("akaki-kaliti", "Akaki Kaliti"),
-        AddisAbabaDistrict("arada", "Arada"),
-        AddisAbabaDistrict("bole", "Bole"),
-        AddisAbabaDistrict("gullele", "Gullele"),
-        AddisAbabaDistrict("kirkos", "Kirkos"),
-        AddisAbabaDistrict("kolfe-keraniyo", "Kolfe Keraniyo"),
-        AddisAbabaDistrict("lemi-kura", "Lemi Kura"),
-        AddisAbabaDistrict("lideta", "Lideta"),
-        AddisAbabaDistrict("nifas-silik-lafto", "Nifas Silik Lafto"),
-        AddisAbabaDistrict("yeka", "Yeka"),
+        AddisAbabaDistrict("addis-ketema", "Addis Ketema", "አዲስ ከተማ"),
+        AddisAbabaDistrict("akaki-kaliti", "Akaki Kaliti", "አቃቂ ቃሊቲ"),
+        AddisAbabaDistrict("arada", "Arada", "አራዳ"),
+        AddisAbabaDistrict("bole", "Bole", "ቦሌ"),
+        AddisAbabaDistrict("gullele", "Gullele", "ጉለሌ"),
+        AddisAbabaDistrict("kirkos", "Kirkos", "ቂርቆስ"),
+        AddisAbabaDistrict("kolfe-keraniyo", "Kolfe Keraniyo", "ኮልፌ ቀራኒዮ"),
+        AddisAbabaDistrict("lemi-kura", "Lemi Kura", "ለሚ ኩራ"),
+        AddisAbabaDistrict("lideta", "Lideta", "ልደታ"),
+        AddisAbabaDistrict("nifas-silik-lafto", "Nifas Silik Lafto", "ንፋስ ስልክ ላፍቶ"),
+        AddisAbabaDistrict("yeka", "Yeka", "የካ"),
     )
 
     private val districtsById = districts.associateBy(AddisAbabaDistrict::id)

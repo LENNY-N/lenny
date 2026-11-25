@@ -6,6 +6,7 @@ import com.skilledservices.platform.marketplace.domain.CategoryInactiveException
 import com.skilledservices.platform.marketplace.domain.CategoryNotFoundException
 import com.skilledservices.platform.marketplace.domain.ServiceCategoryStore
 import com.skilledservices.platform.profiles.application.CustomerEligibilityService
+import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.requests.domain.*
 import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.storage.ProtectedObject
@@ -54,7 +55,8 @@ data class UpdateRequestCommand(
 
 data class AttachmentUpload(val originalFilename: String, val contentType: String, val content: ByteArray)
 data class RequestDetails(val request: ServiceRequest, val invitation: DirectInvitation?, val attachments: List<RequestAttachment>)
-data class ProviderInvitationDetails(val invitation: DirectInvitation, val request: ServiceRequest, val attachments: List<RequestAttachment>)
+data class ProviderInvitationDetails(val invitation: DirectInvitation, val request: ServiceRequest,
+    val attachments: List<RequestAttachment>, val customerName: String?)
 data class RequestAttachmentDownload(val originalFilename: String, val contentType: String, val content: ByteArray)
 
 @Service
@@ -64,6 +66,7 @@ class RequestService(
     private val attachments: RequestAttachmentStore,
     private val categories: ServiceCategoryStore,
     private val customerEligibility: CustomerEligibilityService,
+    private val customerProfiles: CustomerProfileStore,
     private val identity: IdentityAccountQuery,
     private val protectedObjects: ProtectedObjectStore,
     private val storage: ProtectedObjectStorage,
@@ -85,6 +88,7 @@ class RequestService(
             interactionPolicy.requireAllowed(customerId, command.providerId!!)
             providerRequestEligibility.requireMarketplace(command.providerId)
             if (!providerRequestEligibility.offersActiveCategory(command.providerId, category)) throw ProviderNotEligibleException()
+            requests.lockCustomerSelection(customerId)
         }
         val now = clock.instant()
         val request = requests.save(
@@ -210,7 +214,7 @@ class RequestService(
         requirePage(page, size)
         val all = invitations.findByProviderId(providerId).map { invitation ->
             val request = requests.findById(invitation.requestId) ?: throw RequestNotFoundException()
-            ProviderInvitationDetails(invitation, request, attachments.findByRequestId(request.id))
+            providerInvitationDetails(invitation, request)
         }
         val from = (page.toLong() * size).coerceAtMost(all.size.toLong()).toInt()
         val to = (from + size).coerceAtMost(all.size)
@@ -220,12 +224,25 @@ class RequestService(
 
     @Transactional(readOnly = true)
     fun getForProvider(providerId: UUID, invitationId: UUID): ProviderInvitationDetails {
+        val (invitation, request) = visibleInvitation(providerId, invitationId)
+        return providerInvitationDetails(invitation, request)
+    }
+
+    @Transactional(readOnly = true)
+    fun invitationCustomerRequest(providerId: UUID, invitationId: UUID): ServiceRequest =
+        visibleInvitation(providerId, invitationId).second
+
+    private fun visibleInvitation(providerId: UUID, invitationId: UUID): Pair<DirectInvitation, ServiceRequest> {
         requireProvider(providerId)
         val invitation = invitations.findById(invitationId) ?: throw InvitationNotFoundException()
         if (invitation.providerId != providerId) throw InvitationNotFoundException()
         val request = requests.findById(invitation.requestId) ?: throw RequestNotFoundException()
-        return ProviderInvitationDetails(invitation, request, attachments.findByRequestId(request.id))
+        return invitation to request
     }
+
+    private fun providerInvitationDetails(invitation: DirectInvitation, request: ServiceRequest) =
+        ProviderInvitationDetails(invitation, request, attachments.findByRequestId(request.id),
+            customerProfiles.findByAccountId(request.customerId)?.fullName?.takeIf(String::isNotBlank))
 
     @Transactional(readOnly = true)
     fun downloadAttachment(requesterId: UUID, attachmentId: UUID): RequestAttachmentDownload {

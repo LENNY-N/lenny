@@ -9,7 +9,7 @@ import java.util.UUID
 enum class ServiceRequestType { DIRECT_INVITATION, JOB_POSTING }
 enum class ServiceRequestStatus { DRAFT, AWAITING_POSTING_FEE, OPEN, PROVIDER_SELECTED, CANCELLED }
 enum class RequestUrgency { FLEXIBLE, NORMAL, URGENT }
-enum class InvitationStatus { PENDING, ACCEPTED, DECLINED, WITHDRAWN, EXPIRED }
+enum class InvitationStatus { PENDING, ACCEPTED, DECLINED, WITHDRAWN, EXPIRED, UNAVAILABLE }
 
 data class ServiceRequest(
     val id: UUID,
@@ -35,7 +35,16 @@ data class ServiceRequest(
 ) {
     val displayTitle: String
         get() = title ?: description.trim().lineSequence().first().take(160)
+
+    fun describesSameTask(other: ServiceRequest): Boolean =
+        categoryId == other.categoryId &&
+            description.taskText() == other.description.taskText() &&
+            exactLocation.taskText() == other.exactLocation.taskText() &&
+            (title == null || other.title == null || title.taskText() == other.title.taskText())
 }
+
+private val taskWhitespace = Regex("\\s+")
+private fun String.taskText(): String = trim().lowercase().replace(taskWhitespace, " ")
 
 data class DirectInvitation(
     val id: UUID,
@@ -57,6 +66,8 @@ data class RequestAttachment(
 )
 
 interface ServiceRequestStore {
+    fun lockCustomerSelection(customerId: UUID)
+    fun findOpenInvitationsForUpdate(customerId: UUID, categoryId: UUID, excludedRequestId: UUID): List<ServiceRequest>
     fun save(request: ServiceRequest): ServiceRequest
     fun findById(id: UUID): ServiceRequest?
     fun findByIdForUpdate(id: UUID): ServiceRequest?

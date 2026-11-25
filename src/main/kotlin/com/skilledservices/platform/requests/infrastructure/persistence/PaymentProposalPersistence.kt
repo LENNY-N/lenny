@@ -73,6 +73,12 @@ interface ProposalJpaRepository : JpaRepository<ProposalEntity, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from ProposalEntity p where p.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): ProposalEntity?
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select p from ProposalEntity p where p.requestId = :requestId
+          and p.status = com.skilledservices.platform.requests.domain.ProposalStatus.PENDING order by p.id
+    """)
+    fun findPendingByRequestIdForUpdate(@Param("requestId") requestId: UUID): List<ProposalEntity>
 }
 
 interface MarketplaceActivityJpaRepository : JpaRepository<MarketplaceActivityEntity, UUID>
@@ -94,6 +100,7 @@ class JpaProposalStore(private val repository: ProposalJpaRepository) : Proposal
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByRequestAndProvider(requestId: UUID, providerId: UUID) = repository.findByRequestIdAndProviderId(requestId, providerId)?.toDomain()
     override fun findByRequestId(requestId: UUID) = repository.findAllByRequestIdOrderByCreatedAtDesc(requestId).map { it.toDomain() }
+    override fun findPendingByRequestIdForUpdate(requestId: UUID) = repository.findPendingByRequestIdForUpdate(requestId).map { it.toDomain() }
 }
 
 @Repository

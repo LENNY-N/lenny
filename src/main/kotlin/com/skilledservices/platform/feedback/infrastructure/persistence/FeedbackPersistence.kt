@@ -45,7 +45,7 @@ interface FeedbackJpaRepository : JpaRepository<BookingFeedbackEntity, UUID> {
 class JpaFeedbackStore(
     private val repository: FeedbackJpaRepository,
     private val jdbc: NamedParameterJdbcTemplate,
-) : FeedbackStore, ProviderRatingQuery {
+) : FeedbackStore, ProviderRatingQuery, CustomerRatingQuery {
     override fun save(feedback: BookingFeedback) = repository.saveAndFlush(feedback.toEntity()).toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByBookingAndDirection(bookingId: UUID, direction: FeedbackDirection) = repository.findByBookingIdAndDirection(bookingId, direction)?.toDomain()
@@ -54,6 +54,14 @@ class JpaFeedbackStore(
             providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, PageRequest.of(page, size),
         ).toSlice()
     override fun findAll(page: Int, size: Int) = repository.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(page, size)).toSlice()
+    override fun ratingForCustomer(customerId: UUID): CustomerRating =
+        requireNotNull(jdbc.queryForObject(
+            """select avg(rating)::double precision as average_rating, count(*) as review_count
+               from booking_feedback
+               where direction = 'PROVIDER_TO_CUSTOMER' and visible = true and ratee_account_id = :customerId""".trimIndent(),
+            mapOf("customerId" to customerId),
+        ) { rs, _ -> CustomerRating(rs.getObject("average_rating", Double::class.javaObjectType), rs.getLong("review_count")) })
+
     override fun aggregates(providerIds: Set<UUID>): Map<UUID, ProviderRatingAggregate> {
         if (providerIds.isEmpty()) return emptyMap()
         return jdbc.query(

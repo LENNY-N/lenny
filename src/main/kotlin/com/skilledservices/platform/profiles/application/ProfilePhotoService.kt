@@ -95,6 +95,13 @@ class ProfilePhotoService(
         return download(providerId, objectId)
     }
 
+    @Transactional(readOnly = true)
+    fun downloadCustomer(customerId: UUID, expectedObjectId: UUID? = null): ProfilePhotoDownload {
+        val objectId = customerProfiles.findByAccountId(customerId)?.profilePhotoObjectId ?: throw ProfilePhotoNotFoundException()
+        if (expectedObjectId != null && expectedObjectId != objectId) throw ProfilePhotoNotFoundException()
+        return download(customerId, objectId)
+    }
+
     private fun download(ownerId: UUID, objectId: UUID): ProfilePhotoDownload {
         val protectedObject = protectedObjects.findById(objectId) ?: throw ProfilePhotoNotFoundException()
         if (protectedObject.createdBy != ownerId) throw ProfilePhotoNotFoundException()

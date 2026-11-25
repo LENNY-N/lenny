@@ -57,6 +57,7 @@ data class DistrictResponse(
     val id: String,
     val name: String,
     val city: String = "Addis Ababa",
+    val nameAm: String,
 )
 
 data class CustomerProfileResponse(
@@ -229,7 +230,7 @@ data class CustomerOnboardingStatusResponse(
 
 internal fun CustomerProfileRequest.toCommand() =
     CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId)
-internal fun AddisAbabaDistrict.toResponse() = DistrictResponse(id, name)
+internal fun AddisAbabaDistrict.toResponse() = DistrictResponse(id, name, nameAm = nameAm)
 internal fun ProviderProfileRequest.toCommand() = ProviderProfileCommand(
     fullName, email, phone, professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
     professionalTitle, qualificationSummary, startingRateEtb,

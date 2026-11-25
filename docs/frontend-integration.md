@@ -310,6 +310,10 @@ Use `GET /customers/me/bookings` and `GET /customers/me/bookings/{bookingId}` fo
 
 For the provider's Current Jobs tab, call `GET /providers/me/bookings?current=true` with the provider's access token. It pages confirmed, in-progress, and completion-pending bookings in scheduled order. Show `parentCategory.name` and `category.name` in the selected language, followed by `title` and `customerName` when available. Use `generalArea` for the location above the time, `scheduledLocalStart` for the time in `scheduledTimeZone`, and `agreedPrice` with `currency`. Display the `CONFIRMED` status as Scheduled. Open View Details by booking `id` to retrieve the same fields and the participant-only address. Customer request creation and draft updates accept an optional `title`. Older bookings use the first line of the description as their title.
 
+Provider job and invitation responses include `customerId`, `customerName` when set, and `customerProfileUrl`. Follow that URL with the provider's access token. It returns the customer's `fullName`, `generalArea`, `district`, `profilePhotoUrl`, `averageRating`, and `reviewCount`. Send the bearer token when loading the photo. A missing photo or average rating is returned as `null`. Districts include an English `name` and Amharic `nameAm` under the same stable ID.
+
+An invitation remains actionable while the provider accepts interest or sends a proposal. Once the customer confirms a booking, other open invitations from that customer matching the category, task description, and service address become `UNAVAILABLE` and remain visible in invitation history. Matching ignores letter case and repeated whitespace, and requires matching titles when both are supplied. Other tasks and categories remain available.
+
 ## Booking lifecycle
 
 The selected provider calls `/providers/me/bookings/{bookingId}/start`, then `/report-complete`. The booking customer calls `/customers/me/bookings/{bookingId}/confirm-completion`. Successful responses return the updated participant-specific Booking DTO and `statusHistory`.

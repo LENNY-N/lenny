@@ -51,6 +51,9 @@ data class ProviderJobResponse(
     val attachments: List<RequestAttachmentResponse>,
     val publishedAt: Instant,
     val title: String,
+    val customerId: UUID,
+    val customerName: String?,
+    val customerProfileUrl: String,
 )
 
 data class InvitationStateResponse(val invitationId: UUID, val requestId: UUID, val status: InvitationStatus, val updatedAt: Instant)
@@ -100,6 +103,7 @@ internal fun ProviderJobDetails.toResponse() = ProviderJobResponse(
     request.id, request.categoryId, request.description, request.generalArea, request.preferredDate,
     request.preferredStartTime, request.preferredEndTime, request.urgency, request.budgetMin, request.budgetMax,
     request.specialInstructions, attachments.map { it.toResponse() }, request.updatedAt, request.displayTitle,
+    request.customerId, customerName, ProviderCustomerProfileUrls.job(request.id),
 )
 internal fun DirectInvitation.toStateResponse() = InvitationStateResponse(id, requestId, status, updatedAt)
 internal fun SubmitProposalRequest.toCommand() = SubmitProposalCommand(proposedPrice, expectedTimeline, providerMessage, conditions)

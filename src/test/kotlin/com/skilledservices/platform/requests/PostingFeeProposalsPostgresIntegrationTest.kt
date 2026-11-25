@@ -272,7 +272,7 @@ class PostingFeeProposalsPostgresIntegrationTest {
         val otherCategory = createCategory(admin.token, "Other matching service", "Other matching service")
         matchingProvider(admin, otherCategory, "All Addis Ababa")
 
-        for (district in listOf("Bole", "bole-medhanialem")) {
+        for (district in listOf("Bole", "bole-medhanialem", "ቦሌ")) {
             val discovery = mockMvc.get("/api/v1/providers") {
                 param("categoryId", category.toString())
                 param("serviceArea", district)

@@ -66,6 +66,17 @@ interface ServiceRequestJpaRepository : JpaRepository<ServiceRequestEntity, UUID
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from ServiceRequestEntity r where r.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): ServiceRequestEntity?
+    @Query(value = "select 1 from pg_advisory_xact_lock(hashtextextended(cast(:customerId as text), 5331))", nativeQuery = true)
+    fun lockCustomerSelection(@Param("customerId") customerId: UUID): Int
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select r from ServiceRequestEntity r
+        where r.customerId = :customerId and r.categoryId = :categoryId and r.id <> :excludedRequestId
+          and r.type = com.skilledservices.platform.requests.domain.ServiceRequestType.DIRECT_INVITATION
+          and r.status = com.skilledservices.platform.requests.domain.ServiceRequestStatus.OPEN
+        order by r.id
+    """)
+    fun findOpenInvitationsForUpdate(customerId: UUID, categoryId: UUID, excludedRequestId: UUID): List<ServiceRequestEntity>
     fun findAllByTypeAndStatusOrderByCreatedAtDescIdDesc(type: ServiceRequestType, status: ServiceRequestStatus): List<ServiceRequestEntity>
 }
 interface InvitationJpaRepository : JpaRepository<InvitationEntity, UUID> {
@@ -83,6 +94,9 @@ interface RequestAttachmentJpaRepository : JpaRepository<RequestAttachmentEntity
 }
 
 @Repository class JpaServiceRequestStore(private val repository: ServiceRequestJpaRepository) : ServiceRequestStore {
+    override fun lockCustomerSelection(customerId: UUID) { repository.lockCustomerSelection(customerId) }
+    override fun findOpenInvitationsForUpdate(customerId: UUID, categoryId: UUID, excludedRequestId: UUID) =
+        repository.findOpenInvitationsForUpdate(customerId, categoryId, excludedRequestId).map { it.toDomain() }
     override fun save(request: ServiceRequest) = repository.save(request.toEntity()).toDomain()
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()

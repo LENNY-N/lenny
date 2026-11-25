@@ -82,6 +82,7 @@ interface ProposalStore {
     fun findByIdForUpdate(id: UUID): Proposal?
     fun findByRequestAndProvider(requestId: UUID, providerId: UUID): Proposal?
     fun findByRequestId(requestId: UUID): List<Proposal>
+    fun findPendingByRequestIdForUpdate(requestId: UUID): List<Proposal>
 }
 
 data class MarketplaceActivityEvent(

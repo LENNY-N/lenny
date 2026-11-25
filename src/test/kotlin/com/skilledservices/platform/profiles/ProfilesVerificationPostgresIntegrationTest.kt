@@ -74,6 +74,8 @@ class ProfilesVerificationPostgresIntegrationTest {
             .andExpect {
                 status { isOk() }
                 jsonPath("$", hasSize<Any>(11))
+                jsonPath("$[*].nameAm", hasSize<Any>(11))
+                jsonPath("$[3].nameAm") { value("ቦሌ") }
                 jsonPath("$[*].id") {
                     value(
                         contains(
