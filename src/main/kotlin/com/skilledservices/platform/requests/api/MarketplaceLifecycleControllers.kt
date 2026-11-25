@@ -73,6 +73,17 @@ class InvitationResponseController(private val service: InvitationResponseServic
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Provider proposals")
 class ProviderProposalController(private val service: ProposalService) {
+    @GetMapping("/proposals")
+    @Operation(summary = "List the signed-in provider's submitted proposals, including those for closed requests")
+    fun list(
+        @AuthenticationPrincipal jwt: Jwt,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): PageResponse<ProposalResponse> {
+        val result = service.listForProvider(jwt.accountId(), page, size)
+        return PageResponse(result.items.map { it.toResponse() }, result.page, result.size, result.totalItems, result.totalPages, result.hasNext)
+    }
+
     @PostMapping("/requests/{requestId}/proposals")
     @Operation(summary = "Submit one proposal for an accepted invitation or eligible OPEN Job Posting")
     fun submit(@AuthenticationPrincipal jwt: Jwt, @PathVariable requestId: UUID, @Valid @RequestBody request: SubmitProposalRequest) =

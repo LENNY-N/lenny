@@ -1,7 +1,11 @@
 package com.skilledservices.platform.requests.infrastructure.persistence
 
 import com.skilledservices.platform.requests.domain.*
+import com.skilledservices.platform.shared.pagination.PageSlice
 import jakarta.persistence.*
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
@@ -69,6 +73,11 @@ interface PostingFeeTransactionJpaRepository : JpaRepository<PostingFeeTransacti
 
 interface ProposalJpaRepository : JpaRepository<ProposalEntity, UUID> {
     fun findByRequestIdAndProviderId(requestId: UUID, providerId: UUID): ProposalEntity?
+    fun findAllByProviderIdAndRequestIdIn(providerId: UUID, requestIds: Set<UUID>): List<ProposalEntity>
+    fun findAllByProviderIdOrderByCreatedAtDescIdDesc(
+        providerId: UUID, pageable: Pageable,
+    ): Page<ProposalEntity>
+    fun countByProviderId(providerId: UUID): Long
     fun findAllByRequestIdOrderByCreatedAtDesc(requestId: UUID): List<ProposalEntity>
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from ProposalEntity p where p.id = :id")
@@ -99,6 +108,16 @@ class JpaProposalStore(private val repository: ProposalJpaRepository) : Proposal
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByRequestAndProvider(requestId: UUID, providerId: UUID) = repository.findByRequestIdAndProviderId(requestId, providerId)?.toDomain()
+    override fun findByProviderAndRequests(providerId: UUID, requestIds: Set<UUID>): Map<UUID, Proposal> =
+        if (requestIds.isEmpty()) emptyMap()
+        else repository.findAllByProviderIdAndRequestIdIn(providerId, requestIds).associate { it.requestId to it.toDomain() }
+
+    override fun findByProvider(providerId: UUID, page: Int, size: Int): PageSlice<Proposal> {
+        val pageable = PageRequest.of(page, size)
+        if (pageable.offset > Int.MAX_VALUE) return PageSlice(emptyList(), repository.countByProviderId(providerId))
+        val result = repository.findAllByProviderIdOrderByCreatedAtDescIdDesc(providerId, pageable)
+        return PageSlice(result.content.map { it.toDomain() }, result.totalElements)
+    }
     override fun findByRequestId(requestId: UUID) = repository.findAllByRequestIdOrderByCreatedAtDesc(requestId).map { it.toDomain() }
     override fun findPendingByRequestIdForUpdate(requestId: UUID) = repository.findPendingByRequestIdForUpdate(requestId).map { it.toDomain() }
 }

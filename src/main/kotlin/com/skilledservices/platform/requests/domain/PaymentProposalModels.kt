@@ -1,5 +1,6 @@
 package com.skilledservices.platform.requests.domain
 
+import com.skilledservices.platform.shared.pagination.PageSlice
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -81,6 +82,8 @@ interface ProposalStore {
     fun findById(id: UUID): Proposal?
     fun findByIdForUpdate(id: UUID): Proposal?
     fun findByRequestAndProvider(requestId: UUID, providerId: UUID): Proposal?
+    fun findByProviderAndRequests(providerId: UUID, requestIds: Set<UUID>): Map<UUID, Proposal>
+    fun findByProvider(providerId: UUID, page: Int, size: Int): PageSlice<Proposal>
     fun findByRequestId(requestId: UUID): List<Proposal>
     fun findPendingByRequestIdForUpdate(requestId: UUID): List<Proposal>
 }

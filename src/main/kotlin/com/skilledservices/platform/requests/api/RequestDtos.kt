@@ -1,5 +1,6 @@
 package com.skilledservices.platform.requests.api
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.skilledservices.platform.requests.application.*
 import com.skilledservices.platform.requests.domain.*
 import io.swagger.v3.oas.annotations.media.Schema
@@ -100,6 +101,9 @@ data class ProviderInvitationResponse(
     val customerId: UUID,
     val customerName: String?,
     val customerProfileUrl: String,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
+    val myProposal: ProviderProposalSummary?,
 )
 
 internal fun CreateServiceRequestRequest.toCommand() = CreateRequestCommand(type, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title)
@@ -118,4 +122,5 @@ internal fun ProviderInvitationDetails.toProviderResponse() = ProviderInvitation
     request.preferredDate, request.preferredStartTime, request.preferredEndTime, request.urgency,
     request.budgetMin, request.budgetMax, request.specialInstructions, attachments.map { it.toResponse() }, invitation.createdAt,
     request.displayTitle, request.customerId, customerName, ProviderCustomerProfileUrls.invitation(invitation.id),
+    myProposal?.toProviderSummary(),
 )

@@ -58,6 +58,7 @@ class SecurityConfiguration(
                 it.requestMatchers(HttpMethod.GET, "/api/v1/health", "/actuator/health/**").permitAll()
                 it.requestMatchers(HttpMethod.GET, "/api/v1/districts").permitAll()
                 it.requestMatchers(HttpMethod.POST, "/api/v1/payment-webhooks/**").permitAll()
+                it.requestMatchers(HttpMethod.GET, "/api/v1/providers/me/proposals").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/v1/providers/me/jobs/*/customer", "/api/v1/providers/me/jobs/*/customer/profile-photo",
                     "/api/v1/providers/me/invitations/*/customer", "/api/v1/providers/me/invitations/*/customer/profile-photo").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/v1/categories/**", "/api/v1/providers", "/api/v1/providers/**").permitAll()

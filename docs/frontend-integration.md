@@ -314,6 +314,8 @@ Provider job and invitation responses include `customerId`, `customerName` when 
 
 An invitation remains actionable while the provider accepts interest or sends a proposal. Once the customer confirms a booking, other open invitations from that customer matching the category, task description, and service address become `UNAVAILABLE` and remain visible in invitation history. Matching ignores letter case and repeated whitespace, and requires matching titles when both are supplied. Other tasks and categories remain available.
 
+Provider job and invitation lists and details return `myProposal` as `null` when the signed-in provider has never submitted a proposal, or as `{id, status}` when they have. Use `GET /providers/me/proposals?page=0&size=20` for that provider's complete proposal history, newest first, including proposals for closed jobs and unavailable invitations.
+
 ## Booking lifecycle
 
 The selected provider calls `/providers/me/bookings/{bookingId}/start`, then `/report-complete`. The booking customer calls `/customers/me/bookings/{bookingId}/confirm-completion`. Successful responses return the updated participant-specific Booking DTO and `statusHistory`.

@@ -56,7 +56,7 @@ data class UpdateRequestCommand(
 data class AttachmentUpload(val originalFilename: String, val contentType: String, val content: ByteArray)
 data class RequestDetails(val request: ServiceRequest, val invitation: DirectInvitation?, val attachments: List<RequestAttachment>)
 data class ProviderInvitationDetails(val invitation: DirectInvitation, val request: ServiceRequest,
-    val attachments: List<RequestAttachment>, val customerName: String?)
+    val attachments: List<RequestAttachment>, val customerName: String?, val myProposal: Proposal?)
 data class RequestAttachmentDownload(val originalFilename: String, val contentType: String, val content: ByteArray)
 
 @Service
@@ -67,6 +67,7 @@ class RequestService(
     private val categories: ServiceCategoryStore,
     private val customerEligibility: CustomerEligibilityService,
     private val customerProfiles: CustomerProfileStore,
+    private val proposals: ProposalStore,
     private val identity: IdentityAccountQuery,
     private val protectedObjects: ProtectedObjectStore,
     private val storage: ProtectedObjectStorage,
@@ -212,20 +213,23 @@ class RequestService(
     fun listForProvider(providerId: UUID, page: Int, size: Int): PageResponse<ProviderInvitationDetails> {
         requireProvider(providerId)
         requirePage(page, size)
-        val all = invitations.findByProviderId(providerId).map { invitation ->
-            val request = requests.findById(invitation.requestId) ?: throw RequestNotFoundException()
-            providerInvitationDetails(invitation, request)
-        }
+        val all = invitations.findByProviderId(providerId)
         val from = (page.toLong() * size).coerceAtMost(all.size.toLong()).toInt()
         val to = (from + size).coerceAtMost(all.size)
         val pages = if (all.isEmpty()) 0 else (all.size + size - 1) / size
-        return PageResponse(all.subList(from, to), page, size, all.size.toLong(), pages, to < all.size)
+        val pageInvitations = all.subList(from, to)
+        val providerProposals = proposals.findByProviderAndRequests(providerId, pageInvitations.map { it.requestId }.toSet())
+        val items = pageInvitations.map { invitation ->
+            val request = requests.findById(invitation.requestId) ?: throw RequestNotFoundException()
+            providerInvitationDetails(invitation, request, providerProposals[request.id])
+        }
+        return PageResponse(items, page, size, all.size.toLong(), pages, to < all.size)
     }
 
     @Transactional(readOnly = true)
     fun getForProvider(providerId: UUID, invitationId: UUID): ProviderInvitationDetails {
         val (invitation, request) = visibleInvitation(providerId, invitationId)
-        return providerInvitationDetails(invitation, request)
+        return providerInvitationDetails(invitation, request, proposals.findByRequestAndProvider(request.id, providerId))
     }
 
     @Transactional(readOnly = true)
@@ -240,9 +244,9 @@ class RequestService(
         return invitation to request
     }
 
-    private fun providerInvitationDetails(invitation: DirectInvitation, request: ServiceRequest) =
+    private fun providerInvitationDetails(invitation: DirectInvitation, request: ServiceRequest, proposal: Proposal?) =
         ProviderInvitationDetails(invitation, request, attachments.findByRequestId(request.id),
-            customerProfiles.findByAccountId(request.customerId)?.fullName?.takeIf(String::isNotBlank))
+            customerProfiles.findByAccountId(request.customerId)?.fullName?.takeIf(String::isNotBlank), proposal)
 
     @Transactional(readOnly = true)
     fun downloadAttachment(requesterId: UUID, attachmentId: UUID): RequestAttachmentDownload {

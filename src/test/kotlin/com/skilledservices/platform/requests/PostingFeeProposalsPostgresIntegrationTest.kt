@@ -154,6 +154,7 @@ class PostingFeeProposalsPostgresIntegrationTest {
         mockMvc.get("/api/v1/providers/me/jobs") { bearer(providerA.accessToken) }.andExpect {
             status { isOk() }; jsonPath("$.totalItems") { value(1) }; jsonPath("$.items[0].requestId") { value(jobId.toString()) }
             jsonPath("$.items[0].title") { value(title) }
+            jsonPath("$.items[0].myProposal") { value(org.hamcrest.Matchers.nullValue()) }
             jsonPath("$.items[0].exactLocation") { doesNotExist() }; jsonPath("$.items[0].phone") { doesNotExist() }; jsonPath("$.items[0].email") { doesNotExist() }
         }
         mockMvc.get("/api/v1/providers/me/jobs/$jobId") { bearer(providerA.accessToken) }.andExpect {
@@ -168,6 +169,16 @@ class PostingFeeProposalsPostgresIntegrationTest {
         mockMvc.get("/api/v1/providers/me/jobs") { bearer(inactiveProvider.accessToken) }.andExpect { status { isUnauthorized() } }
 
         val jobProposal = submitProposal(providerA.accessToken, jobId, "900.00")
+        mockMvc.get("/api/v1/providers/me/jobs") { bearer(providerA.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].myProposal.id") { value(jobProposal.toString()) }
+            jsonPath("$.items[0].myProposal.status") { value("PENDING") }
+            jsonPath("$.items[0].myProposal.proposedPrice") { doesNotExist() }
+        }
+        mockMvc.get("/api/v1/providers/me/jobs/$jobId") { bearer(providerB.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.myProposal") { value(org.hamcrest.Matchers.nullValue()) }
+        }
         mockMvc.post("/api/v1/providers/me/requests/$jobId/proposals") {
             bearer(pendingProvider.accessToken); contentType = MediaType.APPLICATION_JSON; content = proposalJson("880.00")
         }.andExpect { status { isConflict() }; jsonPath("$.code") { value("PROVIDER_NOT_MARKETPLACE_ELIGIBLE") } }
@@ -194,6 +205,10 @@ class PostingFeeProposalsPostgresIntegrationTest {
         }
 
         val directInvitation = invitationFor(providerA.accessToken, directId)
+        mockMvc.get("/api/v1/providers/me/invitations/$directInvitation") { bearer(providerA.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.myProposal") { value(org.hamcrest.Matchers.nullValue()) }
+        }
         mockMvc.get("/api/v1/customers/me/requests/$directId/proposals") { bearer(customer.accessToken) }.andExpect { jsonPath("$", hasSize<Any>(0)) }
         mockMvc.post("/api/v1/providers/me/invitations/$directInvitation/accept") { bearer(pendingProvider.accessToken) }.andExpect { status { isConflict() } }
         mockMvc.post("/api/v1/providers/me/invitations/$directInvitation/accept") { bearer(rejectedProvider.accessToken) }.andExpect { status { isConflict() } }
@@ -208,6 +223,36 @@ class PostingFeeProposalsPostgresIntegrationTest {
         }.andExpect { status { isForbidden() }; jsonPath("$.code") { value("INVITATION_NOT_OWNED") } }
         val directProposal = submitProposal(providerA.accessToken, directId, "850.00")
         assertNotNull(proposalStore.findById(directProposal))
+        mockMvc.get("/api/v1/providers/me/invitations") { bearer(providerA.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].myProposal.id") { value(directProposal.toString()) }
+            jsonPath("$.items[0].myProposal.status") { value("PENDING") }
+        }
+        mockMvc.get("/api/v1/providers/me/proposals?page=0&size=1") { bearer(providerA.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(2) }
+            jsonPath("$.totalPages") { value(2) }
+            jsonPath("$.hasNext") { value(true) }
+            jsonPath("$.items[0].id") { value(directProposal.toString()) }
+            jsonPath("$.items[0].requestId") { value(directId.toString()) }
+        }
+        mockMvc.get("/api/v1/providers/me/proposals?page=1&size=1") { bearer(providerA.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.hasNext") { value(false) }
+            jsonPath("$.items[0].id") { value(jobProposal.toString()) }
+            jsonPath("$.items[0].status") { value("REJECTED") }
+        }
+        mockMvc.get("/api/v1/providers/me/proposals") { bearer(providerB.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].id") { value(withdrawProposal.toString()) }
+            jsonPath("$.items[0].status") { value("WITHDRAWN") }
+        }
+        mockMvc.get("/api/v1/providers/me/proposals?page=${Int.MAX_VALUE}") { bearer(providerA.accessToken) }
+            .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(2) }; jsonPath("$.items", hasSize<Any>(0)) }
+        mockMvc.get("/api/v1/providers/me/proposals?size=0") { bearer(providerA.accessToken) }.andExpect { status { isBadRequest() } }
+        mockMvc.get("/api/v1/providers/me/proposals") { bearer(customer.accessToken) }.andExpect { status { isForbidden() } }
+        mockMvc.get("/api/v1/providers/me/proposals").andExpect { status { isUnauthorized() } }
 
         val declineRequest = createDirect(customer.accessToken, plumbing, providerB.account.id)
         val declineInvitation = invitationFor(providerB.accessToken, declineRequest)

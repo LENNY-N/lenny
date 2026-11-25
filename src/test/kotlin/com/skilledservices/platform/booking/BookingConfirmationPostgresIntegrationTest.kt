@@ -89,6 +89,16 @@ class BookingConfirmationPostgresIntegrationTest {
         assertEquals("ACCEPTED", jdbc.queryForObject("select status from proposals where id = ?", String::class.java, proposal))
         assertEquals("REJECTED", jdbc.queryForObject("select status from proposals where id = ?", String::class.java, losingProposal))
         assertEquals("PROVIDER_SELECTED", jdbc.queryForObject("select status from service_requests where id = ?", String::class.java, request))
+        mockMvc.get("/api/v1/providers/me/jobs") { bearer(access(provider)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(0) }
+        }
+        mockMvc.get("/api/v1/providers/me/proposals") { bearer(access(provider)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].id") { value(proposal.toString()) }
+            jsonPath("$.items[0].status") { value("ACCEPTED") }
+        }
         assertEquals(1L, jdbc.queryForObject("select count(*) from bookings where request_id = ?", Long::class.java, request))
 
         val again = accept(customer, proposal, interval)
@@ -286,6 +296,11 @@ class BookingConfirmationPostgresIntegrationTest {
         val confirmed = accept(customer, winningProposal, intervalFor(winner, 9, 10))
         val bookingId = JsonPath.read<String>(confirmed, "$.id")
         invitationStatus(competitor, competing.second, "UNAVAILABLE")
+        mockMvc.get("/api/v1/providers/me/invitations/${competing.second}") { bearer(access(competitor)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.myProposal.id") { value(competingProposal.toString()) }
+            jsonPath("$.myProposal.status") { value("REJECTED") }
+        }
         invitationStatus(waiting, pending.second, "UNAVAILABLE")
         invitationStatus(waiting, anotherTask.second, "PENDING")
         invitationStatus(otherTrade, anotherTrade.second, "PENDING")

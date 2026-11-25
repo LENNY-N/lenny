@@ -1,7 +1,9 @@
 package com.skilledservices.platform.requests.api
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.skilledservices.platform.requests.application.*
 import com.skilledservices.platform.requests.domain.*
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.DecimalMin
 import jakarta.validation.constraints.Digits
 import jakarta.validation.constraints.NotBlank
@@ -54,6 +56,9 @@ data class ProviderJobResponse(
     val customerId: UUID,
     val customerName: String?,
     val customerProfileUrl: String,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
+    val myProposal: ProviderProposalSummary?,
 )
 
 data class InvitationStateResponse(val invitationId: UUID, val requestId: UUID, val status: InvitationStatus, val updatedAt: Instant)
@@ -80,6 +85,10 @@ data class ProposalResponse(
     val rejectedAt: Instant?,
 )
 
+data class ProviderProposalSummary(val id: UUID, val status: ProposalStatus)
+
+internal fun Proposal.toProviderSummary() = ProviderProposalSummary(id, status)
+
 data class ProposalProviderSummary(
     val providerId: UUID,
     val professionalDescription: String,
@@ -104,6 +113,7 @@ internal fun ProviderJobDetails.toResponse() = ProviderJobResponse(
     request.preferredStartTime, request.preferredEndTime, request.urgency, request.budgetMin, request.budgetMax,
     request.specialInstructions, attachments.map { it.toResponse() }, request.updatedAt, request.displayTitle,
     request.customerId, customerName, ProviderCustomerProfileUrls.job(request.id),
+    myProposal?.toProviderSummary(),
 )
 internal fun DirectInvitation.toStateResponse() = InvitationStateResponse(id, requestId, status, updatedAt)
 internal fun SubmitProposalRequest.toCommand() = SubmitProposalCommand(proposedPrice, expectedTimeline, providerMessage, conditions)
