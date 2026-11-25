@@ -32,7 +32,10 @@ data class ServiceRequest(
     val updatedAt: Instant,
     val cancelledAt: Instant?,
     val title: String? = null,
-)
+) {
+    val displayTitle: String
+        get() = title ?: description.trim().lineSequence().first().take(160)
+}
 
 data class DirectInvitation(
     val id: UUID,

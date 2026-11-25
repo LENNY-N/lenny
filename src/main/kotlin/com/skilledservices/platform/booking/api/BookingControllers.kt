@@ -85,7 +85,7 @@ private fun BookingDetails.toProviderResponse() = ProviderBookingResponse(bookin
     booking.scheduledStart, booking.scheduledEnd, booking.agreedPrice, booking.currency, booking.status.name,
     request.generalArea, request.exactLocation, customerPhone, request.description, booking.confirmedAt, booking.startedAt,
     booking.providerReportedCompleteAt, booking.completedAt, booking.cancelledAt, booking.cancellationReason, history.map { it.toResponse() },
-    request.title ?: request.description.trim().lineSequence().first().take(160), customerName, request.categoryId,
+    request.title, customerName, request.categoryId,
     category?.toBookingCategoryResponse(), parentCategory?.toBookingCategoryResponse(), BookingService.ADDIS_ABABA.id,
     LocalDateTime.ofInstant(booking.scheduledStart, BookingService.ADDIS_ABABA))
 private fun ServiceCategory.toBookingCategoryResponse() = BookingCategoryResponse(id, LocalizedCategoryName(nameEn, nameAm))
