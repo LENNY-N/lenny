@@ -217,7 +217,9 @@ class MarketplaceRequestsPostgresIntegrationTest {
             .andExpect { status { isForbidden() } }
         mockMvc.get("/api/v1/providers/me/invitations/$invitationId") { bearer(providerA.accessToken) }.andExpect {
             status { isOk() }; jsonPath("$.generalArea") { value("Bole") }
-            jsonPath("$.exactLocation") { doesNotExist() }; jsonPath("$.customerId") { doesNotExist() }; jsonPath("$.phone") { doesNotExist() }
+            jsonPath("$.customerId") { value(approvedCustomer.account.id.toString()) }
+            jsonPath("$.customerProfileUrl") { value("/api/v1/providers/me/invitations/$invitationId/customer") }
+            jsonPath("$.exactLocation") { doesNotExist() }; jsonPath("$.phone") { doesNotExist() }
             jsonPath("$.attachments[0].id") { value(attachmentId.toString()) }
             jsonPath("$.attachments[0].storageKey") { doesNotExist() }
         }
