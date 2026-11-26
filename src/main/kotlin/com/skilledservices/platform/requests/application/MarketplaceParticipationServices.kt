@@ -5,6 +5,7 @@ import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.marketplace.domain.ProviderCategoryStore
 import com.skilledservices.platform.marketplace.domain.ServiceCategory
 import com.skilledservices.platform.marketplace.domain.ServiceCategoryStore
+import com.skilledservices.platform.marketplace.domain.supportsWeeklySessions
 import com.skilledservices.platform.profiles.application.DiscoverableProviderProfile
 import com.skilledservices.platform.profiles.application.ProviderDiscoveryProfileQuery
 import com.skilledservices.platform.profiles.application.ProviderEligibilityService
@@ -15,6 +16,7 @@ import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.events.PlatformNotification
 import com.skilledservices.platform.shared.events.PlatformNotificationPort
 import com.skilledservices.platform.shared.events.MarketplaceInteractionPolicy
+import com.skilledservices.platform.shared.events.ProposalConversationPort
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -167,6 +169,7 @@ data class SubmitProposalCommand(
     val expectedTimeline: String,
     val providerMessage: String,
     val conditions: String?,
+    val weeklyOccurrences: Int = 1,
 )
 
 data class CustomerProposalDetails(val proposal: Proposal, val provider: DiscoverableProviderProfile?)
@@ -177,10 +180,12 @@ class ProposalService(
     private val requests: ServiceRequestStore,
     private val invitations: InvitationStore,
     private val providerEligibility: ProviderRequestEligibility,
+    private val categories: ServiceCategoryStore,
     private val identity: IdentityAccountQuery,
     private val activities: MarketplaceActivityStore,
     private val notifications: PlatformNotificationPort,
     private val interactionPolicy: MarketplaceInteractionPolicy,
+    private val conversations: ProposalConversationPort,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
@@ -206,6 +211,10 @@ class ProposalService(
             ServiceRequestType.JOB_POSTING -> if (!providerEligibility.isEligibleFor(providerId, request)) throw JobNotEligibleException()
         }
         if (proposals.findByRequestAndProvider(requestId, providerId) != null) throw ProposalAlreadyExistsException()
+        if (command.weeklyOccurrences !in 1..12) throw InvalidRequestException("weeklyOccurrences must be between 1 and 12")
+        if (command.weeklyOccurrences > 1 && !categories.supportsWeeklySessions(request.categoryId)) {
+            throw InvalidRequestException("Weekly scheduling is available for tutoring and house cleaning")
+        }
         val price = runCatching { command.proposedPrice.setScale(2, RoundingMode.UNNECESSARY) }.getOrElse { throw InvalidBudgetRangeException() }
         if (price.signum() <= 0) throw InvalidBudgetRangeException()
         val timeline = clean(command.expectedTimeline, "expectedTimeline", 2, 500)
@@ -214,8 +223,9 @@ class ProposalService(
         val now = clock.instant()
         val proposal = try {
             proposals.save(Proposal(UUID.randomUUID(), requestId, providerId, price, timeline, message, conditions,
-                ProposalStatus.PENDING, now, now, null, null))
+                ProposalStatus.PENDING, now, now, null, null, command.weeklyOccurrences))
         } catch (_: DataIntegrityViolationException) { throw ProposalAlreadyExistsException() }
+        conversations.openForProposal(request.id, request.customerId, providerId)
         activities.save(MarketplaceActivityEvent(UUID.randomUUID(), "PROPOSAL", proposal.id, "PROPOSAL_SUBMITTED", providerId, now))
         notifications.publish(PlatformNotification(request.customerId, "PROPOSAL_RECEIVED", "Proposal received",
             "A provider submitted a proposal for your service request.", "PROPOSAL", proposal.id))
@@ -230,6 +240,9 @@ class ProposalService(
         val now = clock.instant()
         val saved = proposals.save(proposal.copy(status = ProposalStatus.WITHDRAWN, updatedAt = now, withdrawnAt = now))
         activities.save(MarketplaceActivityEvent(UUID.randomUUID(), "PROPOSAL", saved.id, "PROPOSAL_WITHDRAWN", providerId, now))
+        val request = requests.findById(saved.requestId) ?: throw RequestNotFoundException()
+        notifications.publish(PlatformNotification(request.customerId, "PROPOSAL_WITHDRAWN", "Proposal withdrawn",
+            "A provider withdrew their proposal.", "PROPOSAL", saved.id))
         return saved
     }
 

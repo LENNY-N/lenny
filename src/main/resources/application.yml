@@ -62,6 +62,8 @@ springdoc:
   writer-with-order-by-keys: true
 
 platform:
+  messaging:
+    encryption-key-base64: ${MESSAGE_ENCRYPTION_KEY_BASE64:}
   security:
     issuer: skilled-services-platform
     access-token-ttl: PT15M

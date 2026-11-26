@@ -9,6 +9,7 @@ import com.skilledservices.platform.shared.events.PlatformNotificationPort
 import com.skilledservices.platform.shared.events.MarketplaceInteractionPolicy
 import com.skilledservices.platform.shared.events.PlatformAuditCommand
 import com.skilledservices.platform.shared.events.PlatformAuditPort
+import com.skilledservices.platform.shared.events.ProposalConversationPort
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -24,13 +25,14 @@ data class MarketplaceRelationship(
 )
 
 interface MarketplaceRelationshipQuery {
+    fun forProposal(proposalId: UUID, participantId: UUID): MarketplaceRelationship?
     fun forRequest(requestId: UUID, participantId: UUID, counterpartId: UUID? = null): MarketplaceRelationship?
     fun forBooking(bookingId: UUID, participantId: UUID): MarketplaceRelationship?
     fun hasRelationship(firstId: UUID, secondId: UUID): Boolean
     fun contextMatches(type: RelatedEntityType, id: UUID, firstId: UUID, secondId: UUID): Boolean
 }
 
-data class CreateConversationCommand(val requestId: UUID?, val bookingId: UUID?, val counterpartAccountId: UUID?)
+data class CreateConversationCommand(val requestId: UUID?, val bookingId: UUID?, val counterpartAccountId: UUID?, val proposalId: UUID? = null)
 data class SendMessageCommand(val body: String)
 data class CreateBlockCommand(val blockedAccountId: UUID, val reason: BlockReason?)
 data class CreateReportCommand(
@@ -67,25 +69,34 @@ class ConversationService(
     private val relationships: MarketplaceRelationshipQuery,
     private val notifications: PlatformNotificationPort,
     private val clock: Clock,
-) {
+) : ProposalConversationPort {
     @Transactional
     fun create(accountId: UUID, command: CreateConversationCommand): Conversation {
-        if ((command.requestId == null) == (command.bookingId == null)) throw ConversationRelationshipRequiredException()
-        val relationship = command.bookingId?.let { relationships.forBooking(it, accountId) }
+        if (listOfNotNull(command.requestId, command.bookingId, command.proposalId).size != 1) throw ConversationRelationshipRequiredException()
+        val relationship = command.proposalId?.let { relationships.forProposal(it, accountId) ?: throw ConversationNotFoundException() }
+            ?: command.bookingId?.let { relationships.forBooking(it, accountId) }
             ?: command.requestId?.let { relationships.forRequest(it, accountId, command.counterpartAccountId) }
             ?: throw ConversationRelationshipRequiredException()
         if (blocks.existsEitherDirection(relationship.customerId, relationship.providerId)) throw InteractionBlockedException()
-        command.bookingId?.let { conversations.findByBookingId(it) }?.let { return it }
-        conversations.findByRequestAndParticipants(relationship.requestId, relationship.customerId, relationship.providerId)?.let { return it }
+        return open(relationship)
+    }
+
+    @Transactional
+    override fun openForProposal(requestId: UUID, customerId: UUID, providerId: UUID) {
+        open(MarketplaceRelationship(requestId, null, customerId, providerId))
+    }
+
+    private fun open(relationship: MarketplaceRelationship): Conversation {
+        val (requestId, bookingId, customerId, providerId) = relationship
         val now = clock.instant()
-        return try {
-            conversations.save(Conversation(UUID.randomUUID(), relationship.requestId, relationship.bookingId,
-                relationship.customerId, relationship.providerId, ConversationState.ACTIVE, now, now))
-        } catch (_: DataIntegrityViolationException) {
-            command.bookingId?.let(conversations::findByBookingId)
-                ?: conversations.findByRequestAndParticipants(relationship.requestId, relationship.customerId, relationship.providerId)
-                ?: throw ConversationRelationshipRequiredException()
-        }
+        conversations.insertIfAbsent(Conversation(UUID.randomUUID(), requestId, bookingId,
+            customerId, providerId, ConversationState.ACTIVE, now, now))
+        val conversation = bookingId?.let(conversations::findByBookingId)
+            ?: conversations.findByRequestAndParticipants(requestId, customerId, providerId)
+            ?: throw ConversationRelationshipRequiredException()
+        if (bookingId == null || conversation.bookingId != null) return conversation
+        val locked = conversations.findByIdForUpdate(conversation.id) ?: throw ConversationNotFoundException()
+        return if (locked.bookingId == null) conversations.save(locked.copy(bookingId = bookingId)) else locked
     }
 
     @Transactional(readOnly = true)

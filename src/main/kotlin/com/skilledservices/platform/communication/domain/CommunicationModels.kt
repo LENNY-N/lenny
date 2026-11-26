@@ -103,6 +103,7 @@ data class PlatformAuditEvent(
 
 interface ConversationStore {
     fun save(conversation: Conversation): Conversation
+    fun insertIfAbsent(conversation: Conversation)
     fun findById(id: UUID): Conversation?
     fun findByIdForUpdate(id: UUID): Conversation?
     fun findByBookingId(bookingId: UUID): Conversation?

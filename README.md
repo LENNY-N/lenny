@@ -36,7 +36,7 @@ For the complete containerized backend and PostgreSQL stack:
 
 The scripts update from `main`, generate private local secrets, rebuild the image, run Flyway, and wait for the API at `http://localhost:8082`. See [Docker setup for mobile developers](docs/DOCKER_LOCAL.md) for emulator, simulator, and physical-device URLs.
 
-To run the API directly on the host instead:
+To run the API directly on the host, set `MESSAGE_ENCRYPTION_KEY_BASE64` in your environment to a persistent Base64-encoded 32-byte key. You can generate it with `openssl rand -base64 32`. Keep the same key across restarts of this database.
 
 ```powershell
 Copy-Item .env.example .env

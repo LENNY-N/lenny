@@ -75,6 +75,7 @@ data class Proposal(
     val updatedAt: Instant,
     val withdrawnAt: Instant?,
     val rejectedAt: Instant?,
+    val weeklyOccurrences: Int = 1,
 )
 
 interface ProposalStore {

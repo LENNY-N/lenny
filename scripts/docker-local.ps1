@@ -83,6 +83,13 @@ try {
     if (-not (Test-Path -LiteralPath $envFile)) {
         New-LocalEnvironmentFile
     }
+    if (-not (Select-String -LiteralPath $envFile -Pattern '^MESSAGE_ENCRYPTION_KEY_BASE64=' -Quiet)) {
+        $messageKeyBytes = New-Object byte[] 32
+        $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $random.GetBytes($messageKeyBytes) } finally { $random.Dispose() }
+        $messageKey = [Convert]::ToBase64String($messageKeyBytes)
+        [IO.File]::AppendAllText($envFile, "`nMESSAGE_ENCRYPTION_KEY_BASE64=$messageKey`n")
+    }
 
     $compose = @("compose", "--file", $composeFile, "--env-file", $envFile)
     Invoke-Checked "docker" ($compose + @("config", "--quiet"))

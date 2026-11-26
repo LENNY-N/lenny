@@ -27,6 +27,17 @@ interface ServiceCategoryStore {
     fun existsByParentAndNameEn(parentId: UUID?, normalizedNameEn: String, excludingId: UUID? = null): Boolean
 }
 
+private val recurringServiceCategories = setOf(
+    UUID.fromString("10000000-0000-4000-8000-000000000003"),
+    UUID.fromString("10000000-0000-4000-8000-000000000009"),
+)
+
+fun ServiceCategoryStore.supportsWeeklySessions(categoryId: UUID): Boolean {
+    val category = findById(categoryId) ?: return false
+    val root = category.parentId?.let(::findById) ?: category
+    return root.id in recurringServiceCategories || root.nameEn.trim().lowercase() in setOf("tutoring", "house cleaning")
+}
+
 interface ProviderCategoryStore {
     fun replace(providerId: UUID, assignments: List<ProviderCategoryAssignment>): List<ProviderCategoryAssignment>
     fun findByProviderId(providerId: UUID): List<ProviderCategoryAssignment>

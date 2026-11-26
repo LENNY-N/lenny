@@ -64,6 +64,9 @@ data class CustomerProfileResponse(
     val accountId: UUID,
     val fullName: String,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    val averageRating: Double?,
+    val reviewCount: Long,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
     val email: String?,
     val emailVerified: Boolean,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
@@ -243,6 +246,8 @@ internal fun ProviderAvailabilityRequest.toCommand() = ProviderAvailabilityComma
 internal fun CustomerProfileView.toResponse() = CustomerProfileResponse(
     accountId = profile.accountId,
     fullName = profile.fullName,
+    averageRating = rating.averageRating,
+    reviewCount = rating.reviewCount,
     email = contact.email,
     emailVerified = contact.emailVerified,
     phone = contact.phone,

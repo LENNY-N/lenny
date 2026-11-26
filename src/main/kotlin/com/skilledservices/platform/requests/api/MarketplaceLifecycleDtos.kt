@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.DecimalMin
 import jakarta.validation.constraints.Digits
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Size
 import java.math.BigDecimal
 import java.time.Instant
@@ -68,6 +70,9 @@ data class SubmitProposalRequest(
     @field:NotBlank @field:Size(min = 2, max = 500) val expectedTimeline: String,
     @field:NotBlank @field:Size(min = 10, max = 4000) val providerMessage: String,
     @field:Size(max = 2000) val conditions: String? = null,
+    @field:Min(1) @field:Max(12)
+    @field:Schema(description = "Number of weekly sessions the proposed total price covers", defaultValue = "1", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    val weeklyOccurrences: Int = 1,
 )
 
 data class ProposalResponse(
@@ -83,6 +88,7 @@ data class ProposalResponse(
     val updatedAt: Instant,
     val withdrawnAt: Instant?,
     val rejectedAt: Instant?,
+    val weeklyOccurrences: Int,
 )
 
 data class ProviderProposalSummary(val id: UUID, val status: ProposalStatus)
@@ -116,9 +122,9 @@ internal fun ProviderJobDetails.toResponse() = ProviderJobResponse(
     myProposal?.toProviderSummary(),
 )
 internal fun DirectInvitation.toStateResponse() = InvitationStateResponse(id, requestId, status, updatedAt)
-internal fun SubmitProposalRequest.toCommand() = SubmitProposalCommand(proposedPrice, expectedTimeline, providerMessage, conditions)
+internal fun SubmitProposalRequest.toCommand() = SubmitProposalCommand(proposedPrice, expectedTimeline, providerMessage, conditions, weeklyOccurrences)
 internal fun Proposal.toResponse() = ProposalResponse(id, requestId, providerId, proposedPrice, expectedTimeline, providerMessage,
-    conditions, status, createdAt, updatedAt, withdrawnAt, rejectedAt)
+    conditions, status, createdAt, updatedAt, withdrawnAt, rejectedAt, weeklyOccurrences)
 internal fun CustomerProposalDetails.toResponse() = CustomerProposalResponse(
     proposal.toResponse(),
     provider?.let {

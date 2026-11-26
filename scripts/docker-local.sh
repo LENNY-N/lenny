@@ -85,6 +85,12 @@ if [[ ! -f "$env_file" ]]; then
   echo "Created private local configuration at .env.docker.local"
 fi
 
+if ! grep -q '^MESSAGE_ENCRYPTION_KEY_BASE64=' "$env_file"; then
+  umask 077
+  message_key="$(dd if=/dev/urandom bs=32 count=1 2>/dev/null | base64 | tr -d '\r\n')"
+  printf '\n%s\n' "MESSAGE_ENCRYPTION_KEY_BASE64=$message_key" >> "$env_file"
+fi
+
 compose=(docker compose --file "$compose_file" --env-file "$env_file")
 "${compose[@]}" config --quiet
 

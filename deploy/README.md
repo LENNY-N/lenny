@@ -10,6 +10,8 @@ Set DB_PASSWORD for the Compose PostgreSQL service and supply Supabase S3 storag
 
 The OTP delivery settings are stored in GitHub Actions repository secrets. Set `BREVO_API_KEY`, `BREVO_FROM_EMAIL` (a sender verified in Brevo), `TERA_SMS_API_KEY` and `TERA_SMS_DEVICE_ID`. `BREVO_FROM_NAME` defaults to `Lenny`. The workflow writes these settings to a private `.env.otp` on the server and exports them before running Compose. `SMS_PROVIDER=tera` selects the adapter that uses the configured TextBee URL.
 
+Set the GitHub Actions secret `MESSAGE_ENCRYPTION_KEY_BASE64` before deploying encrypted messaging. Generate a dedicated 32-byte key with `openssl rand -base64 32` and retain it securely for this database. The backend encrypts existing chat messages during startup and new messages as they are written. Keep the same key across restarts to preserve access to existing messages.
+
 GitHub Actions variables: SSH_HOST (DEV or PROD), DEV, PROD, SSH_USERNAME, SSH_PORT, FOLDER_BACKEND (relative to the SSH user's home). Secrets: SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS (verified out of band).
 
 ## Server preparation

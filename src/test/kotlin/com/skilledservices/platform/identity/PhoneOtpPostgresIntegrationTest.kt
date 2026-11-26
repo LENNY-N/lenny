@@ -52,20 +52,21 @@ class PhoneOtpPostgresIntegrationTest {
     }
 
     @Test
-    fun `seeded Addis service catalog exposes eight practical roots and their subcategories`() {
+    fun `seeded Addis service catalog includes tutoring and preserves the existing subcategories`() {
         mockMvc.get("/api/v1/categories")
             .andExpect {
                 status { isOk() }
-                jsonPath("$", hasSize<Any>(8))
+                jsonPath("$", hasSize<Any>(9))
                 jsonPath("$[*].name.en") {
                     value(
                         containsInAnyOrder(
                             "Plumbing", "Electrical", "House Cleaning", "Carpentry", "Painting",
-                            "Appliance Repair", "Air Conditioning/Refrigeration", "General Maintenance",
+                            "Appliance Repair", "Air Conditioning/Refrigeration", "General Maintenance", "Tutoring",
                         ),
                     )
                 }
-                jsonPath("$[*].subcategories", org.hamcrest.Matchers.everyItem(hasSize<Any>(3)))
+                jsonPath("$[?(@.name.en != 'Tutoring')].subcategories", org.hamcrest.Matchers.everyItem(hasSize<Any>(3)))
+                jsonPath("$[?(@.name.en == 'Tutoring')].name.am") { value(org.hamcrest.Matchers.contains("የግል ትምህርት")) }
                 jsonPath("$[?(@.name.en == 'Plumbing')].name.am") { value(org.hamcrest.Matchers.contains("የቧንቧ ሥራ")) }
             }
     }

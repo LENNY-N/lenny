@@ -25,7 +25,8 @@ class RequestsBookingSelectionAdapter(
         if (request.status !in setOf(ServiceRequestStatus.OPEN, ServiceRequestStatus.PROVIDER_SELECTED)) throw ProposalNotAcceptableException()
         if (proposal.status !in setOf(ProposalStatus.PENDING, ProposalStatus.ACCEPTED)) throw ProposalNotAcceptableException()
         if (!providerEligibility.isEligibleFor(proposal.providerId, request)) throw ProviderNotEligibleException()
-        return BookingSelection(proposal.id, request.id, request.customerId, proposal.providerId, proposal.proposedPrice, request.status.name, proposal.status.name)
+        return BookingSelection(proposal.id, request.id, request.customerId, proposal.providerId,
+            proposal.proposedPrice, request.status.name, proposal.status.name, proposal.weeklyOccurrences)
     }
 
     override fun finalizeSelection(selection: BookingSelection, bookingId: UUID, occurredAt: Instant) {

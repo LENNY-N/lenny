@@ -1,6 +1,8 @@
 package com.skilledservices.platform.communication
 
 import com.jayway.jsonpath.JsonPath
+import com.skilledservices.platform.communication.infrastructure.persistence.LegacyMessageEncryption
+import com.skilledservices.platform.communication.infrastructure.persistence.MessageEncryption
 import com.skilledservices.platform.identity.domain.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -22,6 +24,9 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import javax.crypto.AEADBadTagException
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -31,6 +36,30 @@ class CommunicationSupportPostgresIntegrationTest {
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var accounts: AccountStore
     @Autowired lateinit var tokens: AccessTokenPort
+    @Autowired lateinit var legacyMessageEncryption: LegacyMessageEncryption
+    @Autowired lateinit var messageEncryption: MessageEncryption
+
+    @Test
+    fun `legacy messages are backfilled and ciphertext is authenticated to each message`() {
+        val fixture = directFixture()
+        val response = mockMvc.post("/api/v1/me/conversations") {
+            bearer(fixture.provider); json("""{"requestId":"${fixture.request}"}""")
+        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        val conversationId = UUID.fromString(JsonPath.read(response, "$.id"))
+        val messageId = UUID.randomUUID()
+        val body = "A message stored before encryption."
+        jdbc.update("insert into messages (id, conversation_id, sender_account_id, body, sent_at) values (?, ?, ?, ?, now())",
+            messageId, conversationId, fixture.provider, body)
+        legacyMessageEncryption.encryptExistingMessages()
+        val encrypted = jdbc.queryForObject("select encrypted_body from messages where id=?", ByteArray::class.java, messageId)!!
+        assertFalse(encrypted.contentEquals(messageEncryption.encrypt(messageId, conversationId, body)))
+        assertFailsWith<AEADBadTagException> { messageEncryption.decrypt(UUID.randomUUID(), conversationId, encrypted) }
+        legacyMessageEncryption.encryptExistingMessages()
+        assertEquals(body, messageEncryption.decrypt(messageId, conversationId, encrypted))
+        assertEquals(null, jdbc.queryForObject("select body from messages where id=?", String::class.java, messageId))
+        mockMvc.get("/api/v1/me/conversations/$conversationId/messages") { bearer(fixture.customer) }
+            .andExpect { status { isOk() }; jsonPath("$.items[0].body") { value(body) } }
+    }
 
     @Test
     fun `relationship scoped messaging is private paginated readable and blocked without deleting history`() {

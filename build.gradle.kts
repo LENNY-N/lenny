@@ -72,4 +72,6 @@ tasks.withType<Test> {
     useJUnitPlatform()
     val ephemeralSecret = ByteArray(48).also(SecureRandom()::nextBytes)
     systemProperty("platform.security.jwt-secret-base64", Base64.getEncoder().encodeToString(ephemeralSecret))
+    val ephemeralMessageKey = ByteArray(32).also(SecureRandom()::nextBytes)
+    systemProperty("platform.messaging.encryption-key-base64", Base64.getEncoder().encodeToString(ephemeralMessageKey))
 }

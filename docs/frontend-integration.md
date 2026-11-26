@@ -304,6 +304,8 @@ One Proposal is permitted per provider/request. A `PENDING` Proposal may become 
 
 The customer confirms a provider by calling `POST /customers/me/proposals/{proposalId}/accept` with an ISO-8601 offset-aware `scheduledStart`. The backend reserves one hour for availability and conflict checks when the optional `scheduledEnd` is omitted. The reservation end represents a scheduling window rather than the service completion time. The backend derives the customer, provider, request, and statuses.
 
+For tutoring and house cleaning, the provider can submit a total price for 2 to 12 weekly sessions by setting `weeklyOccurrences` on the proposal. The customer chooses the first start time at acceptance. An optional `weeklyOccurrences` in the acceptance payload must match the quote. Booking responses include `sessions` with every scheduled start and end. The backend reserves all sessions for the same day and local time each week. Cancellation, completion, and reviews apply to the whole series.
+
 For a job posting or direct invitation, continue sending `generalArea` and supply `exactLocation`, an HTTPS Google Maps `locationUrl`, or both. A draft update can replace the link or clear it with an empty string if an address remains. The customer request and booking responses return the saved location fields when present. For confirmed bookings, the selected provider can use `locationUrl` for Open location. The provider job feed and invitation responses contain only the general area.
 
 The response is a `CONFIRMED` Booking. The operation is atomic and rechecks both accounts, marketplace eligibility, category relationship, current weekly availability, and existing Booking conflicts. Intervals are half-open, so `10:00–11:00` may be followed by `11:00–12:00`. A repeated successful request for the same Proposal returns the same Booking; disable double taps for UX, but do not depend on the UI for correctness.
@@ -332,7 +334,9 @@ Additional stable errors include `POSTING_FEE_NOT_REQUIRED`, `POSTING_FEE_ALREAD
 
 ## Communication and notifications
 
-Open a conversation with `POST /me/conversations` using either `bookingId`, or `requestId` plus `counterpartAccountId` when a Job Posting still has multiple provider relationships. Then use `/me/conversations/{id}/messages` and `/read`. Conversation/message payloads intentionally omit exact location and phone data; after confirmation retrieve permitted contact/location only from the selected-provider Booking endpoint.
+Submitting a proposal creates a conversation for the customer and that provider. For a Message button on the proposal, call `POST /me/conversations` with `{"proposalId":"…"}` to open the thread. Existing request- and booking-based calls still work, including reopening the same thread after booking. Use `/me/conversations/{id}/messages` and `/read` for sending, reading, and read receipts. The backend authenticates participants and encrypts message bodies in PostgreSQL with AES-256-GCM. The API returns decrypted messages to participants over HTTPS.
+
+Use `GET /me/notifications` for in-app notifications. Marketplace events include invitation received, accepted, declined, withdrawn, and unavailable; proposal received, rejected, and withdrawn; and booking confirmed, started, completed, and cancelled. Message notifications omit the message text and link to the conversation.
 
 Poll `GET /me/notifications?unreadOnly=true&page=0&size=20`. Mark one with `POST /me/notifications/{id}/read` or all with `/read-all`. Notification text is a safe UI hint; use `relatedEntityType`/`relatedEntityId` to navigate and then fetch the authoritative resource.
 
@@ -352,6 +356,8 @@ After a Booking reaches `COMPLETED`, show exactly one submission action to each 
 
 - Customer: `POST /customers/me/bookings/{bookingId}/provider-feedback`
 - Provider: `POST /providers/me/bookings/{bookingId}/customer-feedback`
+
+Customer ratings describe ease of working with the customer. The customer's own profile and the provider-accessible customer profile return `averageRating` and `reviewCount`. Provider profiles return their service rating, and `GET /providers/{providerId}/reviews` lists visible reviews.
 
 Send `rating` from 1–5 and an optional `comment`. Treat duplicate and non-completed responses as business conflicts; disabling a double tap is useful UX but the backend uniqueness constraint is authoritative. Public reviews come from `GET /providers/{providerId}/reviews` and use a privacy-safe reviewer label. Only visible customer-to-provider feedback affects provider discovery.
 

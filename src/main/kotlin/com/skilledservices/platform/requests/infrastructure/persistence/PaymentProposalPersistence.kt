@@ -49,6 +49,7 @@ class ProposalEntity(
     @Column(name = "updated_at", nullable = false) var updatedAt: Instant,
     @Column(name = "withdrawn_at") var withdrawnAt: Instant?,
     @Column(name = "rejected_at") var rejectedAt: Instant?,
+    @Column(name = "weekly_occurrences", nullable = false) var weeklyOccurrences: Int,
 )
 
 @Entity
@@ -129,6 +130,6 @@ class JpaMarketplaceActivityStore(private val repository: MarketplaceActivityJpa
 
 private fun PostingFeeTransactionEntity.toDomain() = PostingFeeTransaction(id, requestId, customerId, amount, currency, status, providerIdentifier, providerReferenceId, providerEventId, idempotencyKey, failureCode, createdAt, updatedAt, verifiedAt)
 private fun PostingFeeTransaction.toEntity() = PostingFeeTransactionEntity(id, requestId, customerId, amount, currency, status, providerIdentifier, providerReferenceId, providerEventId, idempotencyKey, failureCode, createdAt, updatedAt, verifiedAt)
-private fun ProposalEntity.toDomain() = Proposal(id, requestId, providerId, proposedPrice, expectedTimeline, providerMessage, conditions, status, createdAt, updatedAt, withdrawnAt, rejectedAt)
-private fun Proposal.toEntity() = ProposalEntity(id, requestId, providerId, proposedPrice, expectedTimeline, providerMessage, conditions, status, createdAt, updatedAt, withdrawnAt, rejectedAt)
+private fun ProposalEntity.toDomain() = Proposal(id, requestId, providerId, proposedPrice, expectedTimeline, providerMessage, conditions, status, createdAt, updatedAt, withdrawnAt, rejectedAt, weeklyOccurrences)
+private fun Proposal.toEntity() = ProposalEntity(id, requestId, providerId, proposedPrice, expectedTimeline, providerMessage, conditions, status, createdAt, updatedAt, withdrawnAt, rejectedAt, weeklyOccurrences)
 private fun MarketplaceActivityEvent.toEntity() = MarketplaceActivityEntity(id, aggregateType, aggregateId, eventType, actorId, occurredAt)

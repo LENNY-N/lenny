@@ -74,8 +74,12 @@ data class BookingStatusHistory(
     val reason: String?,
 )
 
+data class BookingSession(val scheduledStart: Instant, val scheduledEnd: Instant)
+
 interface BookingStore {
     fun save(booking: Booking): Booking
+    fun saveAdditionalSessions(bookingId: UUID, sessions: List<BookingSession>)
+    fun findAdditionalSessions(bookingId: UUID): List<BookingSession>
     fun findById(id: UUID): Booking?
     fun findByIdForUpdate(id: UUID): Booking?
     fun findByRequestId(requestId: UUID): Booking?
@@ -98,6 +102,7 @@ data class BookingSelection(
     val proposedPrice: BigDecimal,
     val requestStatus: String,
     val proposalStatus: String,
+    val weeklyOccurrences: Int,
 )
 
 data class BookingRequestSnapshot(
@@ -120,6 +125,7 @@ open class BookingException(val code: String, message: String) : RuntimeExceptio
 class ProposalNotAcceptableException : BookingException("PROPOSAL_NOT_ACCEPTABLE", "Proposal cannot be accepted")
 class RequestAlreadyHasBookingException : BookingException("REQUEST_ALREADY_HAS_BOOKING", "Service request already has a Booking")
 class BookingScheduleInvalidException : BookingException("BOOKING_SCHEDULE_INVALID", "Booking start must be before end")
+class BookingRecurrenceInvalidException(message: String) : BookingException("BOOKING_RECURRENCE_INVALID", message)
 class ProviderNotAvailableException : BookingException("PROVIDER_NOT_AVAILABLE", "Provider is not available for the requested interval")
 class BookingScheduleConflictException : BookingException("BOOKING_SCHEDULE_CONFLICT", "Provider already has a blocking Booking in this interval")
 class BookingNotFoundException : BookingException("BOOKING_NOT_FOUND", "Booking was not found")

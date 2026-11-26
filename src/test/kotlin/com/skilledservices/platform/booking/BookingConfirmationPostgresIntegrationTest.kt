@@ -190,6 +190,7 @@ class BookingConfirmationPostgresIntegrationTest {
         }.andReturn().response.contentAsString
         val direct = UUID.fromString(JsonPath.read(directResponse, "$.id"))
         val invitation = jdbc.queryForObject("select id from invitations where request_id = ?", UUID::class.java, direct)
+        assertNotification(provider, "INVITATION_RECEIVED", invitation.toString())
         mockMvc.get("/api/v1/providers/me/invitations") { bearer(access(provider)) }.andExpect {
             status { isOk() }
             jsonPath("$.items[0].title") { value(title) }
@@ -203,12 +204,46 @@ class BookingConfirmationPostgresIntegrationTest {
         }
         mockMvc.post("/api/v1/providers/me/invitations/$invitation/accept") { bearer(access(provider)) }
             .andExpect { status { isOk() } }
-        val proposal = createProposal(direct, provider)
+        val submitted = mockMvc.post("/api/v1/providers/me/requests/$direct/proposals") {
+            bearer(access(provider)); contentType = MediaType.APPLICATION_JSON
+            content = """{"proposedPrice":1200,"expectedTimeline":"Two hours","providerMessage":"I can replace the valve."}"""
+        }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+        val proposal = UUID.fromString(JsonPath.read(submitted, "$.id"))
+        assertNotification(customer, "PROPOSAL_RECEIVED", proposal.toString())
+        val conversation = jdbc.queryForObject("select id from conversations where request_id = ?", UUID::class.java, direct)
+        for (participant in listOf(customer, provider)) {
+            mockMvc.post("/api/v1/me/conversations") {
+                bearer(access(participant)); contentType = MediaType.APPLICATION_JSON
+                content = """{"proposalId":"$proposal"}"""
+            }.andExpect { status { isCreated() }; jsonPath("$.id") { value(conversation.toString()) } }
+        }
+        mockMvc.post("/api/v1/me/conversations/$conversation/messages") {
+            bearer(access(provider)); contentType = MediaType.APPLICATION_JSON
+            content = """{"body":"Does the valve have a shutoff handle?"}"""
+        }.andExpect { status { isCreated() } }
+        mockMvc.get("/api/v1/me/conversations/$conversation/messages") { bearer(access(customer)) }
+            .andExpect { status { isOk() }; jsonPath("$.items[0].body") { value("Does the valve have a shutoff handle?") } }
+        mockMvc.post("/api/v1/me/conversations/$conversation/messages") {
+            bearer(access(customer)); contentType = MediaType.APPLICATION_JSON
+            content = """{"body":"Yes, there is a handle."}"""
+        }.andExpect { status { isCreated() } }
+        mockMvc.get("/api/v1/me/conversations/$conversation/messages") { bearer(access(provider)) }
+            .andExpect { status { isOk() }; jsonPath("$.items[0].body") { value("Yes, there is a handle.") } }
+        assertEquals(2, jdbc.queryForObject("select count(*)::int from messages where conversation_id=? and body is null and encrypted_body is not null", Int::class.java, conversation))
         val interval = intervalFor(provider, 11, 12)
         val confirmed = accept(customer, proposal, interval)
         val bookingId = JsonPath.read<String>(confirmed, "$.id")
         assertEquals("CONFIRMED", JsonPath.read<String>(confirmed, "$.status"))
         assertEquals(locationUrl, JsonPath.read<String>(confirmed, "$.locationUrl"))
+        assertNotification(provider, "BOOKING_CONFIRMED", bookingId)
+        mockMvc.post("/api/v1/me/conversations") {
+            bearer(access(customer)); contentType = MediaType.APPLICATION_JSON
+            content = """{"bookingId":"$bookingId"}"""
+        }.andExpect { status { isCreated() }; jsonPath("$.id") { value(conversation.toString()) }; jsonPath("$.bookingId") { value(bookingId) } }
+        repeat(2) {
+            mockMvc.post("/api/v1/providers/me/bookings/$bookingId/start") { bearer(access(provider)) }.andExpect { status { isOk() } }
+        }
+        assertNotification(customer, "BOOKING_STARTED", bookingId)
         mockMvc.get("/api/v1/providers/me/bookings?current=true") { bearer(access(provider)) }.andExpect {
             status { isOk() }
             jsonPath("$.items[0].title") { value(title) }
@@ -221,6 +256,10 @@ class BookingConfirmationPostgresIntegrationTest {
             jsonPath("$.exactLocation") { doesNotExist() }
         }
         val unrelatedProvider = createProvider(fixture)
+        mockMvc.post("/api/v1/me/conversations") {
+            bearer(access(unrelatedProvider)); contentType = MediaType.APPLICATION_JSON
+            content = """{"proposalId":"$proposal"}"""
+        }.andExpect { status { isNotFound() } }
         mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(unrelatedProvider)) }
             .andExpect { status { isForbidden() } }
 
@@ -238,11 +277,65 @@ class BookingConfirmationPostgresIntegrationTest {
             bookingService.confirm(createCustomer(fixture.admin), proposal, ConfirmBookingCommand(interval.first, interval.second))
         }
         mockMvc.delete("/api/v1/me") { bearer(access(customer)) }.andExpect { status { isNoContent() } }
+        assertEquals(1, jdbc.queryForObject("select count(*)::int from messages where conversation_id=? and body='[Removed]' and encrypted_body is null", Int::class.java, conversation))
         mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(provider)) }.andExpect {
             status { isOk() }
             jsonPath("$.locationUrl") { doesNotExist() }
             jsonPath("$.exactLocation") { value("[Removed]") }
         }
+    }
+
+    @Test
+    fun `weekly tutoring and cleaning reserve every session atomically and cancellation releases the series`() {
+        val admin = fixture()
+        val sessionCategories = listOf("10000000-0000-4000-8000-000000000003", "10000000-0000-4000-8000-000000000009")
+        for (categoryId in sessionCategories.map(UUID::fromString)) {
+            val customer = createCustomer(admin.admin)
+            val provider = createProvider(Fixture(admin.admin, categoryId))
+            val request = createRequest(customer, categoryId, "JOB_POSTING", null)
+            val submitted = mockMvc.post("/api/v1/providers/me/requests/$request/proposals") {
+                bearer(access(provider)); contentType = MediaType.APPLICATION_JSON
+                content = """{"proposedPrice":1200,"expectedTimeline":"Three weeks","providerMessage":"I can provide three weekly sessions.","weeklyOccurrences":3}"""
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.weeklyOccurrences") { value(3) }
+            }.andReturn().response.contentAsString
+            val proposal = UUID.fromString(JsonPath.read(submitted, "$.id"))
+            val (start, end) = intervalFor(provider, 9, 10)
+            val otherCustomer = createCustomer(admin.admin)
+            val otherRequest = createRequest(otherCustomer, categoryId, "JOB_POSTING", null)
+            val otherProposal = createProposal(otherRequest, provider)
+            val conflict = bookingService.confirm(otherCustomer, otherProposal, ConfirmBookingCommand(start.plusWeeks(1), end.plusWeeks(1)))
+            fun confirmSeries(occurrences: Int? = null) = mockMvc.post("/api/v1/customers/me/proposals/$proposal/accept") {
+                bearer(access(customer)); contentType = MediaType.APPLICATION_JSON
+                val countField = occurrences?.let { ""","weeklyOccurrences":$it""" }.orEmpty()
+                content = """{"scheduledStart":"$start"$countField}"""
+            }
+            confirmSeries(2).andExpect { status { isBadRequest() }; jsonPath("$.code") { value("BOOKING_RECURRENCE_INVALID") } }
+            confirmSeries().andExpect { status { isConflict() }; jsonPath("$.code") { value("BOOKING_SCHEDULE_CONFLICT") } }
+            assertEquals(0, jdbc.queryForObject("select count(*)::int from bookings where request_id=?", Int::class.java, request))
+            bookingService.cancelCustomer(otherCustomer, conflict.booking.id, com.skilledservices.platform.booking.application.CancelBookingCommand(null))
+            val response = confirmSeries().andExpect {
+                status { isOk() }
+                jsonPath("$.sessions.length()") { value(3) }
+                jsonPath("$.sessions[2].scheduledStart") { value(start.plusWeeks(2).toInstant().toString()) }
+                jsonPath("$.sessions[2].scheduledEnd") { value(end.plusWeeks(2).toInstant().toString()) }
+            }.andReturn().response.contentAsString
+            val bookingId = JsonPath.read<String>(response, "$.id")
+            confirmSeries(3).andExpect { status { isOk() }; jsonPath("$.id") { value(bookingId) } }
+            mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(provider)) }
+                .andExpect { status { isOk() }; jsonPath("$.sessions.length()") { value(3) } }
+            assertTrue(bookingService.hasBlockingConflict(provider, start.plusWeeks(2).toInstant(), end.plusWeeks(2).toInstant()))
+            bookingService.cancelCustomer(customer, UUID.fromString(bookingId), com.skilledservices.platform.booking.application.CancelBookingCommand(null))
+            assertFalse(bookingService.hasBlockingConflict(provider, start.plusWeeks(2).toInstant(), end.plusWeeks(2).toInstant()))
+        }
+        val customer = createCustomer(admin.admin)
+        val provider = createProvider(admin)
+        val request = createRequest(customer, admin.category, "JOB_POSTING", null)
+        mockMvc.post("/api/v1/providers/me/requests/$request/proposals") {
+            bearer(access(provider)); contentType = MediaType.APPLICATION_JSON
+            content = """{"proposedPrice":1200,"expectedTimeline":"Two weeks","providerMessage":"I can provide two weekly sessions.","weeklyOccurrences":2}"""
+        }.andExpect { status { isBadRequest() } }
     }
 
     @Test
@@ -358,6 +451,11 @@ class BookingConfirmationPostgresIntegrationTest {
             content = """{"rating":5}"""
         }.andExpect { status { isCreated() } }
         mockMvc.get(profileUrl) { bearer(access(winner)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.averageRating") { value(5.0) }
+            jsonPath("$.reviewCount") { value(1) }
+        }
+        mockMvc.get("/api/v1/customers/me/profile") { bearer(access(customer)) }.andExpect {
             status { isOk() }
             jsonPath("$.averageRating") { value(5.0) }
             jsonPath("$.reviewCount") { value(1) }
@@ -499,6 +597,12 @@ class BookingConfirmationPostgresIntegrationTest {
     }.andExpect { status { isOk() } }.andReturn().response.contentAsString
 
     private fun access(id: UUID) = tokens.issue(accounts.findById(id)!!, UUID.randomUUID(), Instant.now()).value
+
+    private fun assertNotification(accountId: UUID, type: String, relatedId: String) {
+        val response = mockMvc.get("/api/v1/me/notifications") { bearer(access(accountId)) }
+            .andExpect { status { isOk() } }.andReturn().response.contentAsString
+        assertEquals(listOf(relatedId), JsonPath.read<List<String>>(response, "$.items[?(@.type == '$type')].relatedEntityId"))
+    }
     private fun org.springframework.test.web.servlet.MockHttpServletRequestDsl.bearer(token: String) { header("Authorization", "Bearer $token") }
 
     companion object {

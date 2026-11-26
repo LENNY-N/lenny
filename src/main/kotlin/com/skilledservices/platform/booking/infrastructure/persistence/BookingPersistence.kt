@@ -9,6 +9,9 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.repository.query.Param
+import org.springframework.jdbc.core.JdbcTemplate
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import org.springframework.stereotype.Repository
 import java.math.BigDecimal
 import java.time.Instant
@@ -70,8 +73,18 @@ interface BookingStatusHistoryJpaRepository : JpaRepository<BookingStatusHistory
 }
 
 @Repository
-class JpaBookingStore(private val repository: BookingJpaRepository) : BookingStore {
+class JpaBookingStore(private val repository: BookingJpaRepository, private val jdbc: JdbcTemplate) : BookingStore {
     override fun save(booking: Booking) = repository.saveAndFlush(booking.toEntity()).toDomain()
+    override fun saveAdditionalSessions(bookingId: UUID, sessions: List<BookingSession>) {
+        if (sessions.isEmpty()) return
+        jdbc.batchUpdate("insert into booking_sessions (booking_id, scheduled_start, scheduled_end) values (?, ?, ?)",
+            sessions.map { arrayOf<Any>(bookingId, it.scheduledStart.atOffset(ZoneOffset.UTC), it.scheduledEnd.atOffset(ZoneOffset.UTC)) })
+    }
+    override fun findAdditionalSessions(bookingId: UUID): List<BookingSession> = jdbc.query(
+        "select scheduled_start, scheduled_end from booking_sessions where booking_id = ? order by scheduled_start",
+        { rs, _ -> BookingSession(rs.getObject("scheduled_start", OffsetDateTime::class.java).toInstant(),
+            rs.getObject("scheduled_end", OffsetDateTime::class.java).toInstant()) }, bookingId,
+    )
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByRequestId(requestId: UUID) = repository.findByRequestId(requestId)?.toDomain()
@@ -87,7 +100,12 @@ class JpaBookingStore(private val repository: BookingJpaRepository) : BookingSto
             ?: repository.findAllByProviderIdOrderByConfirmedAtDescIdDesc(providerId, pageable)
         return PageSlice(result.content.map { it.toDomain() }, result.totalElements)
     }
-    override fun existsBlockingConflict(providerId: UUID, start: Instant, end: Instant) = repository.existsConflict(providerId, start, end)
+    override fun existsBlockingConflict(providerId: UUID, start: Instant, end: Instant): Boolean =
+        repository.existsConflict(providerId, start, end) || jdbc.queryForObject(
+            """select exists(select 1 from booking_sessions s join bookings b on b.id = s.booking_id
+               where b.provider_id = ? and b.status <> 'CANCELLED' and s.scheduled_start < ? and s.scheduled_end > ?)""".trimIndent(),
+            Boolean::class.java, providerId, end.atOffset(ZoneOffset.UTC), start.atOffset(ZoneOffset.UTC),
+        ) == true
 
     override fun findCurrentByProviderId(providerId: UUID, statuses: Set<BookingStatus>, page: Int, size: Int): PageSlice<Booking> {
         if (statuses.isEmpty()) return PageSlice(emptyList(), 0)

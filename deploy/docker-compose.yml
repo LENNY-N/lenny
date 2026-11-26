@@ -34,6 +34,7 @@ services:
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env.server}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.server}
       JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in .env.server}
+      MESSAGE_ENCRYPTION_KEY_BASE64: ${MESSAGE_ENCRYPTION_KEY_BASE64:?Set the message encryption deployment secret}
       BREVO_API_KEY: "${BREVO_API_KEY:-}"
       BREVO_FROM_EMAIL: "${BREVO_FROM_EMAIL:-}"
       BREVO_FROM_NAME: "${BREVO_FROM_NAME:-Lenny}"

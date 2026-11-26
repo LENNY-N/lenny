@@ -38,6 +38,7 @@ jobs:
           BREVO_FROM_NAME: ${{ secrets.BREVO_FROM_NAME }}
           TERA_SMS_API_KEY: ${{ secrets.TERA_SMS_API_KEY }}
           TERA_SMS_DEVICE_ID: ${{ secrets.TERA_SMS_DEVICE_ID }}
+          MESSAGE_ENCRYPTION_KEY_BASE64: ${{ secrets.MESSAGE_ENCRYPTION_KEY_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -49,12 +50,20 @@ jobs:
           cp "${jars[0]}" "$RUNNER_TEMP/lenny-release/app.jar"
           cp deploy/Dockerfile deploy/docker-compose.yml deploy/.env.server "$RUNNER_TEMP/lenny-release/"
           python3 - "$RUNNER_TEMP/lenny-release/.env.otp" <<'PY'
+          import base64
+          import binascii
           import os
           import shlex
           import sys
           from pathlib import Path
 
-          names = ("BREVO_API_KEY", "BREVO_FROM_EMAIL", "BREVO_FROM_NAME", "TERA_SMS_API_KEY", "TERA_SMS_DEVICE_ID")
+          names = ("BREVO_API_KEY", "BREVO_FROM_EMAIL", "BREVO_FROM_NAME", "TERA_SMS_API_KEY", "TERA_SMS_DEVICE_ID", "MESSAGE_ENCRYPTION_KEY_BASE64")
+          try:
+              message_key_length = len(base64.b64decode(os.environ.get("MESSAGE_ENCRYPTION_KEY_BASE64", ""), validate=True))
+          except (binascii.Error, ValueError):
+              message_key_length = 0
+          if message_key_length != 32:
+              raise SystemExit("MESSAGE_ENCRYPTION_KEY_BASE64 must decode to exactly 32 bytes")
           settings = []
           for name in names:
               value = os.environ.get(name) or ("Lenny" if name == "BREVO_FROM_NAME" else "")

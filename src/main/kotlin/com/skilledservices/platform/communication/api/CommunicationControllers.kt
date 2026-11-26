@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*
 import java.time.Instant
 import java.util.UUID
 
-data class CreateConversationRequest(val requestId: UUID? = null, val bookingId: UUID? = null, val counterpartAccountId: UUID? = null)
+data class CreateConversationRequest(val requestId: UUID? = null, val bookingId: UUID? = null, val counterpartAccountId: UUID? = null, val proposalId: UUID? = null)
 data class SendMessageRequest(@field:NotBlank @field:Size(max = 4000) val body: String)
 data class ConversationResponse(val id: UUID, val requestId: UUID?, val bookingId: UUID?, val customerId: UUID,
     val providerId: UUID, val state: ConversationState, val createdAt: Instant, val lastActivityAt: Instant)
@@ -55,7 +55,7 @@ class ConversationController(private val service: ConversationService) {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Open or return a conversation backed by a marketplace relationship")
     fun create(@AuthenticationPrincipal jwt: Jwt, @RequestBody request: CreateConversationRequest) =
-        service.create(jwt.accountId(), CreateConversationCommand(request.requestId, request.bookingId, request.counterpartAccountId)).toResponse()
+        service.create(jwt.accountId(), CreateConversationCommand(request.requestId, request.bookingId, request.counterpartAccountId, request.proposalId)).toResponse()
 
     @GetMapping
     fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int,

@@ -1,5 +1,7 @@
 package com.skilledservices.platform.profiles.application
 
+import com.skilledservices.platform.feedback.domain.CustomerRating
+import com.skilledservices.platform.feedback.domain.CustomerRatingQuery
 import com.skilledservices.platform.identity.application.AccountContactSnapshot
 import com.skilledservices.platform.identity.application.IdentityContactService
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
@@ -32,6 +34,7 @@ data class CustomerProfileView(
     val profile: CustomerProfile,
     val contact: AccountContactSnapshot,
     val setupComplete: Boolean,
+    val rating: CustomerRating,
 )
 
 data class ProviderProfileCommand(
@@ -67,6 +70,7 @@ class ProfileService(
     private val identityAccountQuery: IdentityAccountQuery,
     private val identityContactService: IdentityContactService,
     private val districtCatalog: AddisAbabaDistrictCatalog,
+    private val customerRatings: CustomerRatingQuery,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
@@ -194,7 +198,7 @@ class ProfileService(
     }
 
     private fun CustomerProfile.toView(contact: AccountContactSnapshot): CustomerProfileView =
-        CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact))
+        CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact), customerRatings.ratingForCustomer(accountId))
 
     private fun ProviderProfile.toView(contact: AccountContactSnapshot): ProviderProfileView =
         ProviderProfileView(this, contact, isProviderSetupComplete(this, contact))

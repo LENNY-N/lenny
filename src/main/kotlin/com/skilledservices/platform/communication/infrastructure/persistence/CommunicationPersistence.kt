@@ -34,7 +34,8 @@ class MessageEntity(
     @Id var id: UUID,
     @Column(name = "conversation_id", nullable = false) var conversationId: UUID,
     @Column(name = "sender_account_id", nullable = false) var senderAccountId: UUID,
-    @Column(nullable = false, length = 4000) var body: String,
+    @Column(length = 4000) var body: String?,
+    @Column(name = "encrypted_body") var encryptedBody: ByteArray?,
     @Column(name = "sent_at", nullable = false) var sentAt: Instant,
     @Column(name = "read_at") var readAt: Instant?,
 )
@@ -123,6 +124,13 @@ class PlatformAuditEventEntity(
 )
 
 interface ConversationJpaRepository : JpaRepository<ConversationEntity, UUID> {
+    @Modifying
+    @Query(value = """
+        insert into conversations (id, request_id, booking_id, customer_id, provider_id, state, created_at, last_activity_at)
+        values (:id, :requestId, :bookingId, :customerId, :providerId, 'ACTIVE', :now, :now)
+        on conflict do nothing
+    """, nativeQuery = true)
+    fun insertIfAbsent(id: UUID, requestId: UUID?, bookingId: UUID?, customerId: UUID, providerId: UUID, now: Instant): Int
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from ConversationEntity c where c.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): ConversationEntity?
@@ -183,6 +191,9 @@ interface PlatformAuditJpaRepository : JpaRepository<PlatformAuditEventEntity, U
 @Repository
 class JpaConversationStore(private val repository: ConversationJpaRepository) : ConversationStore {
     override fun save(conversation: Conversation) = repository.saveAndFlush(conversation.toEntity()).toDomain()
+    override fun insertIfAbsent(conversation: Conversation) {
+        with(conversation) { repository.insertIfAbsent(id, requestId, bookingId, customerId, providerId, createdAt) }
+    }
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByBookingId(bookingId: UUID) = repository.findByBookingId(bookingId)?.toDomain()
@@ -191,9 +202,17 @@ class JpaConversationStore(private val repository: ConversationJpaRepository) : 
 }
 
 @Repository
-class JpaMessageStore(private val repository: MessageJpaRepository) : MessageStore {
-    override fun save(message: Message) = repository.saveAndFlush(message.toEntity()).toDomain()
-    override fun findByConversation(conversationId: UUID, page: Int, size: Int) = repository.findAllByConversationIdOrderBySentAtDescIdDesc(conversationId, PageRequest.of(page, size)).toSlice { it.toDomain() }
+class JpaMessageStore(private val repository: MessageJpaRepository, private val encryption: MessageEncryption) : MessageStore {
+    override fun save(message: Message): Message {
+        val encrypted = encryption.encrypt(message.id, message.conversationId, message.body)
+        repository.saveAndFlush(MessageEntity(message.id, message.conversationId, message.senderAccountId, null, encrypted, message.sentAt, message.readAt))
+        return message
+    }
+    override fun findByConversation(conversationId: UUID, page: Int, size: Int) =
+        repository.findAllByConversationIdOrderBySentAtDescIdDesc(conversationId, PageRequest.of(page, size)).toSlice { row ->
+            val body = row.encryptedBody?.let { encryption.decrypt(row.id, row.conversationId, it) } ?: requireNotNull(row.body)
+            Message(row.id, row.conversationId, row.senderAccountId, body, row.sentAt, row.readAt)
+        }
     override fun markReceivedRead(conversationId: UUID, recipientId: UUID, readAt: Instant) = repository.markReceivedRead(conversationId, recipientId, readAt)
 }
 
@@ -256,8 +275,6 @@ class JpaPlatformAuditStore(private val repository: PlatformAuditJpaRepository) 
 
 private fun ConversationEntity.toDomain() = Conversation(id, requestId, bookingId, customerId, providerId, state, createdAt, lastActivityAt)
 private fun Conversation.toEntity() = ConversationEntity(id, requestId, bookingId, customerId, providerId, state, createdAt, lastActivityAt)
-private fun MessageEntity.toDomain() = Message(id, conversationId, senderAccountId, body, sentAt, readAt)
-private fun Message.toEntity() = MessageEntity(id, conversationId, senderAccountId, body, sentAt, readAt)
 private fun NotificationEntity.toDomain() = Notification(id, recipientAccountId, type, title, message, relatedEntityType, relatedEntityId, createdAt, readAt)
 private fun Notification.toEntity() = NotificationEntity(id, recipientAccountId, type, title, message, relatedEntityType, relatedEntityId, createdAt, readAt)
 private fun UserBlockEntity.toDomain() = UserBlock(blockerAccountId, blockedAccountId, reasonCategory, createdAt)

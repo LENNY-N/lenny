@@ -5,6 +5,7 @@ import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.marketplace.domain.ServiceCategory
 import com.skilledservices.platform.marketplace.domain.ServiceCategoryStore
+import com.skilledservices.platform.marketplace.domain.supportsWeeklySessions
 import com.skilledservices.platform.profiles.application.*
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.shared.api.PageResponse
@@ -17,10 +18,10 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.*
 import java.util.UUID
 
-data class ConfirmBookingCommand(val scheduledStart: OffsetDateTime, val scheduledEnd: OffsetDateTime? = null)
+data class ConfirmBookingCommand(val scheduledStart: OffsetDateTime, val scheduledEnd: OffsetDateTime? = null, val weeklyOccurrences: Int? = null)
 data class CancelBookingCommand(val reason: String?)
 data class BookingDetails(val booking: Booking, val request: BookingRequestSnapshot, val customerPhone: String?, val history: List<BookingStatusHistory>,
-    val customerName: String? = null, val category: ServiceCategory? = null, val parentCategory: ServiceCategory? = null)
+    val sessions: List<BookingSession>, val customerName: String? = null, val category: ServiceCategory? = null, val parentCategory: ServiceCategory? = null)
 
 interface ProviderBookingAvailabilityQuery {
     fun hasBlockingConflict(providerId: UUID, start: Instant, end: Instant): Boolean
@@ -62,15 +63,30 @@ class BookingService(
         if (!start.isBefore(end)) throw BookingScheduleInvalidException()
         if (identity.accountStatus(customerId) != AccountStatus.ACTIVE || !customers.canCreateMarketplaceRequest(customerId)) throw BookingNotOwnedException()
         val selection = selections.lockForAcceptance(customerId, proposalId)
+        val occurrences = selection.weeklyOccurrences
+        if (command.weeklyOccurrences != null && command.weeklyOccurrences != occurrences) {
+            throw BookingRecurrenceInvalidException("weeklyOccurrences must match the accepted proposal")
+        }
         bookings.findByRequestId(selection.requestId)?.let { existing ->
             if (existing.proposalId == proposalId) return details(existing)
             throw RequestAlreadyHasBookingException()
         }
         if (selection.proposalStatus != "PENDING" || selection.requestStatus != "OPEN") throw ProposalNotAcceptableException()
+        if (occurrences > 1 && !categories.supportsWeeklySessions(selections.requestSnapshot(selection.requestId).categoryId)) {
+            throw BookingRecurrenceInvalidException("Weekly scheduling is available for tutoring and house cleaning")
+        }
         if (identity.accountStatus(selection.providerId) != AccountStatus.ACTIVE || !providers.isMarketplaceEligible(selection.providerId)) throw ProviderNotAvailableException()
         val schedule = schedules.lock(selection.providerId) ?: throw ProviderNotAvailableException()
-        if (!schedule.available || !withinDeclaredAvailability(schedule, start, end)) throw ProviderNotAvailableException()
-        if (bookings.existsBlockingConflict(selection.providerId, start, end)) throw BookingScheduleConflictException()
+        val sessions = List(occurrences) { index ->
+            BookingSession(start.atZone(ADDIS_ABABA).plusWeeks(index.toLong()).toInstant(),
+                end.atZone(ADDIS_ABABA).plusWeeks(index.toLong()).toInstant())
+        }
+        if (!schedule.available || sessions.any { !withinDeclaredAvailability(schedule, it.scheduledStart, it.scheduledEnd) }) {
+            throw ProviderNotAvailableException()
+        }
+        if (sessions.any { bookings.existsBlockingConflict(selection.providerId, it.scheduledStart, it.scheduledEnd) }) {
+            throw BookingScheduleConflictException()
+        }
         val now = clock.instant()
         val booking = try {
             bookings.save(Booking(UUID.randomUUID(), selection.requestId, selection.proposalId, selection.customerId,
@@ -79,10 +95,12 @@ class BookingService(
             bookings.findByRequestId(selection.requestId)?.takeIf { it.proposalId == proposalId }?.let { return details(it) }
             throw RequestAlreadyHasBookingException()
         }
+        bookings.saveAdditionalSessions(booking.id, sessions.drop(1))
         selections.finalizeSelection(selection, booking.id, now)
         history.save(BookingStatusHistory(UUID.randomUUID(), booking.id, null, BookingStatus.CONFIRMED, customerId, BookingActorContext.CUSTOMER, now, null))
         notifications.publish(PlatformNotification(booking.providerId, "BOOKING_CONFIRMED", "Booking confirmed",
-            "A customer confirmed your proposal.", "BOOKING", booking.id))
+            if (sessions.size == 1) "A customer confirmed your proposal." else "A customer confirmed ${sessions.size} weekly sessions.",
+            "BOOKING", booking.id))
         return details(booking)
     }
 
@@ -188,7 +206,11 @@ class BookingService(
             "A dispute moved this Booking under review.", "BOOKING", booking.id))
     }
 
-    private fun details(booking: Booking) = BookingDetails(booking, selections.requestSnapshot(booking.requestId), identity.accountPhone(booking.customerId), history.findByBookingId(booking.id))
+    private fun details(booking: Booking) = BookingDetails(
+        booking, selections.requestSnapshot(booking.requestId), identity.accountPhone(booking.customerId), history.findByBookingId(booking.id),
+        listOf(BookingSession(booking.scheduledStart, booking.scheduledEnd)) + bookings.findAdditionalSessions(booking.id),
+    )
+
 
     private fun BookingDetails.withProviderCard(): BookingDetails {
         val category = categories.findById(request.categoryId)
