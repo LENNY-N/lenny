@@ -33,6 +33,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
     implementation("tools.jackson.module:jackson-module-kotlin")
     implementation(platform("org.springdoc:springdoc-openapi-bom:3.2.0"))
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui")

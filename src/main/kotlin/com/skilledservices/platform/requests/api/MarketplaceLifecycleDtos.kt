@@ -16,6 +16,11 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 
+class SubmitCbePaymentRequest(
+    @field:Size(max = 32) val bankAccount: String,
+    @field:Size(max = 64) val transactionReference: String,
+)
+
 data class PaymentNextActionResponse(val type: PaymentNextActionType, val url: String?, val instructions: String?)
 data class PostingFeePaymentResponse(
     val paymentId: UUID,
@@ -37,6 +42,7 @@ data class PostingFeeStatusResponse(
     val transactionStatus: PostingFeeStatus?,
     val paymentId: UUID?,
     val published: Boolean,
+    val failureCode: String?,
 )
 data class PaymentWebhookResponse(val paymentId: UUID, val status: PostingFeeStatus, val published: Boolean)
 
@@ -113,6 +119,7 @@ internal fun PostingFeePaymentResult.toResponse() = PostingFeePaymentResponse(
 )
 internal fun PostingFeeStatusResult.toResponse() = PostingFeeStatusResponse(
     requestId, paymentRequired, amount, currency, latestTransaction?.status, latestTransaction?.id, published,
+    latestTransaction?.failureCode,
 )
 internal fun ProviderJobDetails.toResponse() = ProviderJobResponse(
     request.id, request.categoryId, request.description, request.generalArea, request.preferredDate,

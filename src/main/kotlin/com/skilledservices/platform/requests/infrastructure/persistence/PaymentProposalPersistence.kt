@@ -70,6 +70,8 @@ interface PostingFeeTransactionJpaRepository : JpaRepository<PostingFeeTransacti
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PostingFeeTransactionEntity p where p.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): PostingFeeTransactionEntity?
+    @Query("select p.requestId from PostingFeeTransactionEntity p where p.id = :id")
+    fun findRequestId(@Param("id") id: UUID): UUID?
 }
 
 interface ProposalJpaRepository : JpaRepository<ProposalEntity, UUID> {
@@ -97,6 +99,7 @@ interface MarketplaceActivityJpaRepository : JpaRepository<MarketplaceActivityEn
 class JpaPostingFeeTransactionStore(private val repository: PostingFeeTransactionJpaRepository) : PostingFeeTransactionStore {
     override fun save(transaction: PostingFeeTransaction) = repository.saveAndFlush(transaction.toEntity()).toDomain()
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
+    override fun findRequestId(id: UUID) = repository.findRequestId(id)
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByRequestId(requestId: UUID) = repository.findAllByRequestIdOrderByCreatedAtDesc(requestId).map { it.toDomain() }
     override fun findSuccessfulByRequestId(requestId: UUID) = repository.findFirstByRequestIdAndStatus(requestId, PostingFeeStatus.SUCCESSFUL)?.toDomain()

@@ -4,12 +4,15 @@ import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.profiles.application.CustomerEligibilityService
 import com.skilledservices.platform.requests.domain.*
+import com.skilledservices.platform.requests.infrastructure.payment.CBE_PROVIDER
 import com.skilledservices.platform.shared.events.PlatformNotification
 import com.skilledservices.platform.shared.events.PlatformNotificationPort
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.RoundingMode
 import java.time.Clock
+import java.util.Locale
 import java.util.UUID
 
 data class PostingFeePaymentResult(
@@ -37,17 +40,22 @@ data class VerifiedPaymentApplicationResult(
 class PostingFeePaymentService(
     private val coordinator: PostingFeeTransactionCoordinator,
     private val gateway: PostingFeePaymentGateway,
+    private val cbeVerification: ObjectProvider<CbePostingFeeVerification>,
 ) {
-    fun initiate(customerId: UUID, requestId: UUID): PostingFeePaymentResult {
-        if (!gateway.available) throw PaymentProviderUnavailableException()
+    fun initiate(customerId: UUID, requestId: UUID, bankAccount: String? = null, reference: String? = null): PostingFeePaymentResult {
+        if (gateway.providerIdentifier == CBE_PROVIDER) {
+            if (bankAccount == null || reference == null) throw InvalidCbePaymentDetailsException()
+            return cbeVerification.getObject().submit(customerId, requestId, bankAccount.trim(), reference.trim().uppercase(Locale.ROOT))
+        }
+        if (bankAccount != null || reference != null || !gateway.available) throw PaymentProviderUnavailableException()
         val pending = coordinator.preparePending(customerId, requestId, gateway.providerIdentifier)
         val initiation = try {
             gateway.initiate(pending.id, pending.requestId, pending.amount, pending.currency, pending.idempotencyKey)
         } catch (exception: RequestsException) {
-            coordinator.markInitiationFailed(pending.id, "PROVIDER_UNAVAILABLE")
+            coordinator.recordFailure(pending.id, "PROVIDER_UNAVAILABLE")
             throw exception
         } catch (_: Exception) {
-            coordinator.markInitiationFailed(pending.id, "INITIATION_FAILED")
+            coordinator.recordFailure(pending.id, "INITIATION_FAILED")
             throw PaymentInitiationFailedException()
         }
         val updated = coordinator.recordProviderReference(pending.id, initiation.providerReferenceId)
@@ -87,7 +95,10 @@ class PostingFeeTransactionCoordinator(
         if (request.type != ServiceRequestType.JOB_POSTING) throw PostingFeeNotRequiredException()
         if (request.status == ServiceRequestStatus.OPEN || payments.findSuccessfulByRequestId(requestId) != null) throw PostingFeeAlreadyPaidException()
         if (request.status != ServiceRequestStatus.AWAITING_POSTING_FEE) throw InvalidRequestStateException("Job Posting must be awaiting its Posting Fee")
-        payments.findByRequestId(requestId).firstOrNull { it.status == PostingFeeStatus.PENDING }?.let { return it }
+        payments.findByRequestId(requestId).firstOrNull { it.status == PostingFeeStatus.PENDING }?.let {
+            if (it.providerIdentifier != provider) throw InvalidRequestStateException("Another payment is already pending")
+            return it
+        }
         val now = clock.instant()
         val payment = payments.save(
             PostingFeeTransaction(UUID.randomUUID(), requestId, customerId, amount, currency, PostingFeeStatus.PENDING,
@@ -105,12 +116,12 @@ class PostingFeeTransactionCoordinator(
     }
 
     @Transactional
-    fun markInitiationFailed(paymentId: UUID, code: String) {
+    fun recordFailure(paymentId: UUID, code: String, eventType: String = "POSTING_FEE_INITIATION_FAILED") {
         val payment = payments.findByIdForUpdate(paymentId) ?: return
         if (payment.status != PostingFeeStatus.PENDING) return
         val now = clock.instant()
         payments.save(payment.copy(status = PostingFeeStatus.FAILED, failureCode = code.take(100), updatedAt = now))
-        activity("POSTING_FEE", payment.id, "POSTING_FEE_INITIATION_FAILED", payment.customerId, now)
+        activity("POSTING_FEE", payment.id, eventType, payment.customerId, now)
     }
 
     @Transactional(readOnly = true)
@@ -130,13 +141,11 @@ class PostingFeeTransactionCoordinator(
             val request = requests.findById(replayed.requestId) ?: throw RequestNotFoundException()
             return VerifiedPaymentApplicationResult(replayed, request)
         }
+        val requestId = payments.findRequestId(event.paymentId) ?: throw PaymentVerificationFailedException()
+        val request = requests.findByIdForUpdate(requestId) ?: throw RequestNotFoundException()
         val payment = payments.findByIdForUpdate(event.paymentId) ?: throw PaymentVerificationFailedException()
         if (payment.providerIdentifier != event.providerIdentifier) throw PaymentCallbackInvalidException()
-        if (payment.status == PostingFeeStatus.SUCCESSFUL) {
-            val request = requests.findById(payment.requestId) ?: throw RequestNotFoundException()
-            return VerifiedPaymentApplicationResult(payment, request)
-        }
-        val request = requests.findByIdForUpdate(payment.requestId) ?: throw RequestNotFoundException()
+        if (payment.status == PostingFeeStatus.SUCCESSFUL) return VerifiedPaymentApplicationResult(payment, request)
         val now = clock.instant()
         if (event.providerReferenceId != payment.providerReferenceId && payment.providerReferenceId != null) {
             val failed = fail(payment, event, "REFERENCE_MISMATCH", now)
@@ -164,7 +173,10 @@ class PostingFeeTransactionCoordinator(
         val published = requests.save(request.copy(status = ServiceRequestStatus.OPEN, updatedAt = now))
         activity("POSTING_FEE", payment.id, "POSTING_FEE_SUCCEEDED", payment.customerId, now)
         activity("SERVICE_REQUEST", request.id, "JOB_POSTING_PUBLISHED", payment.customerId, now)
-        notifications.publish(PlatformNotification(payment.customerId, "JOB_POSTING_PUBLISHED", "Job Posting published",
+        val isCbe = payment.providerIdentifier == CBE_PROVIDER
+        val notificationType = if (isCbe) "PAYMENT_VERIFIED" else "JOB_POSTING_PUBLISHED"
+        val title = if (isCbe) "Payment verified" else "Job Posting published"
+        notifications.publish(PlatformNotification(payment.customerId, notificationType, title,
             "Your Posting Fee was verified and the Job Posting is now open.", "SERVICE_REQUEST", request.id))
         return VerifiedPaymentApplicationResult(successful, published)
     }

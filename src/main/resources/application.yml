@@ -86,6 +86,8 @@ platform:
     amount: ${POSTING_FEE_AMOUNT:150.00}
     currency: ${POSTING_FEE_CURRENCY:ETB}
     provider: ${POSTING_FEE_PROVIDER:unavailable}
+    cbe-receiver-account: ${CBE_RECEIVER_ACCOUNT:}
+    cbe-receiver-name: ${CBE_RECEIVER_NAME:}
     local-test-webhook-secret: ${LOCAL_TEST_PAYMENT_WEBHOOK_SECRET:}
   dev-admin:
     enabled: ${DEV_ADMIN_ENABLED:false}

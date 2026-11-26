@@ -22,6 +22,8 @@ data class PostingFeeProperties(
     override val currency: String = "ETB",
     val provider: String = "unavailable",
     val localTestWebhookSecret: String = "",
+    val cbeReceiverAccount: String = "",
+    val cbeReceiverName: String = "",
 ) : PostingFeePolicy
 
 @Configuration

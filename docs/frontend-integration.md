@@ -253,9 +253,11 @@ Job Posting publication now follows:
 2. Request publication → `AWAITING_POSTING_FEE`.
 3. `GET /customers/me/requests/{requestId}/posting-fee` returns the configured amount/currency and current transaction state.
 4. `POST /customers/me/requests/{requestId}/posting-fee/payments` creates or resumes a `PENDING` transaction and returns provider-neutral `nextAction` data.
-5. Only an authenticated, verified provider webhook may atomically produce payment `SUCCESSFUL` and request `OPEN`.
+5. A verified bank receipt or an authenticated payment-provider webhook atomically marks the payment `SUCCESSFUL` and opens the job.
 
-A browser redirect is never payment proof. Poll the status endpoint after completing `nextAction`. Historical transactions retain their own amount and currency if configuration later changes.
+With CBE enabled, submit `{"bankAccount":"<13-digit payer account>","transactionReference":"<FT reference>"}` to the existing payments route. The backend uses its configured receiver account to look up the PDF and compares the visible payer digits, receiver, transfer amount, currency, and date. The response starts at `PENDING`. Poll the status endpoint or listen for the in-app `PAYMENT_VERIFIED` notification. The worker retries temporary failures 45 seconds, 90 seconds, then 15 minutes after each failed check. A final failure is exposed as `transactionStatus=FAILED` with a `failureCode`. The customer can submit corrected details on the same posting. A verified transfer can fund one posting.
+
+Poll the status endpoint after completing `nextAction` for other gateways. Historical transactions retain their own amount and currency if configuration later changes.
 
 The default payment provider is `unavailable`; initiation returns `PAYMENT_PROVIDER_UNAVAILABLE`. The deterministic signed `local-test` adapter is for automated/local testing only, is never enabled silently, and cannot be created under the `prod` profile.
 

@@ -21,8 +21,12 @@ import java.util.UUID
 @Tag(name = "Posting Fee")
 class PostingFeeController(private val service: PostingFeePaymentService) {
     @PostMapping("/payments")
-    @Operation(summary = "Initiate the configured Posting Fee payment")
-    fun initiate(@AuthenticationPrincipal jwt: Jwt, @PathVariable requestId: UUID) = service.initiate(jwt.accountId(), requestId).toResponse()
+    @Operation(summary = "Initiate a Posting Fee payment or submit a CBE transfer for verification")
+    fun initiate(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable requestId: UUID,
+        @Valid @RequestBody(required = false) receipt: SubmitCbePaymentRequest?,
+    ) = service.initiate(jwt.accountId(), requestId, receipt?.bankAccount, receipt?.transactionReference).toResponse()
 
     @GetMapping
     @Operation(summary = "Get Posting Fee amount, transaction status, and publication state")

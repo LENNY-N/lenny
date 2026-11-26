@@ -155,6 +155,7 @@ class NotificationService(
     override fun publish(notification: PlatformNotification) {
         val preference = preferences.findByAccountId(notification.recipientAccountId)
         val enabled = when {
+            notification.type == "PAYMENT_VERIFIED" -> true
             notification.type.startsWith("MESSAGE") -> preference?.communicationNotificationsEnabled ?: true
             notification.type.startsWith("SUPPORT") || notification.type.startsWith("REPORT") -> preference?.supportNotificationsEnabled ?: true
             else -> preference?.marketplaceNotificationsEnabled ?: true

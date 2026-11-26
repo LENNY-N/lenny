@@ -167,6 +167,8 @@ class ApiExceptionHandler {
             is InvitationNotOwnedException, is ProposalNotOwnedException, is JobNotEligibleException -> HttpStatus.FORBIDDEN
             is ProviderNotEligibleException, is InvalidRequestStateException, is PostingFeeAlreadyPaidException,
             is InvitationNotPendingException, is ProposalAlreadyExistsException, is ProposalNotPendingException -> HttpStatus.CONFLICT
+            is InvalidCbePaymentDetailsException -> HttpStatus.BAD_REQUEST
+            is CbePaymentSubmissionLimitException -> HttpStatus.TOO_MANY_REQUESTS
             is PaymentProviderUnavailableException -> HttpStatus.SERVICE_UNAVAILABLE
             is PaymentInitiationFailedException -> HttpStatus.BAD_GATEWAY
             is PaymentCallbackInvalidException -> HttpStatus.UNAUTHORIZED

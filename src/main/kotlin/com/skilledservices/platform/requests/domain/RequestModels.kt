@@ -112,6 +112,8 @@ class InvitationNotFoundException : RequestsException("INVITATION_NOT_FOUND", "I
 class AttachmentAccessDeniedException : RequestsException("FORBIDDEN_REQUEST_ATTACHMENT_ACCESS", "Request attachment is not accessible")
 class UnsupportedRequestAttachmentTypeException(type: String) : RequestsException("UNSUPPORTED_UPLOAD_TYPE", "Unsupported request attachment type: $type")
 class RequestAttachmentTooLargeException(limit: Long) : RequestsException("UPLOAD_TOO_LARGE", "Request attachment exceeds the $limit byte limit")
+class InvalidCbePaymentDetailsException : RequestsException("INVALID_CBE_PAYMENT_DETAILS", "Enter a 13-digit CBE payer account and a valid FT reference")
+class CbePaymentSubmissionLimitException : RequestsException("CBE_PAYMENT_SUBMISSION_LIMIT", "Too many payment submissions. Try again later.")
 class PostingFeeNotRequiredException : RequestsException("POSTING_FEE_NOT_REQUIRED", "Posting Fee is not required for this request")
 class PostingFeeAlreadyPaidException : RequestsException("POSTING_FEE_ALREADY_PAID", "Posting Fee has already been paid")
 class PaymentProviderUnavailableException : RequestsException("PAYMENT_PROVIDER_UNAVAILABLE", "No supported Posting Fee payment provider is configured")

@@ -54,6 +54,7 @@ interface PostingFeePolicy {
 interface PostingFeeTransactionStore {
     fun save(transaction: PostingFeeTransaction): PostingFeeTransaction
     fun findById(id: UUID): PostingFeeTransaction?
+    fun findRequestId(id: UUID): UUID?
     fun findByIdForUpdate(id: UUID): PostingFeeTransaction?
     fun findByRequestId(requestId: UUID): List<PostingFeeTransaction>
     fun findSuccessfulByRequestId(requestId: UUID): PostingFeeTransaction?

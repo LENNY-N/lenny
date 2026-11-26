@@ -84,7 +84,9 @@ The password must be 12–128 characters and is BCrypt-hashed. If the email alre
 
 ## Payment configuration
 
-No production gateway is bundled. `POSTING_FEE_PROVIDER=unavailable` is the safe default and payment initiation returns `PAYMENT_PROVIDER_UNAVAILABLE`. The signed `local-test` adapter is for automated/local tests only and cannot load in the `staging` or `prod` profiles.
+The default `POSTING_FEE_PROVIDER=unavailable` leaves payment initiation disabled. The signed `local-test` adapter is for automated and local tests and cannot load in the `staging` or `prod` profiles.
+
+Set `POSTING_FEE_PROVIDER=cbe`, `POSTING_FEE_CURRENCY=ETB`, `POSTING_FEE_AMOUNT`, `CBE_RECEIVER_ACCOUNT` (13 digits), and `CBE_RECEIVER_NAME` (exactly as shown on the bank receipt) in the backend environment to enable CBE transfer verification. The backend looks up receipts over TLS at `apps.cbe.com.et:100`. The worker persists its attempts in PostgreSQL and resumes outstanding checks after a restart.
 
 ## Optional Spring AI configuration
 
