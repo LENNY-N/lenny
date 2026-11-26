@@ -324,9 +324,16 @@ Provider job and invitation lists and details return `myProposal` as `null` when
 
 ## Booking lifecycle
 
-The selected provider calls `/providers/me/bookings/{bookingId}/start`, then `/report-complete`. The booking customer calls `/customers/me/bookings/{bookingId}/confirm-completion`. Successful responses return the updated participant-specific Booking DTO and `statusHistory`.
+Booking list, detail, confirmation, and transition responses include `availableActions`. Use each action's `action` code for the button label and send its `method` and full `path` with the signed-in user's bearer token. After a successful action, replace the displayed booking with the response so the status and buttons update together. An empty array means there is no lifecycle action for that role and status.
 
-Customer pre-service cancellation uses `POST /customers/me/bookings/{bookingId}/cancel` with `{ "reason": "optional safe text" }`. It is valid only while `CONFIRMED`; after service starts, show a support/dispute path when that later module exists. A cancelled interval becomes discoverable/bookable again. Never remove completed or cancelled rows from local history views.
+| Role | Current status | Action | Target status |
+| --- | --- | --- | --- |
+| Provider | `CONFIRMED` | `START` | `IN_PROGRESS` |
+| Provider | `IN_PROGRESS` | `REPORT_COMPLETE` | `COMPLETION_PENDING` |
+| Customer | `COMPLETION_PENDING` | `CONFIRM_COMPLETION` | `COMPLETED` |
+| Customer | `CONFIRMED` | `CANCEL` | `CANCELLED` |
+
+The actions use POST and accept an empty body. For `CANCEL`, the client can send `{ "reason": "optional safe text" }`. A cancelled interval becomes discoverable and bookable again. Keep completed and cancelled rows in history views.
 
 List endpoints accept an optional `status` enum filter and retain deterministic newest-confirmed-first pagination. Lifecycle retries already at their target state are safe and do not create duplicate history. Marketplace eligibility changes do not hide existing Bookings, although suspended/deactivated accounts cannot perform lifecycle actions.
 

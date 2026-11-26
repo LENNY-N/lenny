@@ -1,5 +1,6 @@
 package com.skilledservices.platform.booking
 
+import com.jayway.jsonpath.JsonPath
 import com.skilledservices.platform.identity.domain.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -65,6 +66,74 @@ class BookingLifecyclePostgresIntegrationTest {
             .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(1) } }
         mockMvc.get("/api/v1/providers/me/bookings/${f.booking}") { bearer(access(unrelatedProvider)) }
             .andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun `booking clients can discover and follow actions for their role`() {
+        val f = fixture(8, 9)
+        val providerPath = "/api/v1/providers/me/bookings/${f.booking}"
+        val customerPath = "/api/v1/customers/me/bookings/${f.booking}"
+
+        mockMvc.get("/api/v1/providers/me/bookings?current=true") { bearer(access(f.provider)) }
+            .andExpect { jsonPath("$.items[0].availableActions[0].action") { value("START") } }
+        mockMvc.get("/api/v1/customers/me/bookings") { bearer(access(f.customer)) }
+            .andExpect { jsonPath("$.items[0].availableActions[0].action") { value("CANCEL") } }
+
+        val startPath = actionPath(f.provider, providerPath, "START", "IN_PROGRESS")
+        assertEquals("$providerPath/start", startPath)
+        val started = mockMvc.post(startPath) { bearer(access(f.provider)) }
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("IN_PROGRESS") }
+                jsonPath("$.availableActions[0].action") { value("REPORT_COMPLETE") }
+            }.andReturn().response.contentAsString
+        mockMvc.get(customerPath) { bearer(access(f.customer)) }
+            .andExpect { jsonPath("$.availableActions.length()") { value(0) } }
+
+        val reportPath = JsonPath.read<String>(started, "$.availableActions[0].path")
+        assertEquals("$providerPath/report-complete", reportPath)
+        mockMvc.post(reportPath) { bearer(access(f.provider)) }
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("COMPLETION_PENDING") }
+                jsonPath("$.availableActions.length()") { value(0) }
+            }
+
+        val confirmPath = actionPath(f.customer, customerPath, "CONFIRM_COMPLETION", "COMPLETED")
+        assertEquals("$customerPath/confirm-completion", confirmPath)
+        mockMvc.post(confirmPath) { bearer(access(f.customer)) }
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("COMPLETED") }
+                jsonPath("$.availableActions.length()") { value(0) }
+            }
+    }
+
+    @Test
+    fun `advertised cancellation accepts an empty request body`() {
+        val f = fixture(15, 16)
+        val detailPath = "/api/v1/customers/me/bookings/${f.booking}"
+        val path = actionPath(f.customer, detailPath, "CANCEL", "CANCELLED")
+        assertEquals("$detailPath/cancel", path)
+        repeat(2) {
+            mockMvc.post(path) { bearer(access(f.customer)) }.andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("CANCELLED") }
+                jsonPath("$.availableActions.length()") { value(0) }
+            }
+        }
+        assertEquals(2L, historyCount(f.booking))
+    }
+
+    private fun actionPath(account: UUID, path: String, action: String, target: String): String {
+        val body = mockMvc.get(path) { bearer(access(account)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.availableActions.length()") { value(1) }
+            jsonPath("$.availableActions[0].action") { value(action) }
+            jsonPath("$.availableActions[0].method") { value("POST") }
+            jsonPath("$.availableActions[0].targetStatus") { value(target) }
+        }.andReturn().response.contentAsString
+        return JsonPath.read(body, "$.availableActions[0].path")
     }
 
     @Test

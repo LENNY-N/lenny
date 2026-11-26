@@ -8,6 +8,18 @@ import java.util.UUID
 enum class BookingStatus { CONFIRMED, IN_PROGRESS, COMPLETION_PENDING, COMPLETED, UNDER_REVIEW, CANCELLED }
 enum class BookingActorContext { CUSTOMER, PROVIDER, SYSTEM }
 
+enum class BookingAction(val actor: BookingActorContext, val fromStatus: BookingStatus, val targetStatus: BookingStatus) {
+    START(BookingActorContext.PROVIDER, BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS),
+    REPORT_COMPLETE(BookingActorContext.PROVIDER, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETION_PENDING),
+    CONFIRM_COMPLETION(BookingActorContext.CUSTOMER, BookingStatus.COMPLETION_PENDING, BookingStatus.COMPLETED),
+    CANCEL(BookingActorContext.CUSTOMER, BookingStatus.CONFIRMED, BookingStatus.CANCELLED);
+
+    companion object {
+        fun availableFor(actor: BookingActorContext, status: BookingStatus): List<BookingAction> =
+            entries.filter { it.actor == actor && it.fromStatus == status }
+    }
+}
+
 data class Booking(
     val id: UUID,
     val requestId: UUID,
@@ -27,28 +39,21 @@ data class Booking(
     val cancellationActorId: UUID? = null,
     val cancellationReason: String? = null,
 ) {
-    fun start(now: Instant) = when (status) {
-        BookingStatus.IN_PROGRESS -> BookingTransition(this, null)
-        BookingStatus.CONFIRMED -> BookingTransition(copy(status = BookingStatus.IN_PROGRESS, startedAt = now), BookingStatus.CONFIRMED)
-        else -> throw BookingInvalidTransitionException(status, BookingStatus.IN_PROGRESS)
+    fun start(now: Instant) = transition(BookingAction.START) { copy(status = it, startedAt = now) }
+
+    fun reportComplete(now: Instant) =
+        transition(BookingAction.REPORT_COMPLETE) { copy(status = it, providerReportedCompleteAt = now) }
+
+    fun confirmCompletion(now: Instant) = transition(BookingAction.CONFIRM_COMPLETION) { copy(status = it, completedAt = now) }
+
+    fun cancel(actorId: UUID, reason: String?, now: Instant) = transition(BookingAction.CANCEL) {
+        copy(status = it, cancelledAt = now, cancellationActorId = actorId, cancellationReason = reason)
     }
 
-    fun reportComplete(now: Instant) = when (status) {
-        BookingStatus.COMPLETION_PENDING -> BookingTransition(this, null)
-        BookingStatus.IN_PROGRESS -> BookingTransition(copy(status = BookingStatus.COMPLETION_PENDING, providerReportedCompleteAt = now), BookingStatus.IN_PROGRESS)
-        else -> throw BookingInvalidTransitionException(status, BookingStatus.COMPLETION_PENDING)
-    }
-
-    fun confirmCompletion(now: Instant) = when (status) {
-        BookingStatus.COMPLETED -> BookingTransition(this, null)
-        BookingStatus.COMPLETION_PENDING -> BookingTransition(copy(status = BookingStatus.COMPLETED, completedAt = now), BookingStatus.COMPLETION_PENDING)
-        else -> throw BookingInvalidTransitionException(status, BookingStatus.COMPLETED)
-    }
-
-    fun cancel(actorId: UUID, reason: String?, now: Instant) = when (status) {
-        BookingStatus.CANCELLED -> BookingTransition(this, null)
-        BookingStatus.CONFIRMED -> BookingTransition(copy(status = BookingStatus.CANCELLED, cancelledAt = now, cancellationActorId = actorId, cancellationReason = reason), BookingStatus.CONFIRMED)
-        else -> throw BookingInvalidTransitionException(status, BookingStatus.CANCELLED)
+    private inline fun transition(action: BookingAction, update: (BookingStatus) -> Booking): BookingTransition = when (status) {
+        action.targetStatus -> BookingTransition(this, null)
+        action.fromStatus -> BookingTransition(update(action.targetStatus), status)
+        else -> throw BookingInvalidTransitionException(status, action.targetStatus)
     }
 
     fun openReview() = when (status) {
