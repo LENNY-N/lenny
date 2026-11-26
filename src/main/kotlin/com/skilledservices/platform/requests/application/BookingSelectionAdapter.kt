@@ -66,6 +66,7 @@ class RequestsBookingSelectionAdapter(
 
     override fun requestSnapshot(requestId: UUID): BookingRequestSnapshot {
         val request = requests.findById(requestId) ?: throw BookingNotFoundException()
-        return BookingRequestSnapshot(request.id, request.generalArea, request.exactLocation, request.description, request.categoryId, request.displayTitle)
+        return BookingRequestSnapshot(request.id, request.generalArea, request.exactLocation, request.description,
+            request.categoryId, request.displayTitle, request.locationUrl)
     }
 }

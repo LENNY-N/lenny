@@ -29,16 +29,16 @@ data class BookingStatusHistoryResponse(val fromStatus: String?, val toStatus: S
 data class BookingCategoryResponse(val id: UUID, val name: LocalizedCategoryName)
 data class CustomerBookingResponse(val id: UUID, val requestId: UUID, val proposalId: UUID, val providerId: UUID,
     val scheduledStart: Instant, val scheduledEnd: Instant, val agreedPrice: BigDecimal, val currency: String,
-    val status: String, val generalArea: String, val exactLocation: String, val description: String, val confirmedAt: Instant,
+    val status: String, val generalArea: String, val exactLocation: String?, val description: String, val confirmedAt: Instant,
     val startedAt: Instant?, val providerReportedCompleteAt: Instant?, val completedAt: Instant?, val cancelledAt: Instant?,
-    val cancellationReason: String?, val statusHistory: List<BookingStatusHistoryResponse>)
+    val cancellationReason: String?, val statusHistory: List<BookingStatusHistoryResponse>, val locationUrl: String?)
 data class ProviderBookingResponse(val id: UUID, val requestId: UUID, val proposalId: UUID, val customerId: UUID,
     val scheduledStart: Instant, val scheduledEnd: Instant, val agreedPrice: BigDecimal, val currency: String,
-    val status: String, val generalArea: String, val exactLocation: String, val customerPhone: String?, val description: String, val confirmedAt: Instant,
+    val status: String, val generalArea: String, val exactLocation: String?, val customerPhone: String?, val description: String, val confirmedAt: Instant,
     val startedAt: Instant?, val providerReportedCompleteAt: Instant?, val completedAt: Instant?, val cancelledAt: Instant?,
     val cancellationReason: String?, val statusHistory: List<BookingStatusHistoryResponse>,
     val title: String, val customerName: String?, val categoryId: UUID, val category: BookingCategoryResponse?,
-    val parentCategory: BookingCategoryResponse?, val scheduledTimeZone: String, val scheduledLocalStart: LocalDateTime)
+    val parentCategory: BookingCategoryResponse?, val scheduledTimeZone: String, val scheduledLocalStart: LocalDateTime, val locationUrl: String?)
 
 @RestController
 @RequestMapping("/api/v1/customers/me")
@@ -85,14 +85,14 @@ class ProviderBookingController(private val service: BookingService) {
 private fun BookingDetails.toCustomerResponse() = CustomerBookingResponse(booking.id, booking.requestId, booking.proposalId, booking.providerId,
     booking.scheduledStart, booking.scheduledEnd, booking.agreedPrice, booking.currency, booking.status.name,
     request.generalArea, request.exactLocation, request.description, booking.confirmedAt, booking.startedAt,
-    booking.providerReportedCompleteAt, booking.completedAt, booking.cancelledAt, booking.cancellationReason, history.map { it.toResponse() })
+    booking.providerReportedCompleteAt, booking.completedAt, booking.cancelledAt, booking.cancellationReason, history.map { it.toResponse() }, request.locationUrl)
 private fun BookingDetails.toProviderResponse() = ProviderBookingResponse(booking.id, booking.requestId, booking.proposalId, booking.customerId,
     booking.scheduledStart, booking.scheduledEnd, booking.agreedPrice, booking.currency, booking.status.name,
     request.generalArea, request.exactLocation, customerPhone, request.description, booking.confirmedAt, booking.startedAt,
     booking.providerReportedCompleteAt, booking.completedAt, booking.cancelledAt, booking.cancellationReason, history.map { it.toResponse() },
     request.title, customerName, request.categoryId,
     category?.toBookingCategoryResponse(), parentCategory?.toBookingCategoryResponse(), BookingService.ADDIS_ABABA.id,
-    LocalDateTime.ofInstant(booking.scheduledStart, BookingService.ADDIS_ABABA))
+    LocalDateTime.ofInstant(booking.scheduledStart, BookingService.ADDIS_ABABA), request.locationUrl)
 private fun ServiceCategory.toBookingCategoryResponse() = BookingCategoryResponse(id, LocalizedCategoryName(nameEn, nameAm))
 private fun com.skilledservices.platform.booking.domain.BookingStatusHistory.toResponse() = BookingStatusHistoryResponse(
     fromStatus?.name, toStatus.name, actorContext.name, occurredAt, reason)

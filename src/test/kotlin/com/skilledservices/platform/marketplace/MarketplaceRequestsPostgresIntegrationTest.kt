@@ -241,6 +241,31 @@ class MarketplaceRequestsPostgresIntegrationTest {
         mockMvc.patch("/api/v1/customers/me/requests/$jobId") {
             bearer(approvedCustomer.accessToken); contentType = MediaType.APPLICATION_JSON; content = """{"description":"Updated material request description"}"""
         }.andExpect { status { isOk() }; jsonPath("$.status") { value("DRAFT") } }
+        val mapUrl = "https://www.google.com/maps/search/?api=1&query=9.01%2C38.76"
+        mockMvc.patch("/api/v1/customers/me/requests/$jobId") {
+            bearer(approvedCustomer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"locationUrl":"$mapUrl"}"""
+        }.andExpect { status { isOk() }; jsonPath("$.locationUrl") { value(mapUrl) } }
+        for (invalidUrl in listOf("http://maps.app.goo.gl/Pin", "https://maps.app.goo.gl.example.com/Pin", "https://www.google.com/%75rl?q=example.com")) {
+            mockMvc.patch("/api/v1/customers/me/requests/$jobId") {
+                bearer(approvedCustomer.accessToken)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"locationUrl":"$invalidUrl"}"""
+            }.andExpect { status { isBadRequest() } }
+        }
+        mockMvc.get("/api/v1/customers/me/requests/$jobId") { bearer(approvedCustomer.accessToken) }
+            .andExpect { status { isOk() }; jsonPath("$.locationUrl") { value(mapUrl) } }
+        mockMvc.patch("/api/v1/customers/me/requests/$jobId") {
+            bearer(approvedCustomer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"locationUrl":"","exactLocation":""}"""
+        }.andExpect { status { isBadRequest() } }
+        mockMvc.patch("/api/v1/customers/me/requests/$jobId") {
+            bearer(approvedCustomer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"locationUrl":""}"""
+        }.andExpect { status { isOk() }; jsonPath("$.locationUrl") { doesNotExist() } }
         mockMvc.get("/api/v1/customers/me/requests/$jobId") { bearer(unrelatedCustomer.accessToken) }
             .andExpect { status { isForbidden() }; jsonPath("$.code") { value("REQUEST_NOT_OWNED") } }
         mockMvc.get("/api/v1/providers/me/invitations") { bearer(providerA.accessToken) }.andExpect {

@@ -103,10 +103,11 @@ data class BookingSelection(
 data class BookingRequestSnapshot(
     val requestId: UUID,
     val generalArea: String,
-    val exactLocation: String,
+    val exactLocation: String?,
     val description: String,
     val categoryId: UUID,
     val title: String,
+    val locationUrl: String?,
 )
 
 interface BookingSelectionPort {

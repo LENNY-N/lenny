@@ -206,8 +206,8 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 
 ### Requests, proposals, bookings, and verification
 
-- `CreateServiceRequestRequest`: `{ type, providerId?, categoryId, description, generalArea, exactLocation, preferredDate, preferredStartTime?, preferredEndTime?, budgetMin?, budgetMax?, urgency?, specialInstructions? }`
-- `UpdateServiceRequestRequest`: `{ description?, generalArea?, exactLocation?, preferredDate?, preferredStartTime?, preferredEndTime?, budgetMin?, budgetMax?, urgency?, specialInstructions? }`
+- `CreateServiceRequestRequest`: `{ type, providerId?, categoryId, description, generalArea, exactLocation?, locationUrl?, preferredDate, preferredStartTime?, preferredEndTime?, budgetMin?, budgetMax?, urgency?, specialInstructions? }`. Supply an address or an HTTPS Google Maps link.
+- `UpdateServiceRequestRequest`: `{ description?, generalArea?, exactLocation?, locationUrl?, preferredDate?, preferredStartTime?, preferredEndTime?, budgetMin?, budgetMax?, urgency?, specialInstructions? }`
 - `SubmitProposalRequest`: `{ proposedPrice, expectedTimeline, providerMessage, conditions? }`
 - `ConfirmBookingRequest`: `{ scheduledStart, scheduledEnd? }`. The default reservation is one hour.
 - `CancelBookingRequest`: `{ reason? }`

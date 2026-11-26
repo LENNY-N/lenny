@@ -21,7 +21,7 @@ data class CreateServiceRequestRequest(
     val providerId: UUID? = null,
     @field:NotBlank @field:Size(min = 10, max = 4000) val description: String,
     @field:NotBlank @field:Size(min = 2, max = 160) val generalArea: String,
-    @field:NotBlank @field:Size(min = 5, max = 1000) val exactLocation: String,
+    @field:Size(max = 1000) val exactLocation: String? = null,
     @field:FutureOrPresent val preferredDate: LocalDate,
     @field:Schema(type = "string", format = "time") val preferredStartTime: LocalTime? = null,
     @field:Schema(type = "string", format = "time") val preferredEndTime: LocalTime? = null,
@@ -30,12 +30,15 @@ data class CreateServiceRequestRequest(
     @field:DecimalMin("0.00") @field:Digits(integer = 10, fraction = 2) val budgetMax: BigDecimal? = null,
     @field:Size(max = 4000) val specialInstructions: String? = null,
     @field:Size(min = 2, max = 160) val title: String? = null,
+    @field:Size(max = 2048)
+    @field:Schema(description = "Optional HTTPS Google Maps link. Supply an address, a link, or both.")
+    val locationUrl: String? = null,
 )
 
 data class UpdateServiceRequestRequest(
     @field:Size(min = 10, max = 4000) val description: String? = null,
     @field:Size(min = 2, max = 160) val generalArea: String? = null,
-    @field:Size(min = 5, max = 1000) val exactLocation: String? = null,
+    @field:Size(max = 1000) val exactLocation: String? = null,
     @field:FutureOrPresent val preferredDate: LocalDate? = null,
     val preferredStartTime: LocalTime? = null,
     val preferredEndTime: LocalTime? = null,
@@ -44,6 +47,9 @@ data class UpdateServiceRequestRequest(
     @field:DecimalMin("0.00") @field:Digits(integer = 10, fraction = 2) val budgetMax: BigDecimal? = null,
     @field:Size(max = 4000) val specialInstructions: String? = null,
     @field:Size(min = 2, max = 160) val title: String? = null,
+    @field:Size(max = 2048)
+    @field:Schema(description = "Replace the Google Maps link. Send an empty string to remove it from a request with an address.")
+    val locationUrl: String? = null,
 )
 
 data class RequestAttachmentResponse(
@@ -63,7 +69,7 @@ data class CustomerServiceRequestResponse(
     val providerId: UUID?,
     val description: String,
     val generalArea: String,
-    val exactLocation: String,
+    val exactLocation: String?,
     val preferredDate: LocalDate,
     val preferredStartTime: LocalTime?,
     val preferredEndTime: LocalTime?,
@@ -79,6 +85,7 @@ data class CustomerServiceRequestResponse(
     val updatedAt: Instant,
     val cancelledAt: Instant?,
     val title: String?,
+    val locationUrl: String?,
 )
 
 data class ProviderInvitationResponse(
@@ -106,8 +113,8 @@ data class ProviderInvitationResponse(
     val myProposal: ProviderProposalSummary?,
 )
 
-internal fun CreateServiceRequestRequest.toCommand() = CreateRequestCommand(type, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title)
-internal fun UpdateServiceRequestRequest.toCommand() = UpdateRequestCommand(description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title)
+internal fun CreateServiceRequestRequest.toCommand() = CreateRequestCommand(type, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title, locationUrl)
+internal fun UpdateServiceRequestRequest.toCommand() = UpdateRequestCommand(description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title, locationUrl)
 internal fun RequestAttachment.toResponse() = RequestAttachmentResponse(id, originalFilename, contentType, sizeBytes, uploadedAt, "/api/v1/requests/attachments/$id/content")
 internal fun RequestDetails.toCustomerResponse() = CustomerServiceRequestResponse(
     request.id, request.type, request.status, request.categoryId, request.providerId, request.description, request.generalArea,
@@ -115,7 +122,7 @@ internal fun RequestDetails.toCustomerResponse() = CustomerServiceRequestRespons
     request.budgetMin, request.budgetMax, request.specialInstructions, invitation?.status,
     request.type == ServiceRequestType.JOB_POSTING && request.status == ServiceRequestStatus.AWAITING_POSTING_FEE,
     request.status == ServiceRequestStatus.OPEN, attachments.map { it.toResponse() }, request.createdAt, request.updatedAt, request.cancelledAt,
-    request.title,
+    request.title, request.locationUrl,
 )
 internal fun ProviderInvitationDetails.toProviderResponse() = ProviderInvitationResponse(
     invitation.id, invitation.status, request.id, request.categoryId, request.description, request.generalArea,

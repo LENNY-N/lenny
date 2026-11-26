@@ -96,7 +96,7 @@ class PostingFeeProposalsPostgresIntegrationTest {
 
         val title = "Fix the kitchen sink"
         val jobId = createRequest(customer.accessToken,
-            """{"type":"JOB_POSTING","categoryId":"$plumbing","title":"$title","description":"Repair leaking kitchen plumbing safely","generalArea":"Bole","exactLocation":"Private apartment exact address","preferredDate":"$serviceDate","budgetMin":700,"budgetMax":1200}""")
+            """{"type":"JOB_POSTING","categoryId":"$plumbing","title":"$title","description":"Repair leaking kitchen plumbing safely","generalArea":"Bole","exactLocation":"Private apartment exact address","locationUrl":"https://maps.app.goo.gl/ExampleShortPin","preferredDate":"$serviceDate","budgetMin":700,"budgetMax":1200}""")
         val attachmentId = uploadAttachment(customer.accessToken, jobId)
         mockMvc.post("/api/v1/customers/me/requests/$jobId/request-publication") { bearer(customer.accessToken) }.andExpect {
             status { isOk() }; jsonPath("$.status") { value("AWAITING_POSTING_FEE") }
@@ -154,12 +154,14 @@ class PostingFeeProposalsPostgresIntegrationTest {
         mockMvc.get("/api/v1/providers/me/jobs") { bearer(providerA.accessToken) }.andExpect {
             status { isOk() }; jsonPath("$.totalItems") { value(1) }; jsonPath("$.items[0].requestId") { value(jobId.toString()) }
             jsonPath("$.items[0].title") { value(title) }
+            jsonPath("$.items[0].locationUrl") { doesNotExist() }
             jsonPath("$.items[0].myProposal") { value(org.hamcrest.Matchers.nullValue()) }
             jsonPath("$.items[0].exactLocation") { doesNotExist() }; jsonPath("$.items[0].phone") { doesNotExist() }; jsonPath("$.items[0].email") { doesNotExist() }
         }
         mockMvc.get("/api/v1/providers/me/jobs/$jobId") { bearer(providerA.accessToken) }.andExpect {
             status { isOk() }; jsonPath("$.attachments[0].id") { value(attachmentId.toString()) }; jsonPath("$.exactLocation") { doesNotExist() }
             jsonPath("$.title") { value(title) }
+            jsonPath("$.locationUrl") { doesNotExist() }
         }
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(providerA.accessToken) }.andExpect { status { isOk() } }
         mockMvc.get("/api/v1/providers/me/jobs") { bearer(pendingProvider.accessToken) }.andExpect { status { isConflict() } }

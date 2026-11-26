@@ -14,6 +14,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.post
@@ -174,41 +175,54 @@ class BookingConfirmationPostgresIntegrationTest {
         val customer = createCustomer(fixture.admin)
         val provider = createProvider(fixture)
         val title = "Replace kitchen shutoff valve"
+        val locationUrl = "https://maps.app.goo.gl/ExampleShortPin"
         val directResponse = mockMvc.post("/api/v1/customers/me/requests") {
             bearer(access(customer))
             contentType = MediaType.APPLICATION_JSON
             content = """{"type":"DIRECT_INVITATION","providerId":"$provider","categoryId":"${fixture.category}",
                 "title":"$title","description":"Please replace the valve under the sink.",
-                "generalArea":"Bole","exactLocation":"Private apartment 42","preferredDate":"${LocalDate.now(ADDIS).plusDays(7)}"}"""
+                "generalArea":"Bole","locationUrl":"$locationUrl","preferredDate":"${LocalDate.now(ADDIS).plusDays(7)}"}"""
         }.andExpect {
             status { isOk() }
             jsonPath("$.title") { value(title) }
+            jsonPath("$.locationUrl") { value(locationUrl) }
+            jsonPath("$.exactLocation") { doesNotExist() }
         }.andReturn().response.contentAsString
         val direct = UUID.fromString(JsonPath.read(directResponse, "$.id"))
         val invitation = jdbc.queryForObject("select id from invitations where request_id = ?", UUID::class.java, direct)
         mockMvc.get("/api/v1/providers/me/invitations") { bearer(access(provider)) }.andExpect {
             status { isOk() }
             jsonPath("$.items[0].title") { value(title) }
+            jsonPath("$.items[0].locationUrl") { doesNotExist() }
         }
         mockMvc.get("/api/v1/providers/me/invitations/$invitation") { bearer(access(provider)) }.andExpect {
             status { isOk() }
             jsonPath("$.title") { value(title) }
             jsonPath("$.exactLocation") { doesNotExist() }
+            jsonPath("$.locationUrl") { doesNotExist() }
         }
         mockMvc.post("/api/v1/providers/me/invitations/$invitation/accept") { bearer(access(provider)) }
             .andExpect { status { isOk() } }
         val proposal = createProposal(direct, provider)
         val interval = intervalFor(provider, 11, 12)
-        val confirmed = bookingService.confirm(customer, proposal, ConfirmBookingCommand(interval.first, interval.second))
-        assertEquals("CONFIRMED", confirmed.booking.status.name)
+        val confirmed = accept(customer, proposal, interval)
+        val bookingId = JsonPath.read<String>(confirmed, "$.id")
+        assertEquals("CONFIRMED", JsonPath.read<String>(confirmed, "$.status"))
+        assertEquals(locationUrl, JsonPath.read<String>(confirmed, "$.locationUrl"))
         mockMvc.get("/api/v1/providers/me/bookings?current=true") { bearer(access(provider)) }.andExpect {
             status { isOk() }
             jsonPath("$.items[0].title") { value(title) }
+            jsonPath("$.items[0].locationUrl") { value(locationUrl) }
         }
-        mockMvc.get("/api/v1/providers/me/bookings/${confirmed.booking.id}") { bearer(access(provider)) }.andExpect {
+        mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(provider)) }.andExpect {
             status { isOk() }
             jsonPath("$.title") { value(title) }
+            jsonPath("$.locationUrl") { value(locationUrl) }
+            jsonPath("$.exactLocation") { doesNotExist() }
         }
+        val unrelatedProvider = createProvider(fixture)
+        mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(unrelatedProvider)) }
+            .andExpect { status { isForbidden() } }
 
         val outsideRequest = createRequest(createCustomer(fixture.admin), fixture.category, "JOB_POSTING", null)
         val outsideProposal = createProposal(outsideRequest, provider)
@@ -222,6 +236,12 @@ class BookingConfirmationPostgresIntegrationTest {
         }
         assertFailsWith<BookingNotOwnedException> {
             bookingService.confirm(createCustomer(fixture.admin), proposal, ConfirmBookingCommand(interval.first, interval.second))
+        }
+        mockMvc.delete("/api/v1/me") { bearer(access(customer)) }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(provider)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.locationUrl") { doesNotExist() }
+            jsonPath("$.exactLocation") { value("[Removed]") }
         }
     }
 

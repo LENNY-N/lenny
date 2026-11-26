@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
+import java.net.URI
 import java.nio.file.Path
 import java.time.Clock
 import java.time.LocalDate
@@ -35,7 +36,7 @@ data class CreateRequestCommand(
     val providerId: UUID?,
     val description: String,
     val generalArea: String,
-    val exactLocation: String,
+    val exactLocation: String?,
     val preferredDate: LocalDate,
     val preferredStartTime: LocalTime?,
     val preferredEndTime: LocalTime?,
@@ -44,6 +45,7 @@ data class CreateRequestCommand(
     val budgetMax: BigDecimal?,
     val specialInstructions: String?,
     val title: String? = null,
+    val locationUrl: String? = null,
 )
 
 data class UpdateRequestCommand(
@@ -51,6 +53,7 @@ data class UpdateRequestCommand(
     val preferredStartTime: LocalTime?, val preferredEndTime: LocalTime?, val urgency: RequestUrgency?,
     val budgetMin: BigDecimal?, val budgetMax: BigDecimal?, val specialInstructions: String?,
     val title: String? = null,
+    val locationUrl: String? = null,
 )
 
 data class AttachmentUpload(val originalFilename: String, val contentType: String, val content: ByteArray)
@@ -97,10 +100,11 @@ class RequestService(
                 UUID.randomUUID(), customerId, command.type,
                 if (command.type == ServiceRequestType.DIRECT_INVITATION) ServiceRequestStatus.OPEN else ServiceRequestStatus.DRAFT,
                 command.categoryId, command.providerId,
-                command.description.trim(), command.generalArea.trim(), command.exactLocation.trim(), command.preferredDate,
+                command.description.trim(), command.generalArea.trim(), command.exactLocation.trimmedNonBlank(), command.preferredDate,
                 command.preferredStartTime, command.preferredEndTime, command.urgency, command.budgetMin, command.budgetMax,
                 command.specialInstructions?.trim()?.takeIf { it.isNotEmpty() }, now, now, null,
                 command.title?.trim(),
+                command.locationUrl.trimmedNonBlank(),
             ),
         )
         val invitation = if (command.type == ServiceRequestType.DIRECT_INVITATION) {
@@ -148,6 +152,7 @@ class RequestService(
             command.urgency ?: existing.urgency, command.budgetMin ?: existing.budgetMin,
             command.budgetMax ?: existing.budgetMax, command.specialInstructions ?: existing.specialInstructions,
             command.title ?: existing.title,
+            command.locationUrl ?: existing.locationUrl,
         )
         validate(updatedCommand)
         val now = clock.instant()
@@ -155,11 +160,12 @@ class RequestService(
             existing.copy(
                 status = if (existing.status == ServiceRequestStatus.AWAITING_POSTING_FEE) ServiceRequestStatus.DRAFT else existing.status,
                 description = updatedCommand.description.trim(), generalArea = updatedCommand.generalArea.trim(),
-                exactLocation = updatedCommand.exactLocation.trim(), preferredDate = updatedCommand.preferredDate,
+                exactLocation = updatedCommand.exactLocation.trimmedNonBlank(), preferredDate = updatedCommand.preferredDate,
                 preferredStartTime = updatedCommand.preferredStartTime, preferredEndTime = updatedCommand.preferredEndTime,
                 urgency = updatedCommand.urgency, budgetMin = updatedCommand.budgetMin, budgetMax = updatedCommand.budgetMax,
                 specialInstructions = updatedCommand.specialInstructions?.trim()?.takeIf { it.isNotEmpty() }, updatedAt = now,
                 title = updatedCommand.title?.trim(),
+                locationUrl = updatedCommand.locationUrl.trimmedNonBlank(),
             ),
         )
         return details(saved)
@@ -280,13 +286,39 @@ class RequestService(
         cleanRequired(command.description, "description", 10, 4000)
         cleanRequired(command.generalArea, "generalArea", 2, 160)
         command.title?.let { cleanRequired(it, "title", 2, 160) }
-        cleanRequired(command.exactLocation, "exactLocation", 5, 1000)
+        val address = command.exactLocation.trimmedNonBlank()
+        val locationUrl = command.locationUrl.trimmedNonBlank()
+        if (address == null && locationUrl == null) throw InvalidRequestException("An exactLocation or locationUrl is required")
+        address?.let { cleanRequired(it, "exactLocation", 5, 1000) }
+        locationUrl?.let(::validateLocationUrl)
         if (command.preferredDate.isBefore(LocalDate.now(clock.withZone(ZoneId.of("Africa/Addis_Ababa"))))) throw InvalidServiceDateException()
         if ((command.preferredStartTime == null) != (command.preferredEndTime == null) || (command.preferredStartTime != null && command.preferredStartTime >= command.preferredEndTime)) throw InvalidRequestException("Preferred start time must be before end time")
         if (command.budgetMin?.signum() == -1 || command.budgetMax?.signum() == -1 || (command.budgetMin != null && command.budgetMax != null && command.budgetMin > command.budgetMax)) throw InvalidBudgetRangeException()
         if (command.budgetMin?.scale()?.let { it > 2 } == true || command.budgetMax?.scale()?.let { it > 2 } == true) throw InvalidBudgetRangeException()
         command.specialInstructions?.let { if (it.length > 4000) throw InvalidRequestException("specialInstructions must not exceed 4000 characters") }
     }
+
+    private fun validateLocationUrl(value: String) {
+        val uri = runCatching { URI(value) }.getOrNull()
+        if (value.length > 2048 || uri?.scheme?.lowercase() != "https" || uri.userInfo != null ||
+            uri.port !in listOf(-1, 443) || !uri.isGoogleMapsLink()) {
+            throw InvalidRequestException("locationUrl must be an HTTPS Google Maps link")
+        }
+    }
+
+    private fun URI.isGoogleMapsLink(): Boolean {
+        val urlPath = path ?: return false
+        if (urlPath.split('/').any { it == "." || it == ".." }) return false
+        return when (host?.lowercase()) {
+            "maps.app.goo.gl" -> urlPath.trim('/').isNotEmpty()
+            "goo.gl" -> urlPath.startsWith("/maps/") && urlPath.removePrefix("/maps/").isNotBlank()
+            "google.com", "www.google.com" -> urlPath == "/maps" || urlPath.startsWith("/maps/")
+            "maps.google.com" -> urlPath.isEmpty() || urlPath == "/" || urlPath == "/maps" || urlPath.startsWith("/maps/")
+            else -> false
+        }
+    }
+
+    private fun String?.trimmedNonBlank() = this?.trim()?.takeIf(String::isNotEmpty)
 
     private fun validateUpload(upload: AttachmentUpload) {
         if (upload.content.isEmpty()) throw InvalidRequestException("Attachment cannot be empty")

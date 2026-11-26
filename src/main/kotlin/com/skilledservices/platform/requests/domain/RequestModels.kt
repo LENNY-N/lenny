@@ -20,7 +20,7 @@ data class ServiceRequest(
     val providerId: UUID?,
     val description: String,
     val generalArea: String,
-    val exactLocation: String,
+    val exactLocation: String?,
     val preferredDate: LocalDate,
     val preferredStartTime: LocalTime?,
     val preferredEndTime: LocalTime?,
@@ -32,6 +32,7 @@ data class ServiceRequest(
     val updatedAt: Instant,
     val cancelledAt: Instant?,
     val title: String? = null,
+    val locationUrl: String? = null,
 ) {
     val displayTitle: String
         get() = title ?: description.trim().lineSequence().first().take(160)
@@ -39,8 +40,13 @@ data class ServiceRequest(
     fun describesSameTask(other: ServiceRequest): Boolean =
         categoryId == other.categoryId &&
             description.taskText() == other.description.taskText() &&
-            exactLocation.taskText() == other.exactLocation.taskText() &&
+            sameServiceLocation(other) &&
             (title == null || other.title == null || title.taskText() == other.title.taskText())
+
+    private fun sameServiceLocation(other: ServiceRequest): Boolean {
+        if (exactLocation != null && other.exactLocation != null) return exactLocation.taskText() == other.exactLocation.taskText()
+        return locationUrl != null && locationUrl == other.locationUrl
+    }
 }
 
 private val taskWhitespace = Regex("\\s+")
