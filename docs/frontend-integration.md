@@ -372,6 +372,8 @@ Send `rating` from 1–5 and an optional `comment`. Treat duplicate and non-comp
 
 Both roles can call `GET /me/reviews?page=0&size=20` to list visible reviews they received. These responses and the feedback submission response include `reviewer.role`, `reviewer.displayName`, and `reviewer.profilePhotoUrl` when available. Load the photo URL with the signed-in user's bearer token and fall back to initials or a placeholder when a name or photo is missing. If either participant has blocked the other, omit reviewer identity in the recipient's view. Public provider reviews continue to use the anonymous label.
 
+Use `GET /customers/{customerId}/reviews?page=0&size=20` to list a customer's visible reviews by ID. The customer and providers with a prior marketplace relationship can use this route with a bearer token. A block prevents the provider from opening this list. The customer and the author of an individual review can see the reviewer's name and photo when available. Other authorized providers see the `reviewerLabel` only. This route omits booking IDs.
+
 ## Amharic input and search
 
 Send English, Amharic, or mixed text in customer and provider names, profiles, skills, service areas, qualifications, portfolios, job and invitation titles and descriptions, addresses, instructions, proposals, chat, reviews, support reports, and cancellation reasons. Preserve the script and wording when saving and displaying the text. Verification evidence `type` accepts Amharic labels. Keep the evidence `identifier` as a stable ASCII key.

@@ -212,7 +212,7 @@ class ApiExceptionHandler {
     fun feedback(exception: FeedbackException, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
         val status = when (exception) {
             is FeedbackBookingNotFoundException, is FeedbackNotFoundException -> HttpStatus.NOT_FOUND
-            is FeedbackNotAllowedException -> HttpStatus.FORBIDDEN
+            is FeedbackNotAllowedException, is CustomerReviewsAccessDeniedException -> HttpStatus.FORBIDDEN
             is FeedbackAlreadyExistsException -> HttpStatus.CONFLICT
             else -> HttpStatus.BAD_REQUEST
         }

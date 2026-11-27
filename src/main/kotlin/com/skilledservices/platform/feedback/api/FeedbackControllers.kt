@@ -30,6 +30,8 @@ data class FeedbackResponse(val id: UUID, val bookingId: UUID, val direction: Fe
     val comment: String?, val visible: Boolean, val createdAt: Instant, val reviewer: FeedbackReviewerResponse?)
 data class PublicProviderReviewResponse(val id: UUID, val rating: Int, val comment: String?,
     val reviewerLabel: String = "Verified customer", val createdAt: Instant)
+data class CustomerReviewResponse(val id: UUID, val rating: Int, val comment: String?,
+    val reviewerLabel: String = "Service provider", val createdAt: Instant, val reviewer: FeedbackReviewerResponse?)
 data class AdminFeedbackResponse(val id: UUID, val bookingId: UUID, val raterAccountId: UUID, val rateeAccountId: UUID,
     val direction: FeedbackDirection, val rating: Int, val comment: String?, val visible: Boolean,
     val moderationReason: String?, val moderatedBy: UUID?, val moderatedAt: Instant?, val createdAt: Instant)
@@ -60,6 +62,18 @@ class PublicProviderReviewController(private val service: FeedbackService) {
     @GetMapping
     fun list(@PathVariable providerId: UUID, @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int) = service.publicProviderReviews(providerId, page, size).map { it.toPublicResponse() }
+}
+
+@RestController
+@RequestMapping("/api/v1/customers/{customerId}/reviews")
+@PreAuthorize("hasAnyRole('CUSTOMER', 'SERVICE_PROVIDER')")
+@SecurityRequirement(name = "bearerAuth")
+class CustomerReviewController(private val service: FeedbackService) {
+    @GetMapping
+    @Operation(summary = "List visible customer reviews for the customer or a provider with a marketplace relationship")
+    fun list(@AuthenticationPrincipal jwt: Jwt, @PathVariable customerId: UUID,
+        @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int) =
+        service.customerReviews(jwt.accountId(), customerId, page, size).map { it.toCustomerReviewResponse() }
 }
 
 @RestController
@@ -94,16 +108,20 @@ class AdminFeedbackController(private val service: FeedbackService) {
 }
 
 private fun FeedbackWithReviewer.toResponse() = with(feedback) {
-    FeedbackResponse(id, bookingId, direction, rating, comment, visible, createdAt, reviewer?.let {
-        val role = when (it.direction) {
-            FeedbackDirection.CUSTOMER_TO_PROVIDER -> AccountRole.CUSTOMER
-            FeedbackDirection.PROVIDER_TO_CUSTOMER -> AccountRole.SERVICE_PROVIDER
-        }
-        val photoUrl = it.photoObjectId?.let { version ->
-            MY_REVIEWS_PATH + REVIEWER_PHOTO_PATH.replace("{feedbackId}", id.toString()) + "?v=$version"
-        }
-        FeedbackReviewerResponse(role, it.displayName, photoUrl)
-    })
+    FeedbackResponse(id, bookingId, direction, rating, comment, visible, createdAt, reviewer?.toResponse(id))
+}
+private fun FeedbackWithReviewer.toCustomerReviewResponse() = with(feedback) {
+    CustomerReviewResponse(id, rating, comment, createdAt = createdAt, reviewer = reviewer?.toResponse(id))
+}
+private fun FeedbackReviewer.toResponse(feedbackId: UUID): FeedbackReviewerResponse {
+    val role = when (direction) {
+        FeedbackDirection.CUSTOMER_TO_PROVIDER -> AccountRole.CUSTOMER
+        FeedbackDirection.PROVIDER_TO_CUSTOMER -> AccountRole.SERVICE_PROVIDER
+    }
+    val photoUrl = photoObjectId?.let { version ->
+        MY_REVIEWS_PATH + REVIEWER_PHOTO_PATH.replace("{feedbackId}", feedbackId.toString()) + "?v=$version"
+    }
+    return FeedbackReviewerResponse(role, displayName, photoUrl)
 }
 private fun BookingFeedback.toPublicResponse() = PublicProviderReviewResponse(id, rating, comment, createdAt = createdAt)
 private fun BookingFeedback.toAdminResponse() = AdminFeedbackResponse(id, bookingId, raterAccountId, rateeAccountId,

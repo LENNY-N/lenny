@@ -146,11 +146,46 @@ class Milestone8PostgresIntegrationTest {
             jsonPath("$.items[0].reviewer") { doesNotExist() }
         }
 
+        val customerReviewsPath = "/api/v1/customers/${f.customer}/reviews"
+        mockMvc.get(customerReviewsPath).andExpect { status { isUnauthorized() } }
+        mockMvc.get(customerReviewsPath) { bearer(stranger) }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("CUSTOMER_REVIEWS_ACCESS_DENIED") }
+        }
+        val otherProvider = rawAccount(AccountRole.SERVICE_PROVIDER)
+        mockMvc.get(customerReviewsPath) { bearer(otherProvider) }.andExpect { status { isForbidden() } }
+        jdbc.update(
+            """
+            insert into proposals(id, request_id, provider_id, proposed_price, expected_timeline, provider_message, status, created_at, updated_at, rejected_at)
+            select ?, request_id, ?, 700, 'One day', 'Prior proposal from this provider', 'REJECTED', now(), now(), now()
+            from bookings where id = ?
+            """.trimIndent(), UUID.randomUUID(), otherProvider, f.booking,
+        )
+        mockMvc.get(customerReviewsPath) { bearer(otherProvider); param("size", "1") }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.size") { value(1) }
+            jsonPath("$.items[0].rating") { value(4) }
+            jsonPath("$.items[0].reviewerLabel") { value("Service provider") }
+            jsonPath("$.items[0].reviewer") { doesNotExist() }
+            jsonPath("$.items[0].bookingId") { doesNotExist() }
+        }
+        listOf(f.customer, f.provider).forEach { participant ->
+            mockMvc.get(customerReviewsPath) { bearer(participant) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[0].reviewer.displayName") { value("Test Provider") }
+                jsonPath("$.items[0].reviewer.profilePhotoUrl") { exists() }
+            }
+        }
+
         val customerPhoto = JsonPath.read<String>(customerReview, "$.items[0].reviewer.profilePhotoUrl")
         mockMvc.post("/api/v1/me/blocks") {
             bearer(f.customer); json("""{"blockedAccountId":"${f.provider}"}""")
         }.andExpect { status { isCreated() } }
         mockMvc.get(customerPhoto) { bearer(f.provider) }.andExpect { status { isNotFound() } }
+        mockMvc.get(customerReviewsPath) { bearer(f.provider) }.andExpect {
+            status { isConflict() }; jsonPath("$.code") { value("INTERACTION_BLOCKED") }
+        }
         mockMvc.get("/api/v1/me/reviews") { bearer(f.provider) }.andExpect {
             status { isOk() }
             jsonPath("$.totalItems") { value(1) }
@@ -162,6 +197,9 @@ class Milestone8PostgresIntegrationTest {
             bearer(f.admin); json("""{"visible":false,"reason":"Reported review hidden"}""")
         }.andExpect { status { isOk() } }
         mockMvc.get("/api/v1/me/reviews") { bearer(f.customer) }.andExpect {
+            status { isOk() }; jsonPath("$.totalItems") { value(0) }
+        }
+        mockMvc.get(customerReviewsPath) { bearer(otherProvider) }.andExpect {
             status { isOk() }; jsonPath("$.totalItems") { value(0) }
         }
         val hiddenPhoto = JsonPath.read<String>(providerReview, "$.items[0].reviewer.profilePhotoUrl")

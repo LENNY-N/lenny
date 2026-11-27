@@ -3,6 +3,10 @@ package com.skilledservices.platform.feedback.application
 import com.skilledservices.platform.booking.application.BookingFeedbackQuery
 import com.skilledservices.platform.booking.domain.BookingStatus
 import com.skilledservices.platform.feedback.domain.*
+import com.skilledservices.platform.communication.application.MarketplaceRelationshipQuery
+import com.skilledservices.platform.identity.application.IdentityAccountQuery
+import com.skilledservices.platform.identity.domain.AccountRole
+import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.profiles.application.ProfilePhotoDownload
 import com.skilledservices.platform.profiles.application.ProfilePhotoService
 import com.skilledservices.platform.profiles.domain.ProfilePhotoNotFoundException
@@ -26,6 +30,9 @@ class FeedbackService(
     private val notifications: PlatformNotificationPort,
     private val audit: PlatformAuditPort,
     private val photos: ProfilePhotoService,
+    private val identity: IdentityAccountQuery,
+    private val relationships: MarketplaceRelationshipQuery,
+    private val interactions: MarketplaceInteractionPolicy,
     private val clock: Clock,
 ) {
     @Transactional
@@ -38,13 +45,32 @@ class FeedbackService(
 
     @Transactional(readOnly = true)
     fun publicProviderReviews(providerId: UUID, page: Int, size: Int) =
-        store.findPublicProviderFeedback(providerId, validPage(page), validSize(size)).toPage(page, size)
+        store.findVisibleFeedback(providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, validPage(page), validSize(size)).toPage(page, size)
+
+    @Transactional(readOnly = true)
+    fun customerReviews(viewerId: UUID, customerId: UUID, page: Int, size: Int): PageResponse<FeedbackWithReviewer> {
+        if (!identity.hasRole(customerId, AccountRole.CUSTOMER) || identity.accountStatus(customerId) != AccountStatus.ACTIVE) {
+            throw CustomerReviewsAccessDeniedException()
+        }
+        if (viewerId != customerId) {
+            if (!identity.hasRole(viewerId, AccountRole.SERVICE_PROVIDER) || !relationships.hasRelationship(viewerId, customerId)) {
+                throw CustomerReviewsAccessDeniedException()
+            }
+            interactions.requireAllowed(viewerId, customerId)
+        }
+        return store.findVisibleFeedback(customerId, FeedbackDirection.PROVIDER_TO_CUSTOMER, validPage(page), validSize(size))
+            .withReviewers(viewerId).toPage(page, size)
+    }
 
     @Transactional(readOnly = true)
     fun receivedReviews(accountId: UUID, page: Int, size: Int): PageResponse<FeedbackWithReviewer> {
         val reviews = store.findReceivedFeedback(accountId, validPage(page), validSize(size))
-        val reviewers = store.findReviewers(reviews.items.map { it.id }.toSet(), accountId)
-        return PageSlice(reviews.items.map { FeedbackWithReviewer(it, reviewers[it.id]) }, reviews.totalItems).toPage(page, size)
+        return reviews.withReviewers(accountId).toPage(page, size)
+    }
+
+    private fun PageSlice<BookingFeedback>.withReviewers(viewerId: UUID): PageSlice<FeedbackWithReviewer> {
+        val reviewers = store.findReviewers(items.map { it.id }.toSet(), viewerId)
+        return PageSlice(items.map { FeedbackWithReviewer(it, reviewers[it.id]) }, totalItems)
     }
 
     @Transactional(readOnly = true)

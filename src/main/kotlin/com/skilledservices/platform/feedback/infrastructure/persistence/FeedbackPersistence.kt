@@ -84,9 +84,9 @@ class JpaFeedbackStore(
         }.toMap()
     }
 
-    override fun findPublicProviderFeedback(providerId: UUID, page: Int, size: Int) =
+    override fun findVisibleFeedback(accountId: UUID, direction: FeedbackDirection, page: Int, size: Int) =
         repository.findAllByRateeAccountIdAndDirectionAndVisibleTrueOrderByCreatedAtDescIdDesc(
-            providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, PageRequest.of(page, size),
+            accountId, direction, PageRequest.of(page, size),
         ).toSlice()
     override fun findAll(page: Int, size: Int) = repository.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(page, size)).toSlice()
     override fun ratingForCustomer(customerId: UUID): CustomerRating =
