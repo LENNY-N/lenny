@@ -50,12 +50,13 @@ class JpaFeedbackStore(
     private val jdbc: NamedParameterJdbcTemplate,
 ) : FeedbackStore, ProviderRatingQuery, CustomerRatingQuery {
     override fun save(feedback: BookingFeedback) = repository.saveAndFlush(feedback.toEntity()).toDomain()
+    override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByBookingAndDirection(bookingId: UUID, direction: FeedbackDirection) = repository.findByBookingIdAndDirection(bookingId, direction)?.toDomain()
     override fun findReceivedFeedback(accountId: UUID, page: Int, size: Int) =
         repository.findAllByRateeAccountIdAndVisibleTrueOrderByCreatedAtDescIdDesc(accountId, PageRequest.of(page, size)).toSlice()
 
-    override fun findReviewers(feedbackIds: Set<UUID>, viewerId: UUID): Map<UUID, FeedbackReviewer> {
+    override fun findReviewers(feedbackIds: Set<UUID>, viewerId: UUID, browsableProviderId: UUID?): Map<UUID, FeedbackReviewer> {
         if (feedbackIds.isEmpty()) return emptyMap()
         return jdbc.query(
             """
@@ -67,13 +68,20 @@ class JpaFeedbackStore(
             left join customer_profiles c on c.account_id = a.id and f.direction = 'CUSTOMER_TO_PROVIDER'
             left join provider_profiles p on p.account_id = a.id and f.direction = 'PROVIDER_TO_CUSTOMER'
             where f.id in (:feedbackIds) and f.visible
-              and (f.rater_account_id = :viewerId or (f.ratee_account_id = :viewerId and not exists (
-                  select 1 from user_blocks b
-                  where (b.blocker_account_id = f.rater_account_id and b.blocked_account_id = f.ratee_account_id)
-                     or (b.blocker_account_id = f.ratee_account_id and b.blocked_account_id = f.rater_account_id)
-              )))
+              and (f.rater_account_id = :viewerId or (
+                  (f.ratee_account_id = :viewerId
+                      or (f.direction = 'CUSTOMER_TO_PROVIDER' and f.ratee_account_id = :browsableProviderId))
+                  and not exists (
+                      select 1 from user_blocks b
+                      where (b.blocker_account_id, b.blocked_account_id) in (
+                          (f.rater_account_id, f.ratee_account_id), (f.ratee_account_id, f.rater_account_id),
+                          (:viewerId, f.rater_account_id), (f.rater_account_id, :viewerId),
+                          (:viewerId, f.ratee_account_id), (f.ratee_account_id, :viewerId)
+                      )
+                  )
+              ))
             """.trimIndent(),
-            mapOf("feedbackIds" to feedbackIds, "viewerId" to viewerId),
+            mapOf("feedbackIds" to feedbackIds, "viewerId" to viewerId, "browsableProviderId" to browsableProviderId),
         ) { rs, _ ->
             rs.getObject("id", UUID::class.java) to FeedbackReviewer(
                 rs.getObject("rater_account_id", UUID::class.java),

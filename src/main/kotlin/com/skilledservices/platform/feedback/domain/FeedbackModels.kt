@@ -27,10 +27,11 @@ data class ProviderRatingAggregate(val providerId: UUID, val averageRating: Doub
 
 interface FeedbackStore {
     fun save(feedback: BookingFeedback): BookingFeedback
+    fun findById(id: UUID): BookingFeedback?
     fun findByIdForUpdate(id: UUID): BookingFeedback?
     fun findByBookingAndDirection(bookingId: UUID, direction: FeedbackDirection): BookingFeedback?
     fun findReceivedFeedback(accountId: UUID, page: Int, size: Int): PageSlice<BookingFeedback>
-    fun findReviewers(feedbackIds: Set<UUID>, viewerId: UUID): Map<UUID, FeedbackReviewer>
+    fun findReviewers(feedbackIds: Set<UUID>, viewerId: UUID, browsableProviderId: UUID? = null): Map<UUID, FeedbackReviewer>
     fun findVisibleFeedback(accountId: UUID, direction: FeedbackDirection, page: Int, size: Int): PageSlice<BookingFeedback>
     fun findAll(page: Int, size: Int): PageSlice<BookingFeedback>
     fun aggregates(providerIds: Set<UUID>): Map<UUID, ProviderRatingAggregate>

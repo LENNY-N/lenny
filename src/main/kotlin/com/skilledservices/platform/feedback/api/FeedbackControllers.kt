@@ -76,7 +76,7 @@ class ProviderFeedbackController(private val service: FeedbackService) {
 class PublicProviderReviewController(private val service: FeedbackService) {
     @GetMapping
     @Operation(summary = "List visible provider reviews",
-        description = "An optional bearer token reveals reviewer details to the reviewed provider and the author of that review.")
+        description = "A bearer token enables reviewer details for signed-in customers browsing a discoverable provider, the reviewed provider, and each review's author.")
     fun list(@AuthenticationPrincipal jwt: Jwt?, @PathVariable providerId: UUID,
         @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int):
         ResponseEntity<PageResponse<PublicProviderReviewResponse>> {

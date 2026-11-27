@@ -195,6 +195,10 @@ class ProviderDiscoveryService(
         ?.let { publicProvider(it, ratings.aggregates(setOf(providerId))[providerId]) } ?: throw ProviderNotPublicException()
 
     @Transactional(readOnly = true)
+    fun isDiscoverable(providerId: UUID): Boolean =
+        profiles.findByProviderId(providerId)?.let { publicProvider(it, null) } != null
+
+    @Transactional(readOnly = true)
     fun compare(ids: List<UUID>): List<PublicProvider> {
         if (ids.distinct().size !in 2..5) throw CategoryInvalidException("Comparison requires 2 to 5 distinct provider IDs")
         return ids.distinct().map(::get)

@@ -7,6 +7,8 @@ import com.skilledservices.platform.communication.application.MarketplaceRelatio
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.AccountStatus
+import com.skilledservices.platform.marketplace.application.ProviderDiscoveryService
+
 import com.skilledservices.platform.profiles.application.ProfilePhotoDownload
 import com.skilledservices.platform.profiles.application.ProfilePhotoService
 import com.skilledservices.platform.profiles.domain.ProfilePhotoNotFoundException
@@ -33,6 +35,7 @@ class FeedbackService(
     private val identity: IdentityAccountQuery,
     private val relationships: MarketplaceRelationshipQuery,
     private val interactions: MarketplaceInteractionPolicy,
+    private val discovery: ProviderDiscoveryService,
     private val clock: Clock,
 ) {
     @Transactional
@@ -44,9 +47,16 @@ class FeedbackService(
         submit(providerId, bookingId, FeedbackDirection.PROVIDER_TO_CUSTOMER, command)
 
     @Transactional(readOnly = true)
-    fun publicProviderReviews(providerId: UUID, page: Int, size: Int, viewerId: UUID?) =
-        store.findVisibleFeedback(providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, validPage(page), validSize(size))
-            .withReviewers(viewerId).toPage(page, size)
+    fun publicProviderReviews(providerId: UUID, page: Int, size: Int, viewerId: UUID?): PageResponse<FeedbackWithReviewer> {
+        val reviews = store.findVisibleFeedback(providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, validPage(page), validSize(size))
+        val browsableProvider = if (reviews.items.isEmpty()) null else providerForCustomerBrowsing(viewerId, providerId)
+        return reviews.withReviewers(viewerId, browsableProvider).toPage(page, size)
+    }
+
+    private fun providerForCustomerBrowsing(viewerId: UUID?, providerId: UUID): UUID? {
+        if (viewerId == null || viewerId == providerId || !identity.hasRole(viewerId, AccountRole.CUSTOMER)) return null
+        return providerId.takeIf(discovery::isDiscoverable)
+    }
 
     @Transactional(readOnly = true)
     fun customerReviews(viewerId: UUID, customerId: UUID, page: Int, size: Int): PageResponse<FeedbackWithReviewer> {
@@ -69,14 +79,23 @@ class FeedbackService(
         return reviews.withReviewers(accountId).toPage(page, size)
     }
 
-    private fun PageSlice<BookingFeedback>.withReviewers(viewerId: UUID?): PageSlice<FeedbackWithReviewer> {
-        val reviewers = if (viewerId == null) emptyMap() else store.findReviewers(items.map { it.id }.toSet(), viewerId)
+    private fun PageSlice<BookingFeedback>.withReviewers(
+        viewerId: UUID?, browsableProviderId: UUID? = null,
+    ): PageSlice<FeedbackWithReviewer> {
+        val reviewers = if (viewerId == null) emptyMap()
+            else store.findReviewers(items.map { it.id }.toSet(), viewerId, browsableProviderId)
         return PageSlice(items.map { FeedbackWithReviewer(it, reviewers[it.id]) }, totalItems)
     }
 
     @Transactional(readOnly = true)
     fun reviewerPhoto(accountId: UUID, feedbackId: UUID, version: UUID?): ProfilePhotoDownload {
-        val reviewer = store.findReviewers(setOf(feedbackId), accountId)[feedbackId] ?: throw ProfilePhotoNotFoundException()
+        val ids = setOf(feedbackId)
+        val reviewer = store.findReviewers(ids, accountId)[feedbackId] ?: run {
+            val review = store.findById(feedbackId)?.takeIf { it.visible && it.direction == FeedbackDirection.CUSTOMER_TO_PROVIDER }
+                ?: throw ProfilePhotoNotFoundException()
+            val provider = providerForCustomerBrowsing(accountId, review.rateeAccountId) ?: throw ProfilePhotoNotFoundException()
+            store.findReviewers(ids, accountId, provider)[feedbackId] ?: throw ProfilePhotoNotFoundException()
+        }
         val current = reviewer.photoObjectId ?: throw ProfilePhotoNotFoundException()
         if (version != null && current != version) throw ProfilePhotoNotFoundException()
         return when (reviewer.direction) {

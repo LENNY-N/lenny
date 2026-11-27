@@ -136,8 +136,15 @@ class Milestone8PostgresIntegrationTest {
                 content { contentType(MediaType.IMAGE_PNG); bytes(png) }
             }
             mockMvc.get(photo).andExpect { status { isUnauthorized() } }
-            mockMvc.get(photo) { bearer(stranger) }.andExpect { status { isNotFound() } }
         }
+        val customerPhoto = JsonPath.read<String>(customerReview, "$.items[0].reviewer.profilePhotoUrl")
+        val providerPhoto = JsonPath.read<String>(providerReview, "$.items[0].reviewer.profilePhotoUrl")
+        mockMvc.get(customerPhoto) { bearer(stranger) }.andExpect {
+            status { isOk() }
+            header { string("Cache-Control", "no-store") }
+            content { bytes(png) }
+        }
+        mockMvc.get(providerPhoto) { bearer(stranger) }.andExpect { status { isNotFound() } }
         mockMvc.get("/api/v1/me/reviews") { bearer(stranger) }.andExpect {
             status { isOk() }; jsonPath("$.totalItems") { value(0) }
         }
@@ -164,7 +171,8 @@ class Milestone8PostgresIntegrationTest {
             jsonPath("$.items[0].reviewerName") { doesNotExist() }
             jsonPath("$.items[0].profilePhotoUrl") { doesNotExist() }
         }
-        mockMvc.get(providerReviewsPath) { bearer(stranger) }.andExpect {
+        val otherProvider = rawAccount(AccountRole.SERVICE_PROVIDER)
+        mockMvc.get(providerReviewsPath) { bearer(otherProvider) }.andExpect {
             status { isOk() }
             jsonPath("$.items[0].reviewer") { doesNotExist() }
             jsonPath("$.items[0].customerId") { doesNotExist() }
@@ -172,7 +180,8 @@ class Milestone8PostgresIntegrationTest {
             jsonPath("$.items[0].reviewerName") { doesNotExist() }
             jsonPath("$.items[0].profilePhotoUrl") { doesNotExist() }
         }
-        listOf(f.customer, f.provider).forEach { participant ->
+        mockMvc.get(customerPhoto) { bearer(otherProvider) }.andExpect { status { isNotFound() } }
+        listOf(f.customer, f.provider, stranger).forEach { participant ->
             val response = mockMvc.get(providerReviewsPath) { bearer(participant) }.andExpect {
                 status { isOk() }
                 header { string("Cache-Control", "no-store") }
@@ -195,7 +204,6 @@ class Milestone8PostgresIntegrationTest {
             status { isForbidden() }
             jsonPath("$.code") { value("CUSTOMER_REVIEWS_ACCESS_DENIED") }
         }
-        val otherProvider = rawAccount(AccountRole.SERVICE_PROVIDER)
         mockMvc.get(customerReviewsPath) { bearer(otherProvider) }.andExpect { status { isForbidden() } }
         jdbc.update(
             """
@@ -232,11 +240,21 @@ class Milestone8PostgresIntegrationTest {
             }
         }
 
-        val customerPhoto = JsonPath.read<String>(customerReview, "$.items[0].reviewer.profilePhotoUrl")
+        jdbc.update("update accounts set status='SUSPENDED' where id=?", f.provider)
+        mockMvc.get(providerReviewsPath) { bearer(stranger) }.andExpect {
+            status { isOk() }; jsonPath("$.items[0].reviewer") { doesNotExist() }
+        }
+        mockMvc.get(customerPhoto) { bearer(stranger) }.andExpect { status { isNotFound() } }
+        jdbc.update("update accounts set status='ACTIVE' where id=?", f.provider)
+
         mockMvc.post("/api/v1/me/blocks") {
             bearer(f.customer); json("""{"blockedAccountId":"${f.provider}"}""")
         }.andExpect { status { isCreated() } }
         mockMvc.get(customerPhoto) { bearer(f.provider) }.andExpect { status { isNotFound() } }
+        mockMvc.get(customerPhoto) { bearer(stranger) }.andExpect { status { isNotFound() } }
+        mockMvc.get(providerReviewsPath) { bearer(stranger) }.andExpect {
+            status { isOk() }; jsonPath("$.items[0].customerId") { doesNotExist() }
+        }
         mockMvc.get(providerReviewsPath) { bearer(f.provider) }.andExpect {
             status { isOk() }
             jsonPath("$.items[0].reviewer") { doesNotExist() }
