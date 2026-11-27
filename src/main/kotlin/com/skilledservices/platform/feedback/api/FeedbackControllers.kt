@@ -11,7 +11,10 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Size
+import org.springframework.http.CacheControl
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
@@ -29,7 +32,8 @@ data class FeedbackReviewerResponse(val role: AccountRole, val displayName: Stri
 data class FeedbackResponse(val id: UUID, val bookingId: UUID, val direction: FeedbackDirection, val rating: Int,
     val comment: String?, val visible: Boolean, val createdAt: Instant, val reviewer: FeedbackReviewerResponse?)
 data class PublicProviderReviewResponse(val id: UUID, val rating: Int, val comment: String?,
-    val reviewerLabel: String = "Verified customer", val createdAt: Instant)
+    val reviewerLabel: String = "Verified customer", val createdAt: Instant,
+    val customerId: UUID? = null, val reviewer: FeedbackReviewerResponse? = null)
 data class CustomerReviewResponse(val id: UUID, val rating: Int, val comment: String?,
     val reviewerLabel: String = "Service provider", val createdAt: Instant, val reviewer: FeedbackReviewerResponse?)
 data class AdminFeedbackResponse(val id: UUID, val bookingId: UUID, val raterAccountId: UUID, val rateeAccountId: UUID,
@@ -60,8 +64,14 @@ class ProviderFeedbackController(private val service: FeedbackService) {
 @RequestMapping("/api/v1/providers/{providerId}/reviews")
 class PublicProviderReviewController(private val service: FeedbackService) {
     @GetMapping
-    fun list(@PathVariable providerId: UUID, @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "20") size: Int) = service.publicProviderReviews(providerId, page, size).map { it.toPublicResponse() }
+    @Operation(summary = "List visible provider reviews",
+        description = "An optional bearer token reveals reviewer details to the reviewed provider and the author of that review.")
+    fun list(@AuthenticationPrincipal jwt: Jwt?, @PathVariable providerId: UUID,
+        @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int):
+        ResponseEntity<PageResponse<PublicProviderReviewResponse>> {
+        val reviews = service.publicProviderReviews(providerId, page, size, jwt?.accountId()).map { it.toPublicResponse() }
+        return ResponseEntity.ok().varyBy(HttpHeaders.AUTHORIZATION).cacheControl(CacheControl.noStore()).body(reviews)
+    }
 }
 
 @RestController
@@ -123,7 +133,10 @@ private fun FeedbackReviewer.toResponse(feedbackId: UUID): FeedbackReviewerRespo
     }
     return FeedbackReviewerResponse(role, displayName, photoUrl)
 }
-private fun BookingFeedback.toPublicResponse() = PublicProviderReviewResponse(id, rating, comment, createdAt = createdAt)
+private fun FeedbackWithReviewer.toPublicResponse() = with(feedback) {
+    PublicProviderReviewResponse(id, rating, comment, createdAt = createdAt,
+        customerId = reviewer?.accountId, reviewer = reviewer?.toResponse(id))
+}
 private fun BookingFeedback.toAdminResponse() = AdminFeedbackResponse(id, bookingId, raterAccountId, rateeAccountId,
     direction, rating, comment, visible, moderationReason, moderatedBy, moderatedAt, createdAt)
 private fun Jwt.accountId() = UUID.fromString(subject)

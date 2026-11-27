@@ -44,8 +44,9 @@ class FeedbackService(
         submit(providerId, bookingId, FeedbackDirection.PROVIDER_TO_CUSTOMER, command)
 
     @Transactional(readOnly = true)
-    fun publicProviderReviews(providerId: UUID, page: Int, size: Int) =
-        store.findVisibleFeedback(providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, validPage(page), validSize(size)).toPage(page, size)
+    fun publicProviderReviews(providerId: UUID, page: Int, size: Int, viewerId: UUID?) =
+        store.findVisibleFeedback(providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, validPage(page), validSize(size))
+            .withReviewers(viewerId).toPage(page, size)
 
     @Transactional(readOnly = true)
     fun customerReviews(viewerId: UUID, customerId: UUID, page: Int, size: Int): PageResponse<FeedbackWithReviewer> {
@@ -68,8 +69,8 @@ class FeedbackService(
         return reviews.withReviewers(accountId).toPage(page, size)
     }
 
-    private fun PageSlice<BookingFeedback>.withReviewers(viewerId: UUID): PageSlice<FeedbackWithReviewer> {
-        val reviewers = store.findReviewers(items.map { it.id }.toSet(), viewerId)
+    private fun PageSlice<BookingFeedback>.withReviewers(viewerId: UUID?): PageSlice<FeedbackWithReviewer> {
+        val reviewers = if (viewerId == null) emptyMap() else store.findReviewers(items.map { it.id }.toSet(), viewerId)
         return PageSlice(items.map { FeedbackWithReviewer(it, reviewers[it.id]) }, totalItems)
     }
 

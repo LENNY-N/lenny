@@ -31,6 +31,7 @@ import javax.imageio.ImageIO
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 @SpringBootTest
@@ -140,10 +141,31 @@ class Milestone8PostgresIntegrationTest {
         mockMvc.get("/api/v1/me/reviews") { bearer(stranger) }.andExpect {
             status { isOk() }; jsonPath("$.totalItems") { value(0) }
         }
-        mockMvc.get("/api/v1/providers/${f.provider}/reviews").andExpect {
+        val providerReviewsPath = "/api/v1/providers/${f.provider}/reviews"
+        mockMvc.get(providerReviewsPath).andExpect {
             status { isOk() }
             jsonPath("$.items[0].reviewerLabel") { value("Verified customer") }
             jsonPath("$.items[0].reviewer") { doesNotExist() }
+            jsonPath("$.items[0].customerId") { doesNotExist() }
+        }
+        mockMvc.get(providerReviewsPath) { bearer(stranger) }.andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].reviewer") { doesNotExist() }
+            jsonPath("$.items[0].customerId") { doesNotExist() }
+        }
+        listOf(f.customer, f.provider).forEach { participant ->
+            val response = mockMvc.get(providerReviewsPath) { bearer(participant) }.andExpect {
+                status { isOk() }
+                header { string("Cache-Control", "no-store") }
+
+                jsonPath("$.items[0].customerId") { value(f.customer.toString()) }
+                jsonPath("$.items[0].reviewer.displayName") { value("Test Customer") }
+                jsonPath("$.items[0].reviewer.profilePhotoUrl") {
+                    value(JsonPath.read<String>(customerReview, "$.items[0].reviewer.profilePhotoUrl"))
+                }
+                jsonPath("$.items[0].bookingId") { doesNotExist() }
+            }.andReturn().response
+            assertContains(response.getHeaders("Vary").flatMap { it.split(',') }.map(String::trim), "Authorization")
         }
 
         val customerReviewsPath = "/api/v1/customers/${f.customer}/reviews"
@@ -183,6 +205,11 @@ class Milestone8PostgresIntegrationTest {
             bearer(f.customer); json("""{"blockedAccountId":"${f.provider}"}""")
         }.andExpect { status { isCreated() } }
         mockMvc.get(customerPhoto) { bearer(f.provider) }.andExpect { status { isNotFound() } }
+        mockMvc.get(providerReviewsPath) { bearer(f.provider) }.andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].reviewer") { doesNotExist() }
+            jsonPath("$.items[0].customerId") { doesNotExist() }
+        }
         mockMvc.get(customerReviewsPath) { bearer(f.provider) }.andExpect {
             status { isConflict() }; jsonPath("$.code") { value("INTERACTION_BLOCKED") }
         }
