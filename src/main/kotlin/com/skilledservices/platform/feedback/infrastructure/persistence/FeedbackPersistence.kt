@@ -38,6 +38,9 @@ interface FeedbackJpaRepository : JpaRepository<BookingFeedbackEntity, UUID> {
     fun findAllByRateeAccountIdAndDirectionAndVisibleTrueOrderByCreatedAtDescIdDesc(
         rateeId: UUID, direction: FeedbackDirection, pageable: org.springframework.data.domain.Pageable,
     ): org.springframework.data.domain.Page<BookingFeedbackEntity>
+    fun findAllByRateeAccountIdAndVisibleTrueOrderByCreatedAtDescIdDesc(
+        rateeId: UUID, pageable: org.springframework.data.domain.Pageable,
+    ): org.springframework.data.domain.Page<BookingFeedbackEntity>
     fun findAllByOrderByCreatedAtDescIdDesc(pageable: org.springframework.data.domain.Pageable): org.springframework.data.domain.Page<BookingFeedbackEntity>
 }
 
@@ -49,6 +52,38 @@ class JpaFeedbackStore(
     override fun save(feedback: BookingFeedback) = repository.saveAndFlush(feedback.toEntity()).toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByBookingAndDirection(bookingId: UUID, direction: FeedbackDirection) = repository.findByBookingIdAndDirection(bookingId, direction)?.toDomain()
+    override fun findReceivedFeedback(accountId: UUID, page: Int, size: Int) =
+        repository.findAllByRateeAccountIdAndVisibleTrueOrderByCreatedAtDescIdDesc(accountId, PageRequest.of(page, size)).toSlice()
+
+    override fun findReviewers(feedbackIds: Set<UUID>, viewerId: UUID): Map<UUID, FeedbackReviewer> {
+        if (feedbackIds.isEmpty()) return emptyMap()
+        return jdbc.query(
+            """
+            select f.id, f.rater_account_id, f.direction,
+                   coalesce(c.full_name, p.full_name) as display_name,
+                   coalesce(c.profile_photo_object_id, p.profile_photo_object_id) as photo_id
+            from booking_feedback f
+            join accounts a on a.id = f.rater_account_id and a.status = 'ACTIVE'
+            left join customer_profiles c on c.account_id = a.id and f.direction = 'CUSTOMER_TO_PROVIDER'
+            left join provider_profiles p on p.account_id = a.id and f.direction = 'PROVIDER_TO_CUSTOMER'
+            where f.id in (:feedbackIds) and f.visible
+              and (f.rater_account_id = :viewerId or (f.ratee_account_id = :viewerId and not exists (
+                  select 1 from user_blocks b
+                  where (b.blocker_account_id = f.rater_account_id and b.blocked_account_id = f.ratee_account_id)
+                     or (b.blocker_account_id = f.ratee_account_id and b.blocked_account_id = f.rater_account_id)
+              )))
+            """.trimIndent(),
+            mapOf("feedbackIds" to feedbackIds, "viewerId" to viewerId),
+        ) { rs, _ ->
+            rs.getObject("id", UUID::class.java) to FeedbackReviewer(
+                rs.getObject("rater_account_id", UUID::class.java),
+                FeedbackDirection.valueOf(rs.getString("direction")),
+                rs.getString("display_name")?.trim()?.takeIf(String::isNotEmpty),
+                rs.getObject("photo_id", UUID::class.java),
+            )
+        }.toMap()
+    }
+
     override fun findPublicProviderFeedback(providerId: UUID, page: Int, size: Int) =
         repository.findAllByRateeAccountIdAndDirectionAndVisibleTrueOrderByCreatedAtDescIdDesc(
             providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, PageRequest.of(page, size),

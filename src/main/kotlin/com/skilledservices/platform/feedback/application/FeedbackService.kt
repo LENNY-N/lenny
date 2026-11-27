@@ -3,6 +3,9 @@ package com.skilledservices.platform.feedback.application
 import com.skilledservices.platform.booking.application.BookingFeedbackQuery
 import com.skilledservices.platform.booking.domain.BookingStatus
 import com.skilledservices.platform.feedback.domain.*
+import com.skilledservices.platform.profiles.application.ProfilePhotoDownload
+import com.skilledservices.platform.profiles.application.ProfilePhotoService
+import com.skilledservices.platform.profiles.domain.ProfilePhotoNotFoundException
 import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.pagination.PageSlice
 import com.skilledservices.platform.shared.events.*
@@ -14,6 +17,7 @@ import java.util.UUID
 
 data class SubmitFeedbackCommand(val rating: Int, val comment: String?)
 data class ModerateFeedbackCommand(val visible: Boolean, val reason: String?)
+data class FeedbackWithReviewer(val feedback: BookingFeedback, val reviewer: FeedbackReviewer?)
 
 @Service
 class FeedbackService(
@@ -21,6 +25,7 @@ class FeedbackService(
     private val bookings: BookingFeedbackQuery,
     private val notifications: PlatformNotificationPort,
     private val audit: PlatformAuditPort,
+    private val photos: ProfilePhotoService,
     private val clock: Clock,
 ) {
     @Transactional
@@ -34,6 +39,24 @@ class FeedbackService(
     @Transactional(readOnly = true)
     fun publicProviderReviews(providerId: UUID, page: Int, size: Int) =
         store.findPublicProviderFeedback(providerId, validPage(page), validSize(size)).toPage(page, size)
+
+    @Transactional(readOnly = true)
+    fun receivedReviews(accountId: UUID, page: Int, size: Int): PageResponse<FeedbackWithReviewer> {
+        val reviews = store.findReceivedFeedback(accountId, validPage(page), validSize(size))
+        val reviewers = store.findReviewers(reviews.items.map { it.id }.toSet(), accountId)
+        return PageSlice(reviews.items.map { FeedbackWithReviewer(it, reviewers[it.id]) }, reviews.totalItems).toPage(page, size)
+    }
+
+    @Transactional(readOnly = true)
+    fun reviewerPhoto(accountId: UUID, feedbackId: UUID, version: UUID?): ProfilePhotoDownload {
+        val reviewer = store.findReviewers(setOf(feedbackId), accountId)[feedbackId] ?: throw ProfilePhotoNotFoundException()
+        val current = reviewer.photoObjectId ?: throw ProfilePhotoNotFoundException()
+        if (version != null && current != version) throw ProfilePhotoNotFoundException()
+        return when (reviewer.direction) {
+            FeedbackDirection.CUSTOMER_TO_PROVIDER -> photos.downloadCustomer(reviewer.accountId, current)
+            FeedbackDirection.PROVIDER_TO_CUSTOMER -> photos.downloadPublicProvider(reviewer.accountId, current)
+        }
+    }
 
     @Transactional(readOnly = true)
     fun adminList(page: Int, size: Int) = store.findAll(validPage(page), validSize(size)).toPage(page, size)
@@ -55,7 +78,7 @@ class FeedbackService(
         return saved
     }
 
-    private fun submit(actorId: UUID, bookingId: UUID, direction: FeedbackDirection, command: SubmitFeedbackCommand): BookingFeedback {
+    private fun submit(actorId: UUID, bookingId: UUID, direction: FeedbackDirection, command: SubmitFeedbackCommand): FeedbackWithReviewer {
         if (command.rating !in 1..5) throw FeedbackInvalidException("Rating must be between 1 and 5")
         val comment = command.comment?.trim()?.takeIf { it.isNotEmpty() }
         if (comment != null && comment.length > 2000) throw FeedbackInvalidException("Comment must not exceed 2000 characters")
@@ -81,7 +104,7 @@ class FeedbackService(
         notifications.publish(PlatformNotification(ratee, "FEEDBACK_RECEIVED", "Feedback received",
             "A completed service received new feedback.", "FEEDBACK", feedback.id))
         audit.record(PlatformAuditCommand(actorId, "FEEDBACK_SUBMITTED", "FEEDBACK", feedback.id))
-        return feedback
+        return FeedbackWithReviewer(feedback, store.findReviewers(setOf(feedback.id), actorId)[feedback.id])
     }
 }
 

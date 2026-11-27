@@ -14,14 +14,20 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
+import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -87,6 +93,91 @@ class Milestone8PostgresIntegrationTest {
         mockMvc.get("/api/v1/providers/${fixture.provider}/reviews?page=0&size=20")
             .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
         assertEquals(1L, jdbc.queryForObject("select count(*) from booking_feedback where id=?", Long::class.java, feedbackId))
+    }
+
+    @Test
+    fun `both review authors have protected names and photos in received reviews`() {
+        val f = fixture(completed = true)
+        jdbc.update(
+            """
+            insert into customer_profiles(account_id,full_name,service_area,service_area_id,preferred_language,setup_complete,created_at,updated_at)
+            values (?,'Test Customer','Bole','bole','EN',true,now(),now())
+            """.trimIndent(), f.customer,
+        )
+        jdbc.update("update provider_profiles set full_name='Test Provider' where account_id=?", f.provider)
+        val png = ByteArrayOutputStream().apply {
+            ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", this)
+        }.toByteArray()
+        listOf(f.customer, f.provider).forEach { accountId ->
+            mockMvc.perform(multipart(HttpMethod.PUT, "/api/v1/me/profile-photo")
+                .file(MockMultipartFile("file", "profile.png", "image/png", png))
+                .header("Authorization", "Bearer ${access(accountId)}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk)
+        }
+
+        mockMvc.post("/api/v1/customers/me/bookings/${f.booking}/provider-feedback") {
+            bearer(f.customer); json("""{"rating":5,"comment":"Well done."}""")
+        }.andExpect { status { isCreated() }; jsonPath("$.reviewer.displayName") { value("Test Customer") } }
+        mockMvc.post("/api/v1/providers/me/bookings/${f.booking}/customer-feedback") {
+            bearer(f.provider); json("""{"rating":4,"comment":"Easy to work with."}""")
+        }.andExpect { status { isCreated() }; jsonPath("$.reviewer.displayName") { value("Test Provider") } }
+
+        val stranger = rawAccount(AccountRole.CUSTOMER)
+        val customerReview = receivedReview(f.provider, "Test Customer", "CUSTOMER")
+        val providerReview = receivedReview(f.customer, "Test Provider", "SERVICE_PROVIDER")
+        listOf(f.provider to customerReview, f.customer to providerReview).forEach { (viewer, review) ->
+            val photo = JsonPath.read<String>(review, "$.items[0].reviewer.profilePhotoUrl")
+            mockMvc.get(photo) { bearer(viewer) }.andExpect {
+                status { isOk() }
+                header { string("Cache-Control", "no-store") }
+                content { contentType(MediaType.IMAGE_PNG); bytes(png) }
+            }
+            mockMvc.get(photo).andExpect { status { isUnauthorized() } }
+            mockMvc.get(photo) { bearer(stranger) }.andExpect { status { isNotFound() } }
+        }
+        mockMvc.get("/api/v1/me/reviews") { bearer(stranger) }.andExpect {
+            status { isOk() }; jsonPath("$.totalItems") { value(0) }
+        }
+        mockMvc.get("/api/v1/providers/${f.provider}/reviews").andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].reviewerLabel") { value("Verified customer") }
+            jsonPath("$.items[0].reviewer") { doesNotExist() }
+        }
+
+        val customerPhoto = JsonPath.read<String>(customerReview, "$.items[0].reviewer.profilePhotoUrl")
+        mockMvc.post("/api/v1/me/blocks") {
+            bearer(f.customer); json("""{"blockedAccountId":"${f.provider}"}""")
+        }.andExpect { status { isCreated() } }
+        mockMvc.get(customerPhoto) { bearer(f.provider) }.andExpect { status { isNotFound() } }
+        mockMvc.get("/api/v1/me/reviews") { bearer(f.provider) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].reviewer") { doesNotExist() }
+        }
+
+        val providerReviewId = JsonPath.read<String>(providerReview, "$.items[0].id")
+        mockMvc.post("/api/v1/admin/feedback/$providerReviewId/moderation") {
+            bearer(f.admin); json("""{"visible":false,"reason":"Reported review hidden"}""")
+        }.andExpect { status { isOk() } }
+        mockMvc.get("/api/v1/me/reviews") { bearer(f.customer) }.andExpect {
+            status { isOk() }; jsonPath("$.totalItems") { value(0) }
+        }
+        val hiddenPhoto = JsonPath.read<String>(providerReview, "$.items[0].reviewer.profilePhotoUrl")
+        mockMvc.get(hiddenPhoto) { bearer(f.provider) }.andExpect { status { isNotFound() } }
+    }
+
+    private fun receivedReview(viewer: UUID, name: String, role: String): String {
+        return mockMvc.get("/api/v1/me/reviews") { bearer(viewer) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].reviewer.displayName") { value(name) }
+            jsonPath("$.items[0].reviewer.role") { value(role) }
+            jsonPath("$.items[0].reviewer.profilePhotoUrl") { exists() }
+            jsonPath("$.items[0].reviewer.accountId") { doesNotExist() }
+            jsonPath("$.items[0].reviewer.email") { doesNotExist() }
+            jsonPath("$.items[0].reviewer.phone") { doesNotExist() }
+        }.andReturn().response.contentAsString
+
     }
 
     @Test

@@ -21,12 +21,16 @@ data class BookingFeedback(
     val createdAt: Instant,
 )
 
+data class FeedbackReviewer(val accountId: UUID, val direction: FeedbackDirection, val displayName: String?, val photoObjectId: UUID?)
+
 data class ProviderRatingAggregate(val providerId: UUID, val averageRating: Double?, val ratingCount: Long)
 
 interface FeedbackStore {
     fun save(feedback: BookingFeedback): BookingFeedback
     fun findByIdForUpdate(id: UUID): BookingFeedback?
     fun findByBookingAndDirection(bookingId: UUID, direction: FeedbackDirection): BookingFeedback?
+    fun findReceivedFeedback(accountId: UUID, page: Int, size: Int): PageSlice<BookingFeedback>
+    fun findReviewers(feedbackIds: Set<UUID>, viewerId: UUID): Map<UUID, FeedbackReviewer>
     fun findPublicProviderFeedback(providerId: UUID, page: Int, size: Int): PageSlice<BookingFeedback>
     fun findAll(page: Int, size: Int): PageSlice<BookingFeedback>
     fun aggregates(providerIds: Set<UUID>): Map<UUID, ProviderRatingAggregate>

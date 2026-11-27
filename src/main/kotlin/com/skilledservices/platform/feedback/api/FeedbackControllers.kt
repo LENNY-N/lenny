@@ -2,6 +2,9 @@ package com.skilledservices.platform.feedback.api
 
 import com.skilledservices.platform.feedback.application.*
 import com.skilledservices.platform.feedback.domain.*
+import com.skilledservices.platform.identity.domain.AccountRole
+import com.skilledservices.platform.profiles.api.profilePhotoResponse
+import io.swagger.v3.oas.annotations.Operation
 import com.skilledservices.platform.shared.api.PageResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
@@ -19,8 +22,12 @@ import java.util.UUID
 data class SubmitFeedbackRequest(@field:Min(1) @field:Max(5) val rating: Int,
     @field:Size(max = 2000) val comment: String? = null)
 data class ModerateFeedbackRequest(val visible: Boolean, @field:Size(max = 1000) val reason: String? = null)
+private const val MY_REVIEWS_PATH = "/api/v1/me/reviews"
+private const val REVIEWER_PHOTO_PATH = "/{feedbackId}/reviewer-photo"
+
+data class FeedbackReviewerResponse(val role: AccountRole, val displayName: String?, val profilePhotoUrl: String?)
 data class FeedbackResponse(val id: UUID, val bookingId: UUID, val direction: FeedbackDirection, val rating: Int,
-    val comment: String?, val visible: Boolean, val createdAt: Instant)
+    val comment: String?, val visible: Boolean, val createdAt: Instant, val reviewer: FeedbackReviewerResponse?)
 data class PublicProviderReviewResponse(val id: UUID, val rating: Int, val comment: String?,
     val reviewerLabel: String = "Verified customer", val createdAt: Instant)
 data class AdminFeedbackResponse(val id: UUID, val bookingId: UUID, val raterAccountId: UUID, val rateeAccountId: UUID,
@@ -56,6 +63,24 @@ class PublicProviderReviewController(private val service: FeedbackService) {
 }
 
 @RestController
+@RequestMapping(MY_REVIEWS_PATH)
+@PreAuthorize("hasAnyRole('CUSTOMER', 'SERVICE_PROVIDER')")
+@SecurityRequirement(name = "bearerAuth")
+class ReceivedReviewController(private val service: FeedbackService) {
+    @GetMapping
+    @Operation(summary = "List visible reviews received by the signed-in customer or provider")
+    fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int) =
+        service.receivedReviews(jwt.accountId(), page, size).map { it.toResponse() }
+
+    @GetMapping(REVIEWER_PHOTO_PATH)
+    @Operation(summary = "Download a reviewer photo for an authorized review participant")
+    fun reviewerPhoto(@AuthenticationPrincipal jwt: Jwt, @PathVariable feedbackId: UUID,
+        @RequestParam(name = "v", required = false) version: UUID?) =
+        profilePhotoResponse(service.reviewerPhoto(jwt.accountId(), feedbackId, version), publicCache = false)
+}
+
+@RestController
 @RequestMapping("/api/v1/admin/feedback")
 @PreAuthorize("hasRole('ADMIN')")
 @SecurityRequirement(name = "bearerAuth")
@@ -68,7 +93,18 @@ class AdminFeedbackController(private val service: FeedbackService) {
         service.moderate(jwt.accountId(), feedbackId, ModerateFeedbackCommand(request.visible, request.reason)).toAdminResponse()
 }
 
-private fun BookingFeedback.toResponse() = FeedbackResponse(id, bookingId, direction, rating, comment, visible, createdAt)
+private fun FeedbackWithReviewer.toResponse() = with(feedback) {
+    FeedbackResponse(id, bookingId, direction, rating, comment, visible, createdAt, reviewer?.let {
+        val role = when (it.direction) {
+            FeedbackDirection.CUSTOMER_TO_PROVIDER -> AccountRole.CUSTOMER
+            FeedbackDirection.PROVIDER_TO_CUSTOMER -> AccountRole.SERVICE_PROVIDER
+        }
+        val photoUrl = it.photoObjectId?.let { version ->
+            MY_REVIEWS_PATH + REVIEWER_PHOTO_PATH.replace("{feedbackId}", id.toString()) + "?v=$version"
+        }
+        FeedbackReviewerResponse(role, it.displayName, photoUrl)
+    })
+}
 private fun BookingFeedback.toPublicResponse() = PublicProviderReviewResponse(id, rating, comment, createdAt = createdAt)
 private fun BookingFeedback.toAdminResponse() = AdminFeedbackResponse(id, bookingId, raterAccountId, rateeAccountId,
     direction, rating, comment, visible, moderationReason, moderatedBy, moderatedAt, createdAt)

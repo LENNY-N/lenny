@@ -370,6 +370,8 @@ Customer ratings describe ease of working with the customer. The customer's own 
 
 Send `rating` from 1–5 and an optional `comment`. Treat duplicate and non-completed responses as business conflicts; disabling a double tap is useful UX but the backend uniqueness constraint is authoritative. Public reviews come from `GET /providers/{providerId}/reviews` and use a privacy-safe reviewer label. Only visible customer-to-provider feedback affects provider discovery.
 
+Both roles can call `GET /me/reviews?page=0&size=20` to list visible reviews they received. These responses and the feedback submission response include `reviewer.role`, `reviewer.displayName`, and `reviewer.profilePhotoUrl` when available. Load the photo URL with the signed-in user's bearer token and fall back to initials or a placeholder when a name or photo is missing. If either participant has blocked the other, omit reviewer identity in the recipient's view. Public provider reviews continue to use the anonymous label.
+
 ## Administrator dashboard and audit
 
 Use `GET /admin/dashboard` for current aggregates and `GET /admin/audit-events?page=0&size=20` for newest-first audit activity; optional `actorId` and `eventType` filters are supported. Account status changes use `POST /admin/accounts/{accountId}/status`. A successful status change invalidates active credentials, so clients must handle subsequent 401 responses normally.
