@@ -33,7 +33,12 @@ data class FeedbackResponse(val id: UUID, val bookingId: UUID, val direction: Fe
     val comment: String?, val visible: Boolean, val createdAt: Instant, val reviewer: FeedbackReviewerResponse?)
 data class PublicProviderReviewResponse(val id: UUID, val rating: Int, val comment: String?,
     val reviewerLabel: String = "Verified customer", val createdAt: Instant,
-    val customerId: UUID? = null, val reviewer: FeedbackReviewerResponse? = null)
+    val customerId: UUID? = null, val reviewer: FeedbackReviewerResponse? = null,
+) {
+    val customerName: String? get() = reviewer?.displayName
+    val reviewerName: String? get() = reviewer?.displayName
+    val profilePhotoUrl: String? get() = reviewer?.profilePhotoUrl
+}
 data class CustomerReviewResponse(val id: UUID, val rating: Int, val comment: String?,
     val reviewerLabel: String = "Service provider", val createdAt: Instant, val reviewer: FeedbackReviewerResponse?)
 data class AdminFeedbackResponse(val id: UUID, val bookingId: UUID, val raterAccountId: UUID, val rateeAccountId: UUID,
