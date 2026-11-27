@@ -40,7 +40,13 @@ data class PublicProviderReviewResponse(val id: UUID, val rating: Int, val comme
     val profilePhotoUrl: String? get() = reviewer?.profilePhotoUrl
 }
 data class CustomerReviewResponse(val id: UUID, val rating: Int, val comment: String?,
-    val reviewerLabel: String = "Service provider", val createdAt: Instant, val reviewer: FeedbackReviewerResponse?)
+    val reviewerLabel: String = "Service provider", val createdAt: Instant, val reviewer: FeedbackReviewerResponse?,
+    val providerId: UUID? = null,
+) {
+    val providerName: String? get() = reviewer?.displayName
+    val reviewerName: String? get() = reviewer?.displayName
+    val profilePhotoUrl: String? get() = reviewer?.profilePhotoUrl
+}
 data class AdminFeedbackResponse(val id: UUID, val bookingId: UUID, val raterAccountId: UUID, val rateeAccountId: UUID,
     val direction: FeedbackDirection, val rating: Int, val comment: String?, val visible: Boolean,
     val moderationReason: String?, val moderatedBy: UUID?, val moderatedAt: Instant?, val createdAt: Instant)
@@ -126,7 +132,8 @@ private fun FeedbackWithReviewer.toResponse() = with(feedback) {
     FeedbackResponse(id, bookingId, direction, rating, comment, visible, createdAt, reviewer?.toResponse(id))
 }
 private fun FeedbackWithReviewer.toCustomerReviewResponse() = with(feedback) {
-    CustomerReviewResponse(id, rating, comment, createdAt = createdAt, reviewer = reviewer?.toResponse(id))
+    CustomerReviewResponse(id, rating, comment, createdAt = createdAt,
+        reviewer = reviewer?.toResponse(id), providerId = reviewer?.accountId)
 }
 private fun FeedbackReviewer.toResponse(feedbackId: UUID): FeedbackReviewerResponse {
     val role = when (direction) {

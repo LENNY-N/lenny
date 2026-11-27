@@ -143,12 +143,17 @@ class Milestone8PostgresIntegrationTest {
         }
         val providerReviewsPath = "/api/v1/providers/${f.provider}/reviews"
         val providerReviewSchema = "$.components.schemas.PublicProviderReviewResponse.properties"
+        val customerReviewSchema = "$.components.schemas.CustomerReviewResponse.properties"
         mockMvc.get("/v3/api-docs").andExpect {
             status { isOk() }
             jsonPath("$providerReviewSchema.customerId") { exists() }
             jsonPath("$providerReviewSchema.customerName") { exists() }
             jsonPath("$providerReviewSchema.reviewerName") { exists() }
             jsonPath("$providerReviewSchema.profilePhotoUrl") { exists() }
+            jsonPath("$customerReviewSchema.providerId") { exists() }
+            jsonPath("$customerReviewSchema.providerName") { exists() }
+            jsonPath("$customerReviewSchema.reviewerName") { exists() }
+            jsonPath("$customerReviewSchema.profilePhotoUrl") { exists() }
         }
         mockMvc.get(providerReviewsPath).andExpect {
             status { isOk() }
@@ -206,13 +211,24 @@ class Milestone8PostgresIntegrationTest {
             jsonPath("$.items[0].rating") { value(4) }
             jsonPath("$.items[0].reviewerLabel") { value("Service provider") }
             jsonPath("$.items[0].reviewer") { doesNotExist() }
+            jsonPath("$.items[0].providerId") { doesNotExist() }
+            jsonPath("$.items[0].providerName") { doesNotExist() }
+            jsonPath("$.items[0].reviewerName") { doesNotExist() }
+            jsonPath("$.items[0].profilePhotoUrl") { doesNotExist() }
             jsonPath("$.items[0].bookingId") { doesNotExist() }
         }
+        val providerPhotoUrl = JsonPath.read<String>(providerReview, "$.items[0].reviewer.profilePhotoUrl")
         listOf(f.customer, f.provider).forEach { participant ->
             mockMvc.get(customerReviewsPath) { bearer(participant) }.andExpect {
                 status { isOk() }
+                jsonPath("$.items[0].rating") { value(4) }
+                jsonPath("$.items[0].comment") { value("አብሮ ለመሥራት ቀላል ነበር።") }
+                jsonPath("$.items[0].providerId") { value(f.provider.toString()) }
+                jsonPath("$.items[0].providerName") { value("Test Provider") }
+                jsonPath("$.items[0].reviewerName") { value("Test Provider") }
+                jsonPath("$.items[0].profilePhotoUrl") { value(providerPhotoUrl) }
                 jsonPath("$.items[0].reviewer.displayName") { value("Test Provider") }
-                jsonPath("$.items[0].reviewer.profilePhotoUrl") { exists() }
+                jsonPath("$.items[0].reviewer.profilePhotoUrl") { value(providerPhotoUrl) }
             }
         }
 
@@ -236,6 +252,11 @@ class Milestone8PostgresIntegrationTest {
             status { isOk() }
             jsonPath("$.totalItems") { value(1) }
             jsonPath("$.items[0].reviewer") { doesNotExist() }
+        }
+        mockMvc.get(customerReviewsPath) { bearer(f.customer) }.andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].providerId") { doesNotExist() }
+            jsonPath("$.items[0].profilePhotoUrl") { doesNotExist() }
         }
 
         val providerReviewId = JsonPath.read<String>(providerReview, "$.items[0].id")
