@@ -49,6 +49,32 @@ class MarketplaceRequestsPostgresIntegrationTest {
     private val client = ClientContext("milestone-3-test", "127.0.0.1")
 
     @Test
+    fun `category descriptions can be written and found in Amharic`() {
+        val admin = createAdmin()
+        val created = mockMvc.post("/api/v1/admin/categories") {
+            bearer(admin.token)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"nameEn":"Metal work","nameAm":"የብረት ሥራ","description":"Metal installation","descriptionAm":"የብረት በር ማምረት"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.description") { value("Metal installation") }
+            jsonPath("$.descriptionAm") { value("የብረት በር ማምረት") }
+        }.andReturn().response.contentAsString
+        val id = JsonPath.read<String>(created, "$.id")
+        mockMvc.get("/api/v1/categories") { param("q", "በር፡ማምረት") }.andExpect {
+            status { isOk() }; jsonPath("$[0].id") { value(id) }
+        }
+        mockMvc.get("/api/v1/categories") { param("q", "ፍሳሽ መስመር ማጽዳት") }.andExpect {
+            status { isOk() }
+            jsonPath("$[0].name.en") { value("Plumbing") }
+            jsonPath("$[0].descriptionAm") { exists() }
+            jsonPath("$[0].subcategories.length()") { value(1) }
+            jsonPath("$[0].subcategories[0].name.en") { value("Drain Unclogging") }
+        }
+        mockMvc.get("/api/v1/categories") { param("q", "ሀ".repeat(161)) }.andExpect { status { isBadRequest() } }
+    }
+
+    @Test
     fun `categories discovery invitations drafts attachments and privacy work end to end`() {
         val admin = createAdmin()
         val plumbing = UUID.fromString("10000000-0000-4000-8000-000000000001")

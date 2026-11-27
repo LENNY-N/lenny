@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
 import org.springframework.http.MediaType
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -53,8 +54,9 @@ class PaymentWebhookController(private val service: PostingFeePaymentService) {
 @Tag(name = "Provider Job Posting feed")
 class ProviderJobController(private val service: ProviderJobService) {
     @GetMapping
-    fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int): PageResponse<ProviderJobResponse> {
-        val result = service.list(jwt.accountId(), page, size)
+    fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(required = false) @Size(max = 160) q: String?): PageResponse<ProviderJobResponse> {
+        val result = service.list(jwt.accountId(), page, size, q)
         return PageResponse(result.items.map { it.toResponse() }, result.page, result.size, result.totalItems, result.totalPages, result.hasNext)
     }
     @GetMapping("/{requestId}") fun get(@AuthenticationPrincipal jwt: Jwt, @PathVariable requestId: UUID) = service.get(jwt.accountId(), requestId).toResponse()

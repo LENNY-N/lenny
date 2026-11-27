@@ -44,13 +44,13 @@ data class CustomerProfileRequest(
     @field:NotBlank @field:Size(min = 2, max = 32)
     @field:Schema(example = "en")
     val preferredLanguage: String,
-    @field:NotBlank @field:Size(min = 2, max = 100)
+    @field:Size(min = 2, max = 100)
     @field:Pattern(regexp = "^[a-z0-9]+(?:-[a-z0-9]+)*$", message = "must be a lowercase service-area identifier")
-    @field:Schema(
-        example = "bole",
-        description = "ID returned by GET /api/v1/districts. The former bole-medhanialem value is accepted as a compatibility alias.",
-    )
-    val serviceAreaId: String,
+    @field:Schema(example = "bole", description = "District ID. Supply this or serviceAreaName.")
+    val serviceAreaId: String? = null,
+    @field:Size(min = 2, max = 160)
+    @field:Schema(example = "ቦሌ", description = "District name in English or Amharic. Supply this or serviceAreaId.")
+    val serviceAreaName: String? = null,
 )
 
 data class DistrictResponse(
@@ -58,6 +58,7 @@ data class DistrictResponse(
     val name: String,
     val city: String = "Addis Ababa",
     val nameAm: String,
+    val cityAm: String = "አዲስ አበባ",
 )
 
 data class CustomerProfileResponse(
@@ -75,6 +76,7 @@ data class CustomerProfileResponse(
     val phoneVerified: Boolean,
     val serviceAreaId: String,
     val serviceAreaName: String,
+    val serviceAreaNameAm: String?,
     val preferredLanguage: String,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
@@ -232,7 +234,7 @@ data class CustomerOnboardingStatusResponse(
 )
 
 internal fun CustomerProfileRequest.toCommand() =
-    CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId)
+    CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId, serviceAreaName)
 internal fun AddisAbabaDistrict.toResponse() = DistrictResponse(id, name, nameAm = nameAm)
 internal fun ProviderProfileRequest.toCommand() = ProviderProfileCommand(
     fullName, email, phone, professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
@@ -254,6 +256,7 @@ internal fun CustomerProfileView.toResponse() = CustomerProfileResponse(
     phoneVerified = contact.phoneVerified,
     serviceAreaId = profile.serviceAreaId,
     serviceAreaName = profile.serviceAreaName,
+    serviceAreaNameAm = district?.nameAm,
     preferredLanguage = profile.preferredLanguage,
     profilePhotoUrl = profile.profilePhotoObjectId?.let(ProfilePhotoUrls::own),
     setupComplete = setupComplete,

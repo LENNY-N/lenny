@@ -1,6 +1,7 @@
 package com.skilledservices.platform.requests.domain
 
 import java.math.BigDecimal
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -49,8 +50,9 @@ data class ServiceRequest(
     }
 }
 
-private val taskWhitespace = Regex("\\s+")
-private fun String.taskText(): String = trim().lowercase().replace(taskWhitespace, " ")
+private val taskWhitespace = Regex("[\\s\\p{Z}፡]+")
+private fun String.taskText(): String =
+    Normalizer.normalize(this, Normalizer.Form.NFC).lowercase().replace(taskWhitespace, " ").trim()
 
 data class DirectInvitation(
     val id: UUID,
@@ -76,6 +78,7 @@ interface ServiceRequestStore {
     fun findOpenInvitationsForUpdate(customerId: UUID, categoryId: UUID, excludedRequestId: UUID): List<ServiceRequest>
     fun save(request: ServiceRequest): ServiceRequest
     fun findById(id: UUID): ServiceRequest?
+    fun findByIds(ids: Set<UUID>): List<ServiceRequest>
     fun findByIdForUpdate(id: UUID): ServiceRequest?
     fun findByCustomerId(customerId: UUID): List<ServiceRequest>
     fun findOpenJobPostings(): List<ServiceRequest>

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
@@ -27,7 +29,8 @@ class DistrictController(
 ) {
     @GetMapping
     @Operation(summary = "List the Addis Ababa districts available as customer service areas")
-    fun list(): List<DistrictResponse> = districtCatalog.districts.map { it.toResponse() }
+    fun list(@RequestParam(required = false) @Size(max = 160) q: String?): List<DistrictResponse> =
+        districtCatalog.search(q).map { it.toResponse() }
 }
 
 @RestController

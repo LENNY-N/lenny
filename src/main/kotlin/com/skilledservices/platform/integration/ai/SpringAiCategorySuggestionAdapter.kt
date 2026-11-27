@@ -18,6 +18,7 @@ class SpringAiCategorySuggestionAdapter(
         val prompt = """
             You are an advisory category classifier. Choose exactly one ID from the supplied active category catalog.
             Never invent or alter an ID. Return JSON only with categoryId, confidence (0 to 1), and a short explanation.
+            Accept English or Amharic descriptions and write the explanation in the language of the description.
             Do not make any marketplace decision beyond this suggestion.
 
             ACTIVE CATEGORY CATALOG:

@@ -12,7 +12,10 @@ data class ServiceCategory(
     val active: Boolean,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val descriptionAm: String? = null,
 )
+
+internal fun ServiceCategory.searchFields() = listOf(nameEn, nameAm, description, descriptionAm)
 
 data class ProviderCategoryAssignment(
     val providerId: UUID,

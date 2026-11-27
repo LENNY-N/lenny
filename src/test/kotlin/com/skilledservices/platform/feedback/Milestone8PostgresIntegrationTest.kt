@@ -116,15 +116,17 @@ class Milestone8PostgresIntegrationTest {
         }
 
         mockMvc.post("/api/v1/customers/me/bookings/${f.booking}/provider-feedback") {
-            bearer(f.customer); json("""{"rating":5,"comment":"Well done."}""")
+            bearer(f.customer); json("""{"rating":5,"comment":"ሥራው በጣም ጥሩ ነበር።"}""")
         }.andExpect { status { isCreated() }; jsonPath("$.reviewer.displayName") { value("Test Customer") } }
         mockMvc.post("/api/v1/providers/me/bookings/${f.booking}/customer-feedback") {
-            bearer(f.provider); json("""{"rating":4,"comment":"Easy to work with."}""")
+            bearer(f.provider); json("""{"rating":4,"comment":"አብሮ ለመሥራት ቀላል ነበር።"}""")
         }.andExpect { status { isCreated() }; jsonPath("$.reviewer.displayName") { value("Test Provider") } }
 
         val stranger = rawAccount(AccountRole.CUSTOMER)
         val customerReview = receivedReview(f.provider, "Test Customer", "CUSTOMER")
         val providerReview = receivedReview(f.customer, "Test Provider", "SERVICE_PROVIDER")
+        assertEquals("ሥራው በጣም ጥሩ ነበር።", JsonPath.read<String>(customerReview, "$.items[0].comment"))
+        assertEquals("አብሮ ለመሥራት ቀላል ነበር።", JsonPath.read<String>(providerReview, "$.items[0].comment"))
         listOf(f.provider to customerReview, f.customer to providerReview).forEach { (viewer, review) ->
             val photo = JsonPath.read<String>(review, "$.items[0].reviewer.profilePhotoUrl")
             mockMvc.get(photo) { bearer(viewer) }.andExpect {

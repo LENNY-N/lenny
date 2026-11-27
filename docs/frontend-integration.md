@@ -372,6 +372,22 @@ Send `rating` from 1–5 and an optional `comment`. Treat duplicate and non-comp
 
 Both roles can call `GET /me/reviews?page=0&size=20` to list visible reviews they received. These responses and the feedback submission response include `reviewer.role`, `reviewer.displayName`, and `reviewer.profilePhotoUrl` when available. Load the photo URL with the signed-in user's bearer token and fall back to initials or a placeholder when a name or photo is missing. If either participant has blocked the other, omit reviewer identity in the recipient's view. Public provider reviews continue to use the anonymous label.
 
+## Amharic input and search
+
+Send English, Amharic, or mixed text in customer and provider names, profiles, skills, service areas, qualifications, portfolios, job and invitation titles and descriptions, addresses, instructions, proposals, chat, reviews, support reports, and cancellation reasons. Preserve the script and wording when saving and displaying the text. Verification evidence `type` accepts Amharic labels. Keep the evidence `identifier` as a stable ASCII key.
+
+| GET route | What `q` searches |
+| --- | --- |
+| `/categories` | English and Amharic category names and descriptions. A subcategory match retains its parent. |
+| `/districts` | District ID and both display names. |
+| `/providers` | Public profile name, title, descriptions, skills, pricing, areas, qualifications, portfolio, and assigned category names. |
+| `/providers/me/jobs` and `/providers/me/invitations` | Accessible request titles, descriptions, instructions, general areas, and categories. |
+| `/customers/me/requests` | The caller's requests, including their own address text. |
+
+Pass `q` as a UTF-8 query parameter of up to 160 characters, for example `q=የቧንቧ ስራ`. Search ignores case and punctuation, including the Ethiopic word separator `፡`, and matches common Amharic spelling variants. Searches apply before pagination and combine with existing filters. Use `serviceArea=ቦሌ` for district coverage, including citywide providers. Search does not translate original profile or job text.
+
+A customer profile may be saved with `serviceAreaId: "bole"` or `serviceAreaName: "ቦሌ"`. The response includes the canonical ID, English `serviceAreaName`, and `serviceAreaNameAm`. District responses include `cityAm`. Display `name.am` and `descriptionAm` for categories in Amharic. Admins can send `descriptionAm` on category create or update. Use the language preference to localize app labels for status codes and dates while continuing to send API enums, numbers, and ISO dates in their usual formats.
+
 ## Administrator dashboard and audit
 
 Use `GET /admin/dashboard` for current aggregates and `GET /admin/audit-events?page=0&size=20` for newest-first audit activity; optional `actorId` and `eventType` filters are supported. Account status changes use `POST /admin/accounts/{accountId}/status`. A successful status change invalidates active credentials, so clients must handle subsequent 401 responses normally.

@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
 import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
@@ -32,8 +33,9 @@ class CustomerRequestController(private val service: RequestService) {
         service.create(jwt.accountId(), request.toCommand()).toCustomerResponse()
 
     @GetMapping
-    fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int): PageResponse<CustomerServiceRequestResponse> {
-        val result = service.listForCustomer(jwt.accountId(), page, size)
+    fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(required = false) @Size(max = 160) q: String?): PageResponse<CustomerServiceRequestResponse> {
+        val result = service.listForCustomer(jwt.accountId(), page, size, q)
         return PageResponse(result.items.map { it.toCustomerResponse() }, result.page, result.size, result.totalItems, result.totalPages, result.hasNext)
     }
 
@@ -65,8 +67,9 @@ class CustomerRequestController(private val service: RequestService) {
 @Tag(name = "Provider Direct Invitations")
 class ProviderInvitationController(private val service: RequestService) {
     @GetMapping
-    fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int): PageResponse<ProviderInvitationResponse> {
-        val result = service.listForProvider(jwt.accountId(), page, size)
+    fun list(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(required = false) @Size(max = 160) q: String?): PageResponse<ProviderInvitationResponse> {
+        val result = service.listForProvider(jwt.accountId(), page, size, q)
         return PageResponse(result.items.map { it.toProviderResponse() }, result.page, result.size, result.totalItems, result.totalPages, result.hasNext)
     }
 

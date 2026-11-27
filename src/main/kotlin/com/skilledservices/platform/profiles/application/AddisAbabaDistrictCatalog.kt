@@ -1,5 +1,7 @@
 package com.skilledservices.platform.profiles.application
 
+import com.skilledservices.platform.shared.text.TextSearch
+import com.skilledservices.platform.shared.text.searchKey
 import org.springframework.stereotype.Component
 
 data class AddisAbabaDistrict(
@@ -28,6 +30,16 @@ class AddisAbabaDistrictCatalog {
     private val legacyIds = mapOf(
         "bole-medhanialem" to "bole",
     )
+
+    fun search(query: String?): List<AddisAbabaDistrict> {
+        val search = TextSearch(query)
+        return districts.filter { search.matches(listOf(it.id, it.name, it.nameAm)) }
+    }
+
+    fun findByName(name: String): AddisAbabaDistrict? {
+        val key = name.searchKey()
+        return districts.firstOrNull { it.name.searchKey() == key || it.nameAm.searchKey() == key }
+    }
 
     fun findById(id: String): AddisAbabaDistrict? = districtsById[id]
 

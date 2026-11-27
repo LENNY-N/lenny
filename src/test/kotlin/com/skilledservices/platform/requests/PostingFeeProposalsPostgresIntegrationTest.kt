@@ -472,6 +472,87 @@ class PostingFeeProposalsPostgresIntegrationTest {
         jobFeed(provider).andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
     }
 
+    @Test
+    fun `Amharic job and provider profile flow remains searchable across languages`() {
+        val admin = createAdmin()
+        val plumb = createCategory(admin.token, "Water systems", "የቧንቧ ሥራ")
+        val customer = registerCustomer().also { approve(it, admin.id) }
+        val outsider = registerCustomer()
+        val provider = registerProvider().also { approve(it, admin.id) }
+        val narrow = matchingProvider(admin, plumb, "የካ")
+        mockMvc.put("/api/v1/providers/me/profile") {
+            bearer(provider.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"fullName":"አበበ ከበደ","professionalTitle":"የቧንቧ ሠራተኛ","professionalDescription":"የውሃ ቧንቧ ጥገና እና ተከላ አገልግሎት","skills":["የፍሳሽ ጥገና"],"experienceYears":6,"serviceArea":"በመላው፡አዲስ፡አበባ","pricingSummary":"ለእያንዳንዱ ሥራ ዋጋ ይወሰናል","qualifications":[{"title":"የቧንቧ ጥገና ማስረጃ","issuer":"ሙያ ኮሌጅ"}]}"""
+        }.andExpect { status { isOk() }; jsonPath("$.fullName") { value("አበበ ከበደ") } }
+        assign(provider, plumb)
+
+        mockMvc.get("/api/v1/providers") {
+            param("q", "የቧንቧ፡ሰራተኛ")
+            param("serviceArea", "ቦሌ")
+            param("categoryId", plumb.toString())
+        }.andExpect {
+            status { isOk() }; jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].providerId") { value(provider.account.id.toString()) }
+            jsonPath("$.items[0].coversAllAddisAbaba") { value(true) }
+        }
+
+        val jobId = createRequest(customer.accessToken,
+            """{"type":"JOB_POSTING","categoryId":"$plumb","title":"የወጥ ቤት ቧንቧ ሥራ","description":"የውሃ ፍሳሽ ለማስተካከል ጥገና እፈልጋለሁ","generalArea":"ቦሌ","exactLocation":"የሚስጥር መኖሪያ ቦታ","preferredDate":"$serviceDate","specialInstructions":"የሚያስፈልጉ ዕቃዎችን ይዘው ይምጡ"}""")
+        requestPublication(customer, jobId)
+        val payment = initiatePayment(customer.accessToken, jobId)
+        callback(callbackBody("amharic-$jobId", payment.id, payment.providerReferenceId!!, "SUCCESS", "175.50", "ETB"), null, 200, null)
+
+        mockMvc.get("/api/v1/providers/me/jobs") {
+            bearer(provider.accessToken); param("q", "ቤት፡ስራ Bole")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].requestId") { value(jobId.toString()) }
+            jsonPath("$.items[0].title") { value("የወጥ ቤት ቧንቧ ሥራ") }
+        }
+        mockMvc.get("/api/v1/providers/me/jobs") {
+            bearer(narrow.accessToken); param("q", "የወጥ")
+        }.andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
+        mockMvc.get("/api/v1/providers/me/jobs") {
+            bearer(provider.accessToken); param("q", "የሚስጥር")
+        }.andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
+        mockMvc.get("/api/v1/customers/me/requests") {
+            bearer(customer.accessToken); param("q", "የሚስጥር")
+        }.andExpect { status { isOk() }; jsonPath("$.items[0].id") { value(jobId.toString()) } }
+        mockMvc.get("/api/v1/customers/me/requests") {
+            bearer(outsider.accessToken); param("q", "የሚስጥር")
+        }.andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
+
+        val proposal = mockMvc.post("/api/v1/providers/me/requests/$jobId/proposals") {
+            bearer(provider.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"proposedPrice":600,"expectedTimeline":"ሁለት ሰዓት","providerMessage":"ጥገናውን በተስማማንበት ጊዜ እሠራለሁ","conditions":"የዕቃ ዋጋ በተለየ ይከፈላል"}"""
+        }.andExpect { status { isOk() }; jsonPath("$.providerMessage") { value("ጥገናውን በተስማማንበት ጊዜ እሠራለሁ") } }
+            .andReturn().response.contentAsString
+        val proposalId = JsonPath.read<String>(proposal, "$.id")
+        val conversation = mockMvc.post("/api/v1/me/conversations") {
+            bearer(customer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"proposalId":"$proposalId"}"""
+        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        val conversationId = JsonPath.read<String>(conversation, "$.id")
+        mockMvc.post("/api/v1/me/conversations/$conversationId/messages") {
+            bearer(customer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"body":"እናመሰግናለን። ነገ መምጣት ይችላሉ?"}"""
+        }.andExpect { status { isCreated() } }
+        mockMvc.get("/api/v1/me/conversations/$conversationId/messages") { bearer(provider.accessToken) }
+            .andExpect { status { isOk() }; jsonPath("$.items[0].body") { value("እናመሰግናለን። ነገ መምጣት ይችላሉ?") } }
+
+        val inviteId = createRequest(customer.accessToken,
+            """{"type":"DIRECT_INVITATION","categoryId":"$plumb","providerId":"${provider.account.id}","title":"የመታጠቢያ ጥገና","description":"በመታጠቢያ ቤት የሚፈሰውን ውሃ ማስተካከል","generalArea":"ቦሌ","exactLocation":"የግል የቤት ቁጥር","preferredDate":"$serviceDate"}""")
+        mockMvc.get("/api/v1/providers/me/invitations") {
+            bearer(provider.accessToken); param("q", "የመታጠቢያ")
+        }.andExpect {
+            status { isOk() }; jsonPath("$.items[0].requestId") { value(inviteId.toString()) }
+        }
+    }
+
     private fun matchingProvider(admin: Admin, category: UUID, area: String) = registerProvider().also {
         completeProvider(it, area)
         approve(it, admin.id)

@@ -117,6 +117,39 @@ class ProfilesVerificationPostgresIntegrationTest {
     }
 
     @Test
+    fun `customer can complete the profile and label evidence in Amharic`() {
+        val customer = registerCustomer()
+        markEmailVerified(customer)
+        mockMvc.get("/api/v1/districts") { param("q", "ቦሌ") }.andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].id") { value("bole") }
+            jsonPath("$[0].cityAm") { value("አዲስ አበባ") }
+        }
+        mockMvc.put("/api/v1/customers/me/profile") {
+            bearer(customer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"fullName":"ሳራ ታደሰ","email":"${customer.account.email}","phone":null,"preferredLanguage":"am","serviceAreaName":"ቦሌ"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.fullName") { value("ሳራ ታደሰ") }
+            jsonPath("$.serviceAreaId") { value("bole") }
+            jsonPath("$.serviceAreaName") { value("Bole") }
+            jsonPath("$.serviceAreaNameAm") { value("ቦሌ") }
+        }
+        mockMvc.get("/api/v1/customers/me/profile") { bearer(customer.accessToken) }.andExpect {
+            status { isOk() }; jsonPath("$.fullName") { value("ሳራ ታደሰ") }
+        }
+        mockMvc.put("/api/v1/customers/me/profile") {
+            bearer(customer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"fullName":"ሳራ ታደሰ","email":"${customer.account.email}","phone":null,"preferredLanguage":"am","serviceAreaId":"yeka","serviceAreaName":"ቦሌ"}"""
+        }.andExpect { status { isBadRequest() } }
+        submitEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken, "identity-amharic", "የመታወቂያ፡ማስረጃ")
+        decide(createAdminAccessToken(), customer.verifications.single().id, "APPROVED", "የመታወቂያ ማስረጃው ተመርምሯል።")
+    }
+
+    @Test
     fun `customer and provider onboarding verification and eligibility flow`() {
         val customer = registerCustomer()
         val otherCustomer = registerCustomer()
@@ -422,10 +455,10 @@ class ProfilesVerificationPostgresIntegrationTest {
         return accessTokenPort.issue(admin, UUID.randomUUID(), now).value
     }
 
-    private fun submitEvidence(path: String, accessToken: String, identifier: String): UUID {
+    private fun submitEvidence(path: String, accessToken: String, identifier: String, type: String = "Supporting evidence"): UUID {
         val metadata = MockMultipartFile(
             "metadata", "metadata.json", MediaType.APPLICATION_JSON_VALUE,
-            """{"evidence":[{"identifier":"$identifier","type":"Supporting evidence"}]}""".toByteArray(),
+            """{"evidence":[{"identifier":"$identifier","type":"$type"}]}""".toByteArray(),
         )
         val file = MockMultipartFile("files", "evidence.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4\n%%EOF".toByteArray())
         val response = mockMvc.multipart(path) {
@@ -436,6 +469,7 @@ class ProfilesVerificationPostgresIntegrationTest {
             status { isOk() }
             jsonPath("$.status") { value("PENDING") }
             jsonPath("$.submittedAt") { exists() }
+            jsonPath("$.submissions[0].evidence[0].type") { value(type) }
         }.andReturn().response.contentAsString
         return UUID.fromString(JsonPath.read(response, "$.submissions[0].evidence[0].id"))
     }

@@ -11,6 +11,7 @@ import com.skilledservices.platform.profiles.application.ProviderDiscoveryProfil
 import com.skilledservices.platform.profiles.application.ProviderEligibilityService
 import com.skilledservices.platform.profiles.domain.AvailabilityRange
 import com.skilledservices.platform.shared.api.PageResponse
+import com.skilledservices.platform.shared.text.TextSearch
 import com.skilledservices.platform.booking.application.ProviderBookingAvailabilityQuery
 import com.skilledservices.platform.feedback.domain.ProviderRatingAggregate
 import com.skilledservices.platform.feedback.domain.ProviderRatingQuery
@@ -23,8 +24,8 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 
-data class CategoryCommand(val parentId: UUID?, val nameEn: String, val nameAm: String, val description: String?, val active: Boolean)
-data class CategoryUpdateCommand(val nameEn: String?, val nameAm: String?, val description: String?, val active: Boolean?)
+data class CategoryCommand(val parentId: UUID?, val nameEn: String, val nameAm: String, val description: String?, val active: Boolean, val descriptionAm: String? = null)
+data class CategoryUpdateCommand(val nameEn: String?, val nameAm: String?, val description: String?, val active: Boolean?, val descriptionAm: String? = null)
 data class CategoryTree(val category: ServiceCategory, val subcategories: List<ServiceCategory>)
 
 @Service
@@ -44,7 +45,8 @@ class CategoryService(
         val am = clean(command.nameAm, "Amharic name")
         if (store.existsByParentAndNameEn(command.parentId, en.lowercase())) throw CategoryDuplicateException()
         val now = clock.instant()
-        return store.save(ServiceCategory(UUID.randomUUID(), command.parentId, en, am, cleanOptional(command.description, 1000), command.active, now, now))
+        return store.save(ServiceCategory(UUID.randomUUID(), command.parentId, en, am, cleanOptional(command.description, 1000),
+            command.active, now, now, cleanOptional(command.descriptionAm, 1000)))
     }
 
     @Transactional
@@ -54,17 +56,30 @@ class CategoryService(
         val en = command.nameEn?.let { clean(it, "English name") } ?: existing.nameEn
         val am = command.nameAm?.let { clean(it, "Amharic name") } ?: existing.nameAm
         if (store.existsByParentAndNameEn(existing.parentId, en.lowercase(), id)) throw CategoryDuplicateException()
-        return store.save(existing.copy(nameEn = en, nameAm = am, description = command.description?.let { cleanOptional(it, 1000) } ?: existing.description, active = command.active ?: existing.active, updatedAt = clock.instant()))
+        return store.save(existing.copy(
+            nameEn = en,
+            nameAm = am,
+            description = command.description?.let { cleanOptional(it, 1000) } ?: existing.description,
+            descriptionAm = if (command.descriptionAm == null) existing.descriptionAm else cleanOptional(command.descriptionAm, 1000),
+            active = command.active ?: existing.active,
+            updatedAt = clock.instant(),
+        ))
     }
 
     @Transactional(readOnly = true)
     fun adminList(adminId: UUID) = identity.hasRole(adminId, AccountRole.ADMIN).also { if (!it) throw CategoryNotFoundException() }.let { store.findAll().sortedBy { c -> c.nameEn.lowercase() } }
 
     @Transactional(readOnly = true)
-    fun publicTree(): List<CategoryTree> {
-        val active = store.findAll().filter { it.active }
-        return active.filter { it.parentId == null }.sortedBy { it.nameEn.lowercase() }
-            .map { root -> CategoryTree(root, active.filter { it.parentId == root.id }.sortedBy { it.nameEn.lowercase() }) }
+    fun publicTree(query: String? = null): List<CategoryTree> {
+        val search = TextSearch(query)
+        val byParent = store.findAll().filter { it.active }.sortedBy { it.nameEn.lowercase() }.groupBy { it.parentId }
+        return byParent[null].orEmpty().mapNotNull { root ->
+            val children = byParent[root.id].orEmpty()
+            val rootFields = root.searchFields()
+            if (search.matches(rootFields)) CategoryTree(root, children)
+            else children.filter { search.matches(rootFields + it.searchFields()) }.takeIf { it.isNotEmpty() }
+                ?.let { CategoryTree(root, it) }
+        }
     }
 
     @Transactional(readOnly = true)
@@ -107,7 +122,7 @@ class ProviderCategoryService(
 data class ProviderDiscoveryFilter(
     val categoryId: UUID?, val serviceArea: String?, val available: Boolean?, val minExperience: Int?,
     val requestedDate: LocalDate?, val startTime: LocalTime?, val endTime: LocalTime?, val pricingText: String?,
-    val minRating: Double?, val sort: String, val page: Int, val size: Int,
+    val minRating: Double?, val sort: String, val page: Int, val size: Int, val query: String? = null,
 )
 
 data class PublicProvider(
@@ -138,6 +153,7 @@ class ProviderDiscoveryService(
         if (filter.minRating != null && filter.minRating !in 1.0..5.0) throw CategoryInvalidException("minRating must be between 1 and 5")
         if ((filter.startTime == null) != (filter.endTime == null) || (filter.startTime != null && filter.startTime >= filter.endTime)) throw CategoryInvalidException("A valid availability time range is required")
         val allowedCategories = filter.categoryId?.let(::categoryAndChildren)
+        val search = TextSearch(filter.query)
         val allProfiles = profiles.findAll()
         val providerIds = allProfiles.map { it.providerId }.toSet()
         val activeAccounts = identity.accountStatuses(providerIds).filterValues { it == AccountStatus.ACTIVE }.keys
@@ -156,6 +172,7 @@ class ProviderDiscoveryService(
                 (filter.minExperience == null || result.profile.experienceYears >= filter.minExperience) &&
                 (filter.minRating == null || (result.averageRating != null && result.averageRating >= filter.minRating)) &&
                 (filter.pricingText.isNullOrBlank() || result.profile.pricingSummary.contains(filter.pricingText.trim(), true)) &&
+                (!search.enabled || search.matches(searchFields(result, categoryMap))) &&
                 matchesAvailability(result.profile, filter)
         }
         results = when (filter.sort) {
@@ -201,6 +218,15 @@ class ProviderDiscoveryService(
             averageRating = rating?.averageRating,
             ratingCount = rating?.ratingCount ?: 0,
         )
+    }
+
+    private fun searchFields(provider: PublicProvider, categories: Map<UUID, ServiceCategory>): List<String?> {
+        val profile = provider.profile
+        return listOf(profile.fullName, profile.professionalTitle, profile.professionalDescription, profile.qualificationSummary,
+            profile.portfolioSummary, profile.pricingSummary) + profile.skills + serviceAreas.searchFields(profile.serviceArea) +
+            profile.qualifications.flatMap { listOf(it.title, it.issuer) } +
+            profile.previousWork.flatMap { listOf(it.title, it.description) } +
+            provider.categories.flatMap { it.searchFields() + categories[it.parentId]?.takeIf { parent -> parent.active }?.searchFields().orEmpty() }
     }
 
     private fun categoryAndChildren(categoryId: UUID): Set<UUID> {

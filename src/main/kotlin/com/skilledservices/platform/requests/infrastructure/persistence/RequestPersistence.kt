@@ -100,6 +100,7 @@ interface RequestAttachmentJpaRepository : JpaRepository<RequestAttachmentEntity
         repository.findOpenInvitationsForUpdate(customerId, categoryId, excludedRequestId).map { it.toDomain() }
     override fun save(request: ServiceRequest) = repository.save(request.toEntity()).toDomain()
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
+    override fun findByIds(ids: Set<UUID>) = repository.findAllById(ids).map { it.toDomain() }
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByCustomerId(customerId: UUID) = repository.findAllByCustomerIdOrderByCreatedAtDesc(customerId).map { it.toDomain() }
     override fun findOpenJobPostings() = repository.findAllByTypeAndStatusOrderByCreatedAtDescIdDesc(ServiceRequestType.JOB_POSTING, ServiceRequestStatus.OPEN).map { it.toDomain() }

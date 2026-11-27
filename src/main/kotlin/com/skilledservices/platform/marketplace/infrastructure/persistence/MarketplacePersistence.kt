@@ -25,6 +25,7 @@ class ServiceCategoryEntity(
     @Column(name = "name_en", nullable = false, length = 120) var nameEn: String,
     @Column(name = "name_am", nullable = false, length = 120) var nameAm: String,
     @Column(length = 1000) var description: String?,
+    @Column(name = "description_am", length = 1000) var descriptionAm: String?,
     @Column(nullable = false) var active: Boolean,
     @Column(name = "created_at", nullable = false) var createdAt: Instant,
     @Column(name = "updated_at", nullable = false) var updatedAt: Instant,
@@ -76,6 +77,6 @@ class JpaProviderCategoryStore(private val repository: ProviderCategoryJpaReposi
     override fun findByCategoryIds(categoryIds: Set<UUID>) = if (categoryIds.isEmpty()) emptyList() else repository.findAllByCategoryIdIn(categoryIds).map { it.toDomain() }
 }
 
-private fun ServiceCategoryEntity.toDomain() = ServiceCategory(id, parentId, nameEn, nameAm, description, active, createdAt, updatedAt)
-private fun ServiceCategory.toEntity() = ServiceCategoryEntity(id, parentId, nameEn, nameAm, description, active, createdAt, updatedAt)
+private fun ServiceCategoryEntity.toDomain() = ServiceCategory(id, parentId, nameEn, nameAm, description, active, createdAt, updatedAt, descriptionAm)
+private fun ServiceCategory.toEntity() = ServiceCategoryEntity(id, parentId, nameEn, nameAm, description, descriptionAm, active, createdAt, updatedAt)
 private fun ProviderCategoryEntity.toDomain() = ProviderCategoryAssignment(providerId, categoryId, createdAt)

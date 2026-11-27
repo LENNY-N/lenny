@@ -30,6 +30,7 @@ data class CategoryResponse(
     val createdAt: Instant,
     val updatedAt: Instant,
     val subcategories: List<CategoryResponse> = emptyList(),
+    val descriptionAm: String? = null,
 )
 
 data class CreateCategoryRequest(
@@ -37,6 +38,7 @@ data class CreateCategoryRequest(
     @field:NotBlank @field:Size(min = 2, max = 120) val nameEn: String,
     @field:NotBlank @field:Size(min = 2, max = 120) val nameAm: String,
     @field:Size(max = 1000) val description: String? = null,
+    @field:Size(max = 1000) val descriptionAm: String? = null,
     val active: Boolean = true,
 )
 
@@ -44,6 +46,7 @@ data class UpdateCategoryRequest(
     @field:Size(min = 2, max = 120) val nameEn: String? = null,
     @field:Size(min = 2, max = 120) val nameAm: String? = null,
     @field:Size(max = 1000) val description: String? = null,
+    @field:Size(max = 1000) val descriptionAm: String? = null,
     val active: Boolean? = null,
 )
 
@@ -87,10 +90,10 @@ data class PublicProviderResponse(
     val previousWork: List<ProviderWorkSample>?,
 )
 
-internal fun CreateCategoryRequest.toCommand() = CategoryCommand(parentId, nameEn, nameAm, description, active)
-internal fun UpdateCategoryRequest.toCommand() = CategoryUpdateCommand(nameEn, nameAm, description, active)
+internal fun CreateCategoryRequest.toCommand() = CategoryCommand(parentId, nameEn, nameAm, description, active, descriptionAm)
+internal fun UpdateCategoryRequest.toCommand() = CategoryUpdateCommand(nameEn, nameAm, description, active, descriptionAm)
 internal fun ServiceCategory.toResponse(subcategories: List<CategoryResponse> = emptyList()) = CategoryResponse(
-    id, parentId, LocalizedCategoryName(nameEn, nameAm), description, active, createdAt, updatedAt, subcategories,
+    id, parentId, LocalizedCategoryName(nameEn, nameAm), description, active, createdAt, updatedAt, subcategories, descriptionAm,
 )
 internal fun CategoryTree.toResponse() = category.toResponse(subcategories.map { it.toResponse() })
 internal fun PublicProvider.toResponse(includeDetails: Boolean = false) = PublicProviderResponse(

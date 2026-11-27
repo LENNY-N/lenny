@@ -27,7 +27,8 @@ data class CustomerProfileCommand(
     val email: String?,
     val phone: String?,
     val preferredLanguage: String,
-    val serviceAreaId: String,
+    val serviceAreaId: String?,
+    val serviceAreaName: String? = null,
 )
 
 data class CustomerProfileView(
@@ -35,6 +36,7 @@ data class CustomerProfileView(
     val contact: AccountContactSnapshot,
     val setupComplete: Boolean,
     val rating: CustomerRating,
+    val district: AddisAbabaDistrict?,
 )
 
 data class ProviderProfileCommand(
@@ -86,14 +88,20 @@ class ProfileService(
         requireRole(accountId, AccountRole.CUSTOMER)
         val fullName = cleanRequired(command.fullName, "fullName", 2, 160)
         val language = cleanRequired(command.preferredLanguage, "preferredLanguage", 2, 32)
-        val serviceAreaId = cleanRequired(command.serviceAreaId, "serviceAreaId", 2, 100)
         val existing = customerStore.findByAccountId(accountId)
-        val district = districtCatalog.findByIdOrLegacyId(serviceAreaId)
-        val retainsExistingLegacyArea = district == null && existing?.serviceAreaId == serviceAreaId
+        val serviceAreaId = command.serviceAreaId?.let { cleanRequired(it, "serviceAreaId", 2, 100) }
+        val namedDistrict = command.serviceAreaName?.let {
+            val name = cleanRequired(it, "serviceAreaName", 2, 160)
+            districtCatalog.findByName(name) ?: throw ProfileInvalidException("serviceAreaName must match an Addis Ababa district")
+        }
+        val districtById = serviceAreaId?.let(districtCatalog::findByIdOrLegacyId)
+        val district = if (serviceAreaId == null) namedDistrict else districtById
+        if (namedDistrict != null && district != namedDistrict) {
+            throw ProfileInvalidException("serviceAreaId and serviceAreaName must identify the same district")
+        }
+        val retainsExistingLegacyArea = serviceAreaId != null && existing?.serviceAreaId == serviceAreaId
         if (district == null && !retainsExistingLegacyArea) {
-            throw ProfileInvalidException(
-                "serviceAreaId must be an Addis Ababa district identifier returned by GET /api/v1/districts",
-            )
+            throw ProfileInvalidException("Supply an Addis Ababa district ID or name from GET /api/v1/districts")
         }
         val contact = identityContactService.updateCustomerContact(accountId, command.email, command.phone)
         val now = clock.instant()
@@ -102,7 +110,7 @@ class ProfileService(
             CustomerProfile(
                 accountId = accountId,
                 fullName = fullName,
-                serviceAreaId = district?.id ?: serviceAreaId,
+                serviceAreaId = district?.id ?: requireNotNull(serviceAreaId),
                 serviceAreaName = district?.name ?: requireNotNull(existing).serviceAreaName,
                 preferredLanguage = language,
                 profilePhotoObjectId = existing?.profilePhotoObjectId,
@@ -198,7 +206,8 @@ class ProfileService(
     }
 
     private fun CustomerProfile.toView(contact: AccountContactSnapshot): CustomerProfileView =
-        CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact), customerRatings.ratingForCustomer(accountId))
+        CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact), customerRatings.ratingForCustomer(accountId),
+            districtCatalog.findByIdOrLegacyId(serviceAreaId))
 
     private fun ProviderProfile.toView(contact: AccountContactSnapshot): ProviderProfileView =
         ProviderProfileView(this, contact, isProviderSetupComplete(this, contact))

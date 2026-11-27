@@ -240,7 +240,7 @@ class VerificationTrustService(
             if (!it.identifier.trim().matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
                 throw InvalidVerificationEvidenceException("Evidence identifiers may contain letters, numbers, underscores, and hyphens")
             }
-            if (!it.type.trim().matches(Regex("[A-Za-z0-9 _-]{2,100}"))) {
+            if (!it.type.trim().matches(Regex("[\\p{L}\\p{M}\\p{N} _፡-]{2,100}"))) {
                 throw InvalidVerificationEvidenceException("Evidence type is invalid")
             }
             if (it.content.isEmpty()) throw InvalidVerificationEvidenceException("Evidence files cannot be empty")

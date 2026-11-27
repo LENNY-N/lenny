@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
@@ -47,7 +48,8 @@ class AdminCategoryController(private val service: CategoryService) {
 class PublicCategoryController(private val service: CategoryService) {
     @GetMapping
     @Operation(summary = "Browse the active service-category hierarchy")
-    fun list() = service.publicTree().map { it.toResponse() }
+    fun list(@RequestParam(required = false) @Size(max = 160) q: String?) =
+        service.publicTree(q).map { it.toResponse() }
 
     @GetMapping("/{categoryId}")
     @Operation(summary = "Get one active category and its active subcategories")
@@ -83,12 +85,13 @@ class ProviderDiscoveryController(
         @RequestParam(required = false) startTime: LocalTime?,
         @RequestParam(required = false) endTime: LocalTime?,
         @RequestParam(required = false) pricingText: String?,
+        @RequestParam(required = false) @Size(max = 160) q: String?,
         @RequestParam(required = false) minRating: Double?,
         @RequestParam(defaultValue = "updatedAt,desc") sort: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
     ): PageResponse<PublicProviderResponse> {
-        val result = service.search(ProviderDiscoveryFilter(categoryId, serviceArea, available, minExperience, requestedDate, startTime, endTime, pricingText, minRating, sort, page, size))
+        val result = service.search(ProviderDiscoveryFilter(categoryId, serviceArea, available, minExperience, requestedDate, startTime, endTime, pricingText, minRating, sort, page, size, q))
         return PageResponse(result.items.map { it.toResponse() }, result.page, result.size, result.totalItems, result.totalPages, result.hasNext)
     }
 

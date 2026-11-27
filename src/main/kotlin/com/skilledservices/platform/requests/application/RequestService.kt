@@ -6,6 +6,8 @@ import com.skilledservices.platform.marketplace.domain.CategoryInactiveException
 import com.skilledservices.platform.marketplace.domain.CategoryNotFoundException
 import com.skilledservices.platform.marketplace.domain.ServiceCategoryStore
 import com.skilledservices.platform.profiles.application.CustomerEligibilityService
+import com.skilledservices.platform.profiles.application.ProviderServiceAreaMatcher
+import com.skilledservices.platform.shared.text.TextSearch
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.requests.domain.*
 import com.skilledservices.platform.shared.api.PageResponse
@@ -77,6 +79,7 @@ class RequestService(
     private val uploadPolicy: ProtectedUploadPolicy,
     private val activities: MarketplaceActivityStore,
     private val providerRequestEligibility: ProviderRequestEligibility,
+    private val serviceAreas: ProviderServiceAreaMatcher,
     private val notifications: PlatformNotificationPort,
     private val interactionPolicy: MarketplaceInteractionPolicy,
     private val clock: Clock,
@@ -118,14 +121,18 @@ class RequestService(
     }
 
     @Transactional(readOnly = true)
-    fun listForCustomer(customerId: UUID, page: Int, size: Int): PageResponse<RequestDetails> {
+    fun listForCustomer(customerId: UUID, page: Int, size: Int, query: String? = null): PageResponse<RequestDetails> {
         requireCustomer(customerId)
         requirePage(page, size)
-        val all = requests.findByCustomerId(customerId).map(::details)
+        val search = TextSearch(query)
+        val categoryMap = if (search.enabled) categories.findAll().associateBy { it.id } else emptyMap()
+        val all = requests.findByCustomerId(customerId).filter {
+            it.matchesSearch(search, serviceAreas, categoryMap, includeExactLocation = true)
+        }
         val from = (page.toLong() * size).coerceAtMost(all.size.toLong()).toInt()
         val to = (from + size).coerceAtMost(all.size)
         val pages = if (all.isEmpty()) 0 else (all.size + size - 1) / size
-        return PageResponse(all.subList(from, to), page, size, all.size.toLong(), pages, to < all.size)
+        return PageResponse(all.subList(from, to).map(::details), page, size, all.size.toLong(), pages, to < all.size)
     }
 
     @Transactional(readOnly = true)
@@ -216,17 +223,25 @@ class RequestService(
     }
 
     @Transactional(readOnly = true)
-    fun listForProvider(providerId: UUID, page: Int, size: Int): PageResponse<ProviderInvitationDetails> {
+    fun listForProvider(providerId: UUID, page: Int, size: Int, query: String? = null): PageResponse<ProviderInvitationDetails> {
         requireProvider(providerId)
         requirePage(page, size)
-        val all = invitations.findByProviderId(providerId)
+        val search = TextSearch(query)
+        val owned = invitations.findByProviderId(providerId)
+        val matchingRequests = if (search.enabled && owned.isNotEmpty()) {
+            val categoryMap = categories.findAll().associateBy { it.id }
+            requests.findByIds(owned.map { it.requestId }.toSet())
+                .filter { it.matchesSearch(search, serviceAreas, categoryMap) }.associateBy { it.id }
+        } else emptyMap()
+        val all = if (search.enabled) owned.filter { it.requestId in matchingRequests } else owned
         val from = (page.toLong() * size).coerceAtMost(all.size.toLong()).toInt()
         val to = (from + size).coerceAtMost(all.size)
         val pages = if (all.isEmpty()) 0 else (all.size + size - 1) / size
         val pageInvitations = all.subList(from, to)
         val providerProposals = proposals.findByProviderAndRequests(providerId, pageInvitations.map { it.requestId }.toSet())
         val items = pageInvitations.map { invitation ->
-            val request = requests.findById(invitation.requestId) ?: throw RequestNotFoundException()
+            val request = matchingRequests[invitation.requestId]
+                ?: requests.findById(invitation.requestId) ?: throw RequestNotFoundException()
             providerInvitationDetails(invitation, request, providerProposals[request.id])
         }
         return PageResponse(items, page, size, all.size.toLong(), pages, to < all.size)

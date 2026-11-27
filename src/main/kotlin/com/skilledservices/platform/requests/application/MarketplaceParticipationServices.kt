@@ -6,6 +6,7 @@ import com.skilledservices.platform.marketplace.domain.ProviderCategoryStore
 import com.skilledservices.platform.marketplace.domain.ServiceCategory
 import com.skilledservices.platform.marketplace.domain.ServiceCategoryStore
 import com.skilledservices.platform.marketplace.domain.supportsWeeklySessions
+import com.skilledservices.platform.shared.text.TextSearch
 import com.skilledservices.platform.profiles.application.DiscoverableProviderProfile
 import com.skilledservices.platform.profiles.application.ProviderDiscoveryProfileQuery
 import com.skilledservices.platform.profiles.application.ProviderEligibilityService
@@ -51,14 +52,16 @@ class ProviderRequestEligibility(
             .mapNotNull { categories.findById(it.categoryId) }
             .any { offersCategory(it, requested) }
 
-    fun eligibleJobs(providerId: UUID, requests: List<ServiceRequest>): List<ServiceRequest> {
+    fun eligibleJobs(providerId: UUID, requests: List<ServiceRequest>, query: String? = null): List<ServiceRequest> {
         requireMarketplace(providerId)
+        val search = TextSearch(query)
         val providerArea = profiles.findByProviderId(providerId)?.serviceArea ?: return emptyList()
         val categoryMap = categories.findAll().filter { it.active }.associateBy { it.id }
         val offered = assignments.findByProviderId(providerId).mapNotNull { categoryMap[it.categoryId] }
         return requests.filter { request ->
             val requested = categoryMap[request.categoryId] ?: return@filter false
-            offered.any { offersCategory(it, requested) } && serviceAreas.covers(providerArea, request.generalArea)
+            offered.any { offersCategory(it, requested) } && serviceAreas.covers(providerArea, request.generalArea) &&
+                request.matchesSearch(search, serviceAreas, categoryMap)
         }
     }
 
@@ -82,9 +85,9 @@ class ProviderJobService(
     private val proposals: ProposalStore,
 ) {
     @Transactional(readOnly = true)
-    fun list(providerId: UUID, page: Int, size: Int): PageResponse<ProviderJobDetails> {
+    fun list(providerId: UUID, page: Int, size: Int, query: String? = null): PageResponse<ProviderJobDetails> {
         requirePage(page, size)
-        val eligible = providerEligibility.eligibleJobs(providerId, requests.findOpenJobPostings())
+        val eligible = providerEligibility.eligibleJobs(providerId, requests.findOpenJobPostings(), query)
         val from = (page.toLong() * size).coerceAtMost(eligible.size.toLong()).toInt()
         val to = (from + size).coerceAtMost(eligible.size)
         val pageRequests = eligible.subList(from, to)
