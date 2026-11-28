@@ -42,6 +42,8 @@ data class ProviderQualification(
     val awardedYear: Int?,
 )
 
+const val MAX_PROVIDER_WORK_SAMPLES = 20
+
 data class ProviderWorkSample(
     val title: String,
     val description: String,

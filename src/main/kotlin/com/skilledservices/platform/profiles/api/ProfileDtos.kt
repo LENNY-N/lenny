@@ -13,6 +13,7 @@ import com.skilledservices.platform.profiles.application.ProviderOnboardingStatu
 import com.skilledservices.platform.profiles.application.ProfilePhotoUrls
 import com.skilledservices.platform.profiles.domain.ProviderAvailability
 import com.skilledservices.platform.profiles.domain.ProviderQualification
+import com.skilledservices.platform.profiles.domain.MAX_PROVIDER_WORK_SAMPLES
 import com.skilledservices.platform.profiles.domain.ProviderWorkSample
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
@@ -128,7 +129,7 @@ data class ProviderProfileRequest(
     val startingRateEtb: BigDecimal? = null,
     @field:Valid @field:Size(max = 20)
     val qualifications: List<@jakarta.validation.constraints.NotNull ProviderQualificationRequest>? = null,
-    @field:Valid @field:Size(max = 20)
+    @field:Valid @field:Size(max = MAX_PROVIDER_WORK_SAMPLES)
     val previousWork: List<@jakarta.validation.constraints.NotNull ProviderWorkSampleRequest>? = null,
 )
 

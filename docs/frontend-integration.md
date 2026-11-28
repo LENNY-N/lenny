@@ -79,6 +79,12 @@ Public provider search/detail responses include `profilePhotoUrl` only when a ph
 
 Client-side image selection should limit JPEG/PNG and the documented 10 MiB default, but server validation remains authoritative. Handle `PROFILE_PHOTO_INVALID` (400), `PROFILE_PHOTO_TOO_LARGE` (413), `PROFILE_PHOTO_UNSUPPORTED_TYPE` (415), and `PROFILE_PHOTO_NOT_FOUND` (404).
 
+## Previous Work photos
+
+Use `POST /providers/me/previous-work` with a provider bearer token and multipart form parts `title`, `description`, and `file` (JPEG or PNG). Create the provider profile first. The API returns `201` with the saved entry and its relative `imageUrl`. It appends the entry to `previousWork`, so the app can refresh the profile or add the response to its list. Previous Work supports up to 20 items. Convert HEIC photos to JPEG before upload.
+
+Resolve `imageUrl` against the API origin. The provider can preview it with their token. The image is publicly available when the provider's profile is discoverable. Photos are removed from public access when their entry is deleted. When editing with `PUT /providers/me/profile`, retain the returned relative URL for any uploaded photo you want to keep. Omit `previousWork` to leave that section as it is.
+
 ## Phone OTP verification
 
 1. Save the E.164 phone on the authenticated profile.

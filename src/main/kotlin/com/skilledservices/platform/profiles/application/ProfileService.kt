@@ -6,6 +6,7 @@ import com.skilledservices.platform.identity.application.AccountContactSnapshot
 import com.skilledservices.platform.identity.application.IdentityContactService
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
+import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.profiles.domain.CustomerProfile
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.profiles.domain.ProfileInvalidException
@@ -69,6 +70,8 @@ data class ProviderProfileView(
 class ProfileService(
     private val customerStore: CustomerProfileStore,
     private val providerStore: ProviderProfileStore,
+    private val accounts: AccountStore,
+    private val work: ProviderWorkService,
     private val identityAccountQuery: IdentityAccountQuery,
     private val identityContactService: IdentityContactService,
     private val districtCatalog: AddisAbabaDistrictCatalog,
@@ -133,6 +136,7 @@ class ProfileService(
     @Transactional
     fun putProvider(accountId: UUID, command: ProviderProfileCommand): ProviderProfileView {
         requireRole(accountId, AccountRole.SERVICE_PROVIDER)
+        accounts.lockActiveProfileAccount(accountId)
         val existing = providerStore.findByAccountId(accountId)
         val fullName = command.fullName?.let { cleanRequired(it, "fullName", 2, 160) } ?: existing?.fullName
         val description = cleanRequired(command.professionalDescription, "professionalDescription", 20, 4000)
@@ -149,13 +153,10 @@ class ProfileService(
                 issuer = it.issuer?.let { issuer -> cleanRequired(issuer, "qualification issuer", 2, 160) },
             )
         } ?: existing?.qualifications.orEmpty()
+        val existingWork = existing?.previousWork.orEmpty()
         val previousWork = command.previousWork?.map {
-            it.copy(
-                title = cleanRequired(it.title, "work title", 2, 160),
-                description = cleanRequired(it.description, "work description", 2, 2000),
-                imageUrl = it.imageUrl?.let(::cleanWorkImageUrl),
-            )
-        } ?: existing?.previousWork.orEmpty()
+            cleanWorkSample(it).copy(imageUrl = it.imageUrl?.let { url -> cleanWorkImageUrl(url, existingWork) })
+        } ?: existingWork
 
         val contact = identityContactService.updateProviderContact(accountId, command.email, command.phone)
         val now = clock.instant()
@@ -183,6 +184,7 @@ class ProfileService(
                 previousWork = previousWork,
             ),
         )
+        if (command.previousWork != null) work.removeUnusedPhotos(accountId, existingWork, previousWork)
         return saved.toView(contact)
     }
 
@@ -190,11 +192,17 @@ class ProfileService(
         if (!identityAccountQuery.hasRole(accountId, role)) throw ProfileRoleRequiredException()
     }
 
-    private fun cleanWorkImageUrl(value: String): String {
+    private fun cleanWorkImageUrl(value: String, existingWork: List<ProviderWorkSample>): String {
         val cleaned = cleanRequired(value, "work image URL", 1, 2048)
+        if (cleaned.startsWith("/") && existingWork.any { it.imageUrl == cleaned }) return cleaned
         val uri = runCatching { URI(cleaned) }.getOrNull()
         if (uri?.scheme?.lowercase() != "https" || uri.host == null || uri.userInfo != null) {
-            throw ProfileInvalidException("work image URL must be an HTTPS URL")
+            throw ProfileInvalidException("work image URL must be an HTTPS URL or an uploaded photo already on your profile")
+        }
+        val path = uri.rawPath
+        if (path?.startsWith("/api/v1/providers/") == true && path.contains("/previous-work/") && path.endsWith("/photo")) {
+            if (uri.rawQuery == null && uri.rawFragment == null && existingWork.any { it.imageUrl == path }) return path
+            throw ProfileInvalidException("Use an uploaded photo already on your profile")
         }
         return cleaned
     }

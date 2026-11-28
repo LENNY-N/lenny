@@ -25,6 +25,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockMultipartFile
+import org.springframework.mock.web.MockPart
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.MockHttpServletRequestDsl
@@ -45,6 +46,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -201,6 +205,117 @@ class ProfilePhotoPostgresIntegrationTest {
     }
 
     @Test
+    fun `provider uploads Previous Work privately and publishes the photo with their profile`() {
+        val provider = registerProvider()
+        val stranger = registerProvider()
+        val customer = registerCustomer()
+        markEmailVerified(provider)
+        val image = imageBytes(Color.CYAN, "jpeg")
+        uploadWork(null, image).andExpect(status().isUnauthorized)
+        uploadWork(customer.accessToken, image).andExpect(status().isForbidden)
+        uploadWork(provider.accessToken, image).andExpect(status().isNotFound)
+        putWorkProfile(provider).andExpect { status { isOk() } }
+        putWorkProfile(stranger).andExpect { status { isOk() } }
+        uploadWork(provider.accessToken, "invalid image".toByteArray()).andExpect(status().isBadRequest)
+        uploadWork(provider.accessToken, ByteArray(1025)).andExpect(status().`is`(413))
+        uploadWork(provider.accessToken, image, MediaType.IMAGE_GIF_VALUE).andExpect(status().isUnsupportedMediaType)
+        mockMvc.get("/api/v1/providers/me/profile") { bearer(provider.accessToken) }.andExpect {
+            status { isOk() }; jsonPath("$.previousWork.length()") { value(0) }
+        }
+
+        val created = uploadWork(provider.accessToken, image, MediaType.IMAGE_JPEG_VALUE)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.title").value("የወጥ ቤት ቧንቧ"))
+            .andReturn().response.contentAsString
+        val url = JsonPath.read<String>(created, "$.imageUrl")
+        val photoId = UUID.fromString(url.removeSuffix("/photo").substringAfterLast('/'))
+        assertTrue(url.startsWith("/api/v1/providers/${provider.account.id}/previous-work/"))
+        assertNotNull(protectedObjects.findById(photoId))
+        mockMvc.get(url).andExpect { status { isNotFound() } }
+        mockMvc.get(url) { bearer(stranger.accessToken) }.andExpect { status { isNotFound() } }
+        mockMvc.get(url) { bearer(provider.accessToken) }.andExpect {
+            status { isOk() }; content { bytes(image) }; header { string("Cache-Control", "no-store") }
+        }
+        putWorkProfile(stranger, """[{"title":"Copy","description":"Copy someone else's image","imageUrl":"$url"}]""")
+            .andExpect { status { isBadRequest() } }
+
+        val ownerWork = """[{"title":"Updated work","description":"Replaced the kitchen pipe","imageUrl":"https://app.example.test$url"}]"""
+        putWorkProfile(provider, ownerWork).andExpect {
+            status { isOk() }; jsonPath("$.previousWork[0].imageUrl") { value(url) }
+        }
+        putWorkProfile(provider).andExpect {
+            status { isOk() }; jsonPath("$.previousWork[0].imageUrl") { value(url) }
+        }
+
+        approve(provider)
+        providerCategories.replace(
+            provider.account.id,
+            listOf(ProviderCategoryAssignment(provider.account.id, PLUMBING_CATEGORY_ID, clock.instant())),
+        )
+        mockMvc.get("/api/v1/providers/${provider.account.id}").andExpect {
+            status { isOk() }
+            jsonPath("$.previousWork[0].title") { value("Updated work") }
+            jsonPath("$.previousWork[0].imageUrl") { value(url) }
+        }
+        mockMvc.get(url).andExpect {
+            status { isOk() }
+            content { contentType(MediaType.IMAGE_JPEG); bytes(image) }
+        }
+        mockMvc.get(url.replace(provider.account.id.toString(), stranger.account.id.toString())) {
+            bearer(stranger.accessToken)
+        }.andExpect { status { isNotFound() } }
+
+        putWorkProfile(provider, "[]").andExpect { status { isOk() } }
+        mockMvc.get(url).andExpect { status { isNotFound() } }
+        assertTrue(protectedObjects.findById(photoId) == null)
+    }
+
+    @Test
+    fun `concurrent work uploads cannot exceed the portfolio limit or lose an accepted entry`() {
+        val provider = registerProvider()
+        val existing = List(19) { index -> """{"title":"Work $index","description":"Legacy entry"}""" }
+            .joinToString(",", prefix = "[", postfix = "]")
+        putWorkProfile(provider, existing).andExpect { status { isOk() } }
+        val gate = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val submissions = listOf(Color.BLUE, Color.RED).map { color ->
+                executor.submit<Int> {
+                    check(gate.await(5, TimeUnit.SECONDS))
+                    uploadWork(provider.accessToken, png(color)).andReturn().response.status
+                }
+            }
+            gate.countDown()
+            val statuses = submissions.map { it.get(10, TimeUnit.SECONDS) }
+            assertTrue(statuses.sorted() == listOf(201, 400))
+        } finally {
+            executor.shutdownNow()
+        }
+        mockMvc.get("/api/v1/providers/me/profile") { bearer(provider.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.previousWork.length()") { value(20) }
+            jsonPath("$.previousWork[19].imageUrl") { exists() }
+        }
+    }
+
+    private fun uploadWork(token: String?, bytes: ByteArray, contentType: String = MediaType.IMAGE_PNG_VALUE) =
+        mockMvc.perform(
+            multipart("/api/v1/providers/me/previous-work")
+                .file(MockMultipartFile("file", "work.png", contentType, bytes))
+                .part(MockPart("title", "የወጥ ቤት ቧንቧ".toByteArray()))
+                .part(MockPart("description", "Fixed a leaking kitchen pipe".toByteArray()))
+                .apply { if (token != null) header("Authorization", "Bearer $token") },
+        )
+
+    private fun putWorkProfile(provider: AuthResult, work: String? = null) =
+        mockMvc.put("/api/v1/providers/me/profile") {
+            bearer(provider.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            val extra = work?.let { ""","previousWork":$it""" }.orEmpty()
+            content = """{"fullName":"Abel Tesfaye","professionalDescription":"Experienced residential plumbing professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Bole","pricingSummary":"Pricing agreed after inspection"$extra}"""
+        }
+
+    @Test
     fun `openapi documents profile photo upload and delivery contracts`() {
         val openApi = mockMvc.get("/v3/api-docs")
             .andExpect {
@@ -210,6 +325,12 @@ class ProfilePhotoPostgresIntegrationTest {
                 }
                 jsonPath("$.paths['/api/v1/me/profile-photo'].delete.responses['204']") { exists() }
                 jsonPath("$.paths['/api/v1/providers/{providerId}/profile-photo'].get") { exists() }
+                val workUpload = "$.paths['/api/v1/providers/me/previous-work'].post"
+                jsonPath("$workUpload.requestBody.content['multipart/form-data'].schema.properties.file.format") { value("binary") }
+                jsonPath("$workUpload.requestBody.content['multipart/form-data'].schema.properties.title") { exists() }
+                jsonPath("$workUpload.requestBody.content['multipart/form-data'].schema.properties.description") { exists() }
+                jsonPath("$workUpload.responses['201']") { exists() }
+                jsonPath("$.paths['/api/v1/providers/{providerId}/previous-work/{photoId}/photo'].get") { exists() }
             }
             .andReturn().response.contentAsString
         val snapshotDirectory = Path.of("build", "generated-openapi")
@@ -224,14 +345,16 @@ class ProfilePhotoPostgresIntegrationTest {
                 .apply { if (token != null) header("Authorization", "Bearer $token") },
         )
 
-    private fun png(color: Color): ByteArray {
+    private fun png(color: Color): ByteArray = imageBytes(color, "png")
+
+    private fun imageBytes(color: Color, format: String): ByteArray {
         val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB)
         val graphics = image.createGraphics()
         graphics.color = color
         graphics.fillRect(0, 0, image.width, image.height)
         graphics.dispose()
         return ByteArrayOutputStream().use { output ->
-            check(ImageIO.write(image, "png", output))
+            check(ImageIO.write(image, format, output))
             output.toByteArray()
         }
     }

@@ -1,5 +1,6 @@
 package com.skilledservices.platform.profiles.application
 
+import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.profiles.domain.CustomerProfile
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.profiles.domain.ProfileNotFoundException
@@ -48,6 +49,7 @@ class ProfilePhotoObjectCleanupService(
 
 @Service
 class ProfilePhotoService(
+    private val accounts: AccountStore,
     private val customerProfiles: CustomerProfileStore,
     private val providerProfiles: ProviderProfileStore,
     private val protectedObjects: ProtectedObjectStore,
@@ -58,22 +60,18 @@ class ProfilePhotoService(
 ) {
     @Transactional
     fun replace(accountId: UUID, upload: ProfilePhotoUpload): ProfilePhotoResult {
+        accounts.lockActiveProfileAccount(accountId)
         val target = target(accountId)
-        val format = validate(upload)
-        val now = clock.instant()
-        val objectId = UUID.randomUUID()
-        val storageKey = "profile-photos/$accountId/$objectId/$format"
-        storage.put(storageKey, upload.content, upload.contentType)
-        registerRollbackCleanup(storageKey)
-        protectedObjects.save(ProtectedObject(objectId, storageKey, accountId, now))
+        val image = storeImage(accountId, "profile-photos", upload)
         val replacedObjectId = target.photoObjectId
-        target.save(objectId, now)
+        target.save(image.id, image.createdAt)
         registerCommittedObjectCleanup(replacedObjectId)
-        return ProfilePhotoResult(ProfilePhotoUrls.own(objectId))
+        return ProfilePhotoResult(ProfilePhotoUrls.own(image.id))
     }
 
     @Transactional
     fun remove(accountId: UUID) {
+        accounts.lockActiveProfileAccount(accountId)
         val target = target(accountId)
         val removedObjectId = target.photoObjectId ?: return
         target.save(null, clock.instant())
@@ -84,7 +82,7 @@ class ProfilePhotoService(
     fun downloadOwn(accountId: UUID, expectedObjectId: UUID? = null): ProfilePhotoDownload {
         val objectId = target(accountId).photoObjectId ?: throw ProfilePhotoNotFoundException()
         if (expectedObjectId != null && expectedObjectId != objectId) throw ProfilePhotoNotFoundException()
-        return download(accountId, objectId)
+        return downloadImage(accountId, "profile-photos", objectId)
     }
 
     @Transactional(readOnly = true)
@@ -92,21 +90,34 @@ class ProfilePhotoService(
         val profile = providerProfiles.findByAccountId(providerId) ?: throw ProfilePhotoNotFoundException()
         val objectId = profile.profilePhotoObjectId ?: throw ProfilePhotoNotFoundException()
         if (expectedObjectId != null && expectedObjectId != objectId) throw ProfilePhotoNotFoundException()
-        return download(providerId, objectId)
+        return downloadImage(providerId, "profile-photos", objectId)
     }
 
     @Transactional(readOnly = true)
     fun downloadCustomer(customerId: UUID, expectedObjectId: UUID? = null): ProfilePhotoDownload {
         val objectId = customerProfiles.findByAccountId(customerId)?.profilePhotoObjectId ?: throw ProfilePhotoNotFoundException()
         if (expectedObjectId != null && expectedObjectId != objectId) throw ProfilePhotoNotFoundException()
-        return download(customerId, objectId)
+        return downloadImage(customerId, "profile-photos", objectId)
     }
 
-    private fun download(ownerId: UUID, objectId: UUID): ProfilePhotoDownload {
-        val protectedObject = protectedObjects.findById(objectId) ?: throw ProfilePhotoNotFoundException()
-        if (protectedObject.createdBy != ownerId) throw ProfilePhotoNotFoundException()
-        return ProfilePhotoDownload(contentType(protectedObject.storageKey), storage.get(protectedObject.storageKey))
+    internal fun storeImage(ownerId: UUID, directory: String, upload: ProfilePhotoUpload): ProtectedObject {
+        val format = validate(upload)
+        val objectId = UUID.randomUUID()
+        val storageKey = "$directory/$ownerId/$objectId/$format"
+        registerRollbackCleanup(storageKey)
+        storage.put(storageKey, upload.content, contentType(storageKey))
+        return protectedObjects.save(ProtectedObject(objectId, storageKey, ownerId, clock.instant()))
     }
+
+    internal fun downloadImage(ownerId: UUID, directory: String, objectId: UUID): ProfilePhotoDownload {
+        val image = findImage(ownerId, directory, objectId) ?: throw ProfilePhotoNotFoundException()
+        return ProfilePhotoDownload(contentType(image.storageKey), storage.get(image.storageKey))
+    }
+
+    internal fun findImage(ownerId: UUID, directory: String, objectId: UUID): ProtectedObject? =
+        protectedObjects.findById(objectId)?.takeIf {
+            it.createdBy == ownerId && it.storageKey.startsWith("$directory/$ownerId/$objectId/")
+        }
 
     private fun validate(upload: ProfilePhotoUpload): String {
         if (upload.content.isEmpty()) throw ProfilePhotoInvalidException("Profile photo cannot be empty")
