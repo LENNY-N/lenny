@@ -105,10 +105,10 @@ Customer and private provider profile responses return the versioned owner URL i
 | `POST /api/v1/providers/me/verification/submissions` | P | Same multipart contract with optional provider supporting evidence. Returns verification with HTTP 200. | Same pending/upload constraints. |
 | `GET /api/v1/admin/verifications` | A | Filter by `subjectType`, `status`, `page`, `size`; returns summaries. | Normal users receive 403. |
 | `GET /api/v1/admin/verifications/{verificationId}` | A | Submission, evidence metadata and decision history. | 404 `profiles.verification_not_found`. |
-| `POST /api/v1/admin/verifications/{verificationId}/decision` | A | `decision` (`APPROVED`/`REJECTED`), required `reason` (3–2000 trimmed characters), and optional `submissionId` for the attempt reviewed. | Only a submitted pending verification can transition. A stale `submissionId` returns 409. |
+| `POST /api/v1/admin/verifications/{verificationId}/decision` | A | Required `decision` (`APPROVED`/`REJECTED`), `reason` (3–2000 trimmed characters), and `submissionId` for the attempt reviewed. | Missing or invalid decision data returns 400. A stale, foreign, or otherwise ineligible attempt returns 409. |
 | `GET /api/v1/verifications/evidence/{evidenceId}/content` | Owner or A | Download protected evidence with its stored media type and filename. The response is marked `Cache-Control: no-store`. | Only evidence owner or admin. Unauthorized callers receive 401/403 and an absent file record returns 404. |
 
-Send `metadata` as an `application/json` part with an `evidence` array of `{identifier, type}` objects. Add a binary `files` part for each descriptor, in the same order. The server rejects a count mismatch. Identifiers accept 1–100 ASCII letters, digits, underscores, and hyphens, must be unique within the attempt, and are returned verbatim. Let the HTTP client generate the multipart boundary. The bearer token determines account ownership.
+Send exactly one `metadata` part as `application/json` with an `evidence` array of `{identifier, type}` objects. Add a binary `files` part with a filename for each descriptor, in the same order. Duplicate metadata, unexpected part names, and descriptor/file count mismatches are rejected. Identifiers accept 1–100 ASCII letters, digits, underscores, and hyphens, must be unique within the attempt, and are returned verbatim. Let the HTTP client generate the multipart boundary. The bearer token determines account ownership.
 
 | Exact ID evidence type | Front | Back |
 | --- | --- | --- |
@@ -117,7 +117,9 @@ Send `metadata` as an `application/json` part with an `evidence` array of `{iden
 | `Valid Passport` | Required | Omit |
 | `Renewed Driver's License` | Required | Required |
 
-Use `identity-front` and, where required, `identity-back` with the same exact document type. Every attempt also requires `{"identifier":"selfie","type":"SELFIE"}`. Identity and selfie files accept JPEG or PNG. Providers can include optional `CV`, `QUALIFICATION`, and `WORK_PHOTO` evidence as JPEG, PNG, or PDF. These entries use unique supporting identifiers such as `cv` or `qualification-1`. A trade certificate is optional. The upload limit is 5 MiB (5,242,880 bytes) per file and at most 10 evidence files per attempt. The default encoded multipart request limit is 51 MiB (53,477,376 bytes), including headers and boundaries. These count and size limits are technical bounds.
+The table describes the current implementation. The non-passport rules and the meaning of `Government ID` are provisional pending product and mobile confirmation.
+
+Use `identity-front` and, where required, `identity-back` with the same exact document type. Every attempt also requires `{"identifier":"selfie","type":"SELFIE"}`. Identity and selfie files accept JPEG or PNG. The API accepts optional provider `CV`, `QUALIFICATION`, and `WORK_PHOTO` evidence as JPEG, PNG, or a structurally valid, unencrypted PDF. Use unique identifiers such as `cv` or `qualification-1`. Provider web onboarding requires the primary trade certificate as `qualification-1` with type `QUALIFICATION`. A universal certificate requirement and PDF support for work photos remain pending product confirmation. The upload limit is 5 MiB (5,242,880 bytes) per file and at most 10 evidence files per attempt. The default encoded multipart request limit is 51 MiB (53,477,376 bytes), including headers and boundaries.
 
 Customer example with a single-sided passport:
 

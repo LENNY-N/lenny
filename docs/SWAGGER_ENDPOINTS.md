@@ -212,8 +212,8 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 - `ConfirmBookingRequest`: `{ scheduledStart, scheduledEnd? }`. The default reservation is one hour.
 - `CancelBookingRequest`: `{ reason? }`
 - `SubmitFeedbackRequest`: `{ rating, comment? }`, with `rating` from 1 to 5.
-- `VerificationSubmissionRequest`: `{ evidence[] }`, where each descriptor is `{ identifier, type }`. Send JSON metadata and repeated files in the same order. See [verification and protected evidence](API_REFERENCE.md#verification-and-protected-evidence) for document types, required evidence, and limits.
-- `VerificationResponse` includes nullable `rejectionReason` and retains `decisionReason` and `reviewedAt`. `VerificationDecisionRequest` retains `decision` and `reason` and accepts the reviewed `submissionId`.
+- `VerificationSubmissionRequest` takes an `evidence` array of `{ identifier, type }`. Send exactly one JSON metadata part and the corresponding repeated binary files in the same order. See [verification and protected evidence](API_REFERENCE.md#verification-and-protected-evidence) for document types, required evidence, and limits.
+- `VerificationResponse` includes nullable `rejectionReason` and retains `decisionReason` and `reviewedAt`. `VerificationDecisionRequest` requires `decision`, `reason`, and the reviewed `submissionId`.
 - `CategorySuggestionRequest`: `{ description }`
 
 ### Communication and moderation

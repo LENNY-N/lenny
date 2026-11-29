@@ -78,8 +78,24 @@ Start with [README.md](../README.md), [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.m
 
 ## Verification rollout
 
-The customer and provider submission paths now require the identity document front, a selfie, and the back for every supported document except a passport. Provider CV, qualification, and work-photo evidence can travel with the same submission and is optional. Approval stays manual. Existing decisions, eligibility, and evidence history continue using the existing Profiles workflow and schema.
+The customer and provider API requires the identity document front and a canonical `SELFIE` item with identifier `selfie`. The current rules require a back for Government ID, Kebele ID Card, and Renewed Driver's License and omit it for Valid Passport. The non-passport rules and the meaning of Government ID remain provisional. The web provider flow requires the primary trade certificate, and the API continues to accept provider supporting evidence without it. Confirm a cross-client certificate policy and whether PDF work photos are intended.
 
-Coordinate activation of the backend and website with mobile. Verify a representative multipart request from each client and each role in staging, including passport, two-sided ID, rejection and resubmission. Confirm ingress accepts a 51 MiB verification multipart request. Older upload clients must update before the new backend serves their uploads. If updates cannot be coordinated, arrange a release window or agree on an explicit temporary compatibility contract before deployment. Historical records remain readable and the admin can review submissions that predate the selfie requirement.
+Admin decisions require the exact current `submissionId` reviewed, alongside `decision` and `reason`. Update every admin caller before activating the backend. Approval remains manual, and existing eligibility and evidence history continue through Profiles. Flyway V28 adds an upload recovery queue. The upload transaction locks its reservations and clears them on commit. Rolled-back or interrupted uploads remain eligible for reconciliation, which checks committed metadata before deleting bytes.
 
-The admin web client sends `submissionId` with its decision to bind the decision to the reviewed attempt. Existing callers may still send only `decision` and `reason`. Callers that need stale-review protection should send the ID. The existing schema supports the change. See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence).
+| Combination | Compatibility |
+| --- | --- |
+| Existing backend and existing web | Existing contract |
+| Existing backend and updated web | Partial. The existing validator rejects the license name containing an apostrophe, and the existing admin path does not enforce an attempt precondition. |
+| Updated backend and existing web | Uploads fail because the legacy form sends suffixed identifiers without a selfie. |
+| Updated backend and updated web | New payload and admin contract. Verify both roles and the admin flow in staging. |
+| Updated backend and legacy admin caller | Decisions without `submissionId` return 400. |
+| Mobile app versions | Verify actual deployed and replacement versions, including document names, canonical selfie, supporting files, and response identifiers. |
+
+A push to backend `main` can deploy automatically. Keep activation blocked until the team authorizes a coordinated cutover or separately approves a time-limited legacy contract. The current implementation enforces the strict contract.
+
+- Prepare compatible web, mobile, and admin releases before pushing to `main`. Plan how to handle clients with cached browser assets and installed older mobile builds.
+- Verify staging uses an ingress cap of at least 51 MiB for both submission paths and check private object storage, protected downloads, and cleanup recovery.
+- Smoke-test both roles with real client builds, including passport, two-sided ID, rejection, resubmission, historical evidence, and stale admin decisions.
+- Set an approved release window and rollback plan that keeps backend and client contracts compatible. Rehearse application rollback with the additive V28 migration applied, preserving recovery records until they are processed.
+
+See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence).

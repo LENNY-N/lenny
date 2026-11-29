@@ -2,6 +2,7 @@ package com.skilledservices.platform.profiles.domain
 
 internal const val MAX_VERIFICATION_EVIDENCE_FILES = 10
 internal const val MAX_VERIFICATION_EVIDENCE_BYTES = 5L * 1024 * 1024
+internal const val VERIFICATION_IDENTIFIER_PATTERN = "^[A-Za-z0-9_-]{1,100}$"
 
 private const val IDENTITY_FRONT = "identity-front"
 private const val IDENTITY_BACK = "identity-back"
@@ -17,7 +18,7 @@ internal enum class VerificationIdentityDocument(val wireName: String, val requi
 }
 
 internal object VerificationEvidencePolicy {
-    private val identifierPattern = Regex("[A-Za-z0-9_-]{1,100}")
+    private val identifierPattern = Regex(VERIFICATION_IDENTIFIER_PATTERN)
     private val identityIdentifiers = setOf(IDENTITY_FRONT, IDENTITY_BACK, SELFIE)
     private val providerTypes = setOf("CV", "QUALIFICATION", "WORK_PHOTO")
     private val imageTypes = setOf("image/jpeg", "image/png")

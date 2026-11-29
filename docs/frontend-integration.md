@@ -120,10 +120,10 @@ Submit evidence using `multipart/form-data`:
 
 Parts:
 
-1. `metadata`: `application/json`
-2. one or more `files` parts
+1. Exactly one `metadata` part with media type `application/json`
+2. One or more binary `files` parts, each with a filename
 
-The descriptor and file lists are matched by position:
+The server rejects other multipart fields. The descriptor and file lists are matched by position:
 
 ```json
 {
@@ -136,7 +136,7 @@ The descriptor and file lists are matched by position:
 }
 ```
 
-This is a provider example. For a customer, omit the optional supporting evidence. Use the exact identifiers above and match files by position. A passport submission omits `identity-back`. Government ID, Kebele ID Card, and Renewed Driver's License require it. Use JPEG or PNG for identity and selfie files, and JPEG, PNG, or PDF for provider supporting evidence. The limit is 5 MiB per file, at most 10 files, and 51 MiB for the encoded request by default. See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence) for exact type strings, examples, and supported errors.
+This is a provider example. For a customer, omit the supporting evidence. Web provider onboarding requires the primary trade certificate as `qualification-1` with type `QUALIFICATION`. Use the exact identifiers above and match files by position. A passport submission omits `identity-back`. The current rule for the other types is provisional pending product and mobile confirmation. Use JPEG or PNG for identity and selfie files, and JPEG, PNG, or PDF for provider supporting evidence. The limit is 5 MiB per file, at most 10 files, and 51 MiB for the encoded request by default. See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence) for exact type strings, examples, and supported errors.
 
 An initial registration returns `status=PENDING` with no `submittedAt`. Successful upload sets `submittedAt` and echoes the submitted identifiers exactly. Match returned evidence by identifier. Read `rejectionReason` when the current status is `REJECTED`. For other statuses that field is JSON `null`. A second submission while pending returns `VERIFICATION_ALREADY_PENDING`. Rejected users can resubmit, and earlier attempts remain readable. Evidence files use the authenticated `downloadPath` and include a no-store response header.
 
@@ -153,11 +153,12 @@ Only administrators may call these endpoints. Decision request:
 ```json
 {
   "decision": "APPROVED",
-  "reason": "Submitted verification information reviewed."
+  "reason": "Submitted verification information reviewed.",
+  "submissionId": "de7104c1-2ee6-476c-b8f2-797b8659567e"
 }
 ```
 
-Only submitted `PENDING` verifications may transition to `APPROVED` or `REJECTED`. Decision history is append-only. A rejected user must submit again before another decision.
+Use the ID of the exact submission displayed to the reviewer. A missing ID returns 400. A stale ID, an ID from another verification, or an attempt that has already been decided returns 409. Reload the verification and review the current evidence after a conflict. Decision history is append-only. A rejected user must submit again before another decision.
 
 ## Protected evidence
 

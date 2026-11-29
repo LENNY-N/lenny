@@ -9,19 +9,22 @@ import com.skilledservices.platform.profiles.domain.MAX_VERIFICATION_EVIDENCE_FI
 import com.skilledservices.platform.profiles.domain.MarketplaceVerification
 import com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus
 import com.skilledservices.platform.profiles.domain.UploadTooLargeException
+import com.skilledservices.platform.profiles.domain.VERIFICATION_IDENTIFIER_PATTERN
 import com.skilledservices.platform.profiles.domain.VerificationDecisionValue
 import com.skilledservices.platform.shared.api.PageResponse
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
+import org.springframework.http.MediaType
 import org.springframework.web.multipart.MultipartFile
 import java.time.Instant
 import java.util.UUID
 
 data class EvidenceDescriptorRequest(
-    @field:NotBlank @field:Size(max = 100)
-    @field:Schema(example = "identity-front")
+    @field:NotBlank @field:Size(min = 1, max = 100)
+    @field:Schema(example = "identity-front", minLength = 1, maxLength = 100, pattern = VERIFICATION_IDENTIFIER_PATTERN)
     val identifier: String,
     @field:NotBlank @field:Size(min = 2, max = 100)
     @field:Schema(example = "Government ID", description = "Exact document type, SELFIE, or provider supporting evidence type")
@@ -37,8 +40,8 @@ data class VerificationDecisionRequest(
     val decision: VerificationDecisionValue,
     @field:NotBlank @field:Size(min = 3, max = 2000)
     val reason: String,
-    @field:Schema(description = "ID of the reviewed submission. Send to prevent deciding a newer attempt from a stale review.")
-    val submissionId: UUID? = null,
+    @field:Schema(description = "ID of the current submission whose evidence the administrator reviewed")
+    val submissionId: UUID,
 )
 
 data class VerificationEvidenceResponse(
@@ -93,9 +96,17 @@ data class VerificationSummaryResponse(
 )
 
 internal fun verificationUploads(
+    request: HttpServletRequest,
     metadata: VerificationSubmissionRequest,
     files: List<MultipartFile>,
 ): List<EvidenceUpload> {
+    val parts = request.parts
+    val metadataType = parts.singleOrNull { it.name == "metadata" }?.contentType
+    if (metadataType == null || !MediaType.APPLICATION_JSON.includes(MediaType.parseMediaType(metadataType)) ||
+        parts.size != files.size + 1 || parts.any { it.name != "metadata" && (it.name != "files" || it.submittedFileName == null) }
+    ) {
+        throw InvalidVerificationEvidenceException("Send exactly one JSON metadata part and only files as binary parts")
+    }
     if (metadata.evidence.size != files.size) {
         throw InvalidVerificationEvidenceException(
             "Each evidence descriptor must have one file in the same list position",
@@ -110,7 +121,8 @@ internal fun verificationUploads(
             type = descriptor.type,
             originalFilename = file.originalFilename ?: "evidence",
             contentType = file.contentType ?: "application/octet-stream",
-            content = file.bytes,
+            sizeBytes = file.size,
+            openContent = { file.inputStream },
         )
     }
 }

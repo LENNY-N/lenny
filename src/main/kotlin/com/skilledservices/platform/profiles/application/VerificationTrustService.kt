@@ -32,10 +32,16 @@ import com.skilledservices.platform.profiles.domain.VerificationNotFoundExceptio
 import com.skilledservices.platform.profiles.domain.VerificationPage
 import com.skilledservices.platform.profiles.domain.VerificationSubmission
 import com.skilledservices.platform.profiles.domain.VerificationSubmissionStore
+import com.skilledservices.platform.profiles.domain.VerificationUploadObject
 import org.springframework.stereotype.Service
+import org.slf4j.LoggerFactory
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
@@ -46,7 +52,8 @@ data class EvidenceUpload(
     val type: String,
     val originalFilename: String,
     val contentType: String,
-    val content: ByteArray,
+    val sizeBytes: Long,
+    val openContent: () -> InputStream,
 )
 
 data class SubmissionWithEvidence(
@@ -78,7 +85,11 @@ class VerificationTrustService(
     private val identityAccountQuery: IdentityAccountQuery,
     private val notifications: PlatformNotificationPort,
     private val clock: Clock,
+    private val uploadRecovery: VerificationUploadRecovery,
+    transactionManager: PlatformTransactionManager,
 ) : VerificationRegistrationPort {
+    private val logger = LoggerFactory.getLogger(javaClass)
+    private val uploadTransaction = TransactionTemplate(transactionManager)
     @Transactional
     override fun initializePending(
         accountId: UUID,
@@ -110,30 +121,54 @@ class VerificationTrustService(
         return details(verification)
     }
 
-    @Transactional
     fun submit(accountId: UUID, subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>): VerificationDetailsResult {
         requireSubjectRole(accountId, subjectType)
-        validateUploads(subjectType, uploads)
-        val verification = verificationStore.findByAccountIdAndSubjectTypeForUpdate(accountId, subjectType)
+        val maxBytes = minOf(MAX_VERIFICATION_EVIDENCE_BYTES, uploadPolicy.maxFileSizeBytes)
+        validateUploadMetadata(subjectType, uploads, maxBytes)
+        val existing = verificationStore.findByAccountIdAndSubjectType(accountId, subjectType)
             ?: throw VerificationNotFoundException()
-        if (verification.status == MarketplaceVerificationStatus.APPROVED) {
-            throw InvalidVerificationTransitionException("An approved verification cannot be resubmitted")
+        requireSubmittable(existing)
+        val objects = uploadRecovery.reserve(existing.id, uploads.size)
+        var rolledBack = false
+        try {
+            return checkNotNull(uploadTransaction.execute {
+                TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+                    override fun afterCompletion(status: Int) {
+                        rolledBack = status == TransactionSynchronization.STATUS_ROLLED_BACK
+                    }
+                })
+                val verification = verificationStore.findByAccountIdAndSubjectTypeForUpdate(accountId, subjectType)
+                    ?.takeIf { it.id == existing.id } ?: throw VerificationNotFoundException()
+                requireSubmittable(verification)
+                uploadRecovery.lockForUpload(objects)
+                val updated = saveSubmission(verification, uploads, objects, maxBytes)
+                uploadRecovery.completeUpload(objects)
+                details(updated)
+            })
+        } finally {
+            if (rolledBack) {
+                try {
+                    uploadRecovery.reconcileAfterRollback(objects)
+                } catch (_: Exception) {
+                    logger.warn("Verification upload rollback cleanup deferred to reconciliation")
+                }
+            }
         }
-        if (verification.status == MarketplaceVerificationStatus.PENDING && verification.submittedAt != null) {
-            throw VerificationAlreadyPendingException()
-        }
+    }
 
+    private fun saveSubmission(
+        verification: MarketplaceVerification,
+        uploads: List<EvidenceUpload>,
+        objects: List<VerificationUploadObject>,
+        maxBytes: Long,
+    ): MarketplaceVerification {
         val now = clock.instant()
         val submission = submissionStore.save(VerificationSubmission(UUID.randomUUID(), verification.id, now))
-        val storedKeys = mutableListOf<String>()
-        registerRollbackCleanup(storedKeys)
-        val evidence = uploads.map { upload ->
-            val objectId = UUID.randomUUID()
-            val storageKey = "verification/${verification.id}/$objectId"
-            storedKeys += storageKey
+        val evidence = uploads.zip(objects).map { (upload, item) ->
             val contentType = upload.contentType.lowercase()
-            protectedObjectStorage.put(storageKey, upload.content, contentType)
-            protectedObjectStore.save(ProtectedObject(objectId, storageKey, accountId, now))
+            val content = readValidatedContent(upload, contentType, maxBytes)
+            protectedObjectStorage.put(item.storageKey, content, contentType)
+            protectedObjectStore.save(ProtectedObject(item.objectId, item.storageKey, verification.accountId, now))
             VerificationEvidence(
                 id = UUID.randomUUID(),
                 submissionId = submission.id,
@@ -141,13 +176,13 @@ class VerificationTrustService(
                 type = upload.type,
                 originalFilename = safeFilename(upload.originalFilename),
                 contentType = contentType,
-                sizeBytes = upload.content.size.toLong(),
-                protectedObjectId = objectId,
+                sizeBytes = content.size.toLong(),
+                protectedObjectId = item.objectId,
                 uploadedAt = now,
             )
         }
         evidenceStore.saveAll(evidence)
-        val updated = verificationStore.save(
+        return verificationStore.save(
             verification.copy(
                 status = MarketplaceVerificationStatus.PENDING,
                 submittedAt = now,
@@ -157,7 +192,6 @@ class VerificationTrustService(
                 updatedAt = now,
             ),
         )
-        return details(updated)
     }
 
     @Transactional(readOnly = true)
@@ -185,7 +219,7 @@ class VerificationTrustService(
         verificationId: UUID,
         decision: VerificationDecisionValue,
         reason: String,
-        submissionId: UUID? = null,
+        submissionId: UUID,
     ): VerificationDetailsResult {
         requireAdmin(adminId)
         val note = reason.trim()
@@ -194,8 +228,8 @@ class VerificationTrustService(
         if (verification.status != MarketplaceVerificationStatus.PENDING || verification.submittedAt == null) {
             throw InvalidVerificationTransitionException("Only a submitted pending verification can be decided")
         }
-        if (submissionId != null && submissionStore.findByVerificationId(verification.id).firstOrNull()?.id != submissionId) {
-            throw InvalidVerificationTransitionException("The verification has a newer submission. Reopen it before deciding.")
+        if (submissionStore.findByVerificationId(verification.id).firstOrNull()?.id != submissionId) {
+            throw InvalidVerificationTransitionException("The reviewed submission is no longer current. Reopen the verification before deciding.")
         }
         val now = clock.instant()
         val resultingStatus = MarketplaceVerificationStatus.valueOf(decision.name)
@@ -239,22 +273,43 @@ class VerificationTrustService(
         return VerificationDetailsResult(verification, submissions, decisionStore.findByVerificationId(verification.id))
     }
 
-    private fun validateUploads(subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>) {
+    private fun requireSubmittable(verification: MarketplaceVerification) {
+        if (verification.status == MarketplaceVerificationStatus.APPROVED) {
+            throw InvalidVerificationTransitionException("An approved verification cannot be resubmitted")
+        }
+        if (verification.status == MarketplaceVerificationStatus.PENDING && verification.submittedAt != null) {
+            throw VerificationAlreadyPendingException()
+        }
+    }
+
+    private fun validateUploadMetadata(subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>, maxBytes: Long) {
         VerificationEvidencePolicy.validate(subjectType, uploads.map { VerificationEvidenceDescriptor(it.identifier, it.type) })
-        val maxBytes = minOf(MAX_VERIFICATION_EVIDENCE_BYTES, uploadPolicy.maxFileSizeBytes)
         val configuredTypes = uploadPolicy.allowedContentTypes.map(String::lowercase).toSet()
         uploads.forEach {
-            if (it.content.isEmpty()) throw InvalidVerificationEvidenceException("Evidence files cannot be empty")
-            if (it.content.size.toLong() > maxBytes) throw UploadTooLargeException(maxBytes)
+            if (it.sizeBytes <= 0) throw InvalidVerificationEvidenceException("Evidence files cannot be empty")
+            if (it.sizeBytes > maxBytes) throw UploadTooLargeException(maxBytes)
             val contentType = it.contentType.lowercase()
             if (contentType !in configuredTypes || !VerificationEvidencePolicy.allowsContentType(it.identifier, contentType)) {
                 throw UnsupportedUploadTypeException(it.contentType)
             }
-            if (!ProtectedFileContentInspector.matches(it.contentType, it.content)) {
-                throw InvalidVerificationEvidenceException("Evidence content does not match its declared file type")
-            }
             safeFilename(it.originalFilename)
         }
+    }
+
+    private fun readValidatedContent(upload: EvidenceUpload, contentType: String, maxBytes: Long): ByteArray {
+        val content = try {
+            upload.openContent().use { it.readNBytes(maxBytes.toInt() + 1) }
+        } catch (_: IOException) {
+            throw InvalidVerificationEvidenceException("Evidence file could not be read")
+        }
+        if (content.size.toLong() > maxBytes) throw UploadTooLargeException(maxBytes)
+        if (content.size.toLong() != upload.sizeBytes) {
+            throw InvalidVerificationEvidenceException("Evidence file length does not match the uploaded part")
+        }
+        val valid = if (contentType == "application/pdf") VerificationPdfInspector.isValid(content)
+            else ProtectedFileContentInspector.matches(contentType, content)
+        if (!valid) throw InvalidVerificationEvidenceException("Evidence content does not match its declared file type")
+        return content
     }
 
     private fun safeFilename(filename: String): String {
@@ -277,14 +332,4 @@ class VerificationTrustService(
         if (!identityAccountQuery.hasRole(accountId, AccountRole.ADMIN)) throw ForbiddenVerificationAccessException()
     }
 
-    private fun registerRollbackCleanup(storageKeys: List<String>) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) return
-        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            override fun afterCompletion(status: Int) {
-                if (status == TransactionSynchronization.STATUS_ROLLED_BACK) {
-                    storageKeys.forEach { runCatching { protectedObjectStorage.delete(it) } }
-                }
-            }
-        })
-    }
 }
