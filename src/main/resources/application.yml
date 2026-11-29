@@ -31,7 +31,7 @@ spring:
   servlet:
     multipart:
       max-file-size: ${VERIFICATION_MAX_FILE_SIZE:10MB}
-      max-request-size: ${VERIFICATION_MAX_REQUEST_SIZE:30MB}
+      max-request-size: ${VERIFICATION_MAX_REQUEST_SIZE:51MB}
 
 server:
   address: ${SERVER_ADDRESS:0.0.0.0}

@@ -75,3 +75,11 @@ Use this sequence:
 `main` is the stable integration branch. This release branch began at `backend-m6-stable`; merge its scoped Milestone 7 and Milestone 8 commits through review, then tag only the verified merge commit. Avoid parallel edits to the same aggregate/service. Suggested ownership areas are Identity/Auth, Profiles/Verification, Marketplace/Discovery/AI boundary, Requests/Payments/Proposals, Booking, Communication/Support, Feedback, and Administration reporting. Merge cross-module interface changes deliberately and keep commits scoped.
 
 Start with [README.md](../README.md), [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md), [AUTHENTICATION.md](AUTHENTICATION.md), and [API_REFERENCE.md](API_REFERENCE.md).
+
+## Verification rollout
+
+The customer and provider submission paths now require the identity document front, a selfie, and the back for every supported document except a passport. Provider CV, qualification, and work-photo evidence can travel with the same submission and is optional. Approval stays manual. Existing decisions, eligibility, and evidence history continue using the existing Profiles workflow and schema.
+
+Coordinate activation of the backend and website with mobile. Verify a representative multipart request from each client and each role in staging, including passport, two-sided ID, rejection and resubmission. Confirm ingress accepts a 51 MiB verification multipart request. Older upload clients must update before the new backend serves their uploads. If updates cannot be coordinated, arrange a release window or agree on an explicit temporary compatibility contract before deployment. Historical records remain readable and the admin can review submissions that predate the selfie requirement.
+
+The admin web client sends `submissionId` with its decision to bind the decision to the reviewed attempt. Existing callers may still send only `decision` and `reason`. Callers that need stale-review protection should send the ID. The existing schema supports the change. See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence).

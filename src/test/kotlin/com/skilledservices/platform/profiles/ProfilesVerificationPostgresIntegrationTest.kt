@@ -17,6 +17,11 @@ import com.skilledservices.platform.profiles.application.ProviderEligibilityServ
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus
 import com.skilledservices.platform.profiles.domain.VerificationDecisionStore
+import com.skilledservices.platform.profiles.domain.VerificationEvidence
+import com.skilledservices.platform.profiles.domain.VerificationEvidenceStore
+import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
+import com.skilledservices.platform.shared.storage.ProtectedStorageUnavailableException
+import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.nullValue
@@ -26,7 +31,10 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.test.context.TestPropertySource
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.multipart
@@ -36,10 +44,20 @@ import org.springframework.mock.web.MockMultipartFile
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyList
+import org.mockito.Mockito.doAnswer
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.time.Clock
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -51,7 +69,6 @@ import kotlin.test.assertTrue
 @Testcontainers
 @TestPropertySource(properties = [
     "platform.protected-storage.local-root=build/test-protected",
-    "platform.protected-storage.max-file-size-bytes=32",
 ])
 class ProfilesVerificationPostgresIntegrationTest {
     @Autowired lateinit var mockMvc: MockMvc
@@ -65,6 +82,9 @@ class ProfilesVerificationPostgresIntegrationTest {
     @Autowired lateinit var providerEligibility: ProviderEligibilityService
     @Autowired lateinit var decisionStore: VerificationDecisionStore
     @Autowired lateinit var clock: Clock
+    @Autowired lateinit var jdbc: JdbcTemplate
+    @MockitoSpyBean lateinit var storage: ProtectedObjectStorage
+    @MockitoSpyBean lateinit var evidenceStore: VerificationEvidenceStore
 
     private val context = ClientContext("integration-test", "127.0.0.1")
 
@@ -117,7 +137,7 @@ class ProfilesVerificationPostgresIntegrationTest {
     }
 
     @Test
-    fun `customer can complete the profile and label evidence in Amharic`() {
+    fun `customer can complete the profile in Amharic and submit identity evidence`() {
         val customer = registerCustomer()
         markEmailVerified(customer)
         mockMvc.get("/api/v1/districts") { param("q", "ቦሌ") }.andExpect {
@@ -145,7 +165,7 @@ class ProfilesVerificationPostgresIntegrationTest {
             contentType = MediaType.APPLICATION_JSON
             content = """{"fullName":"ሳራ ታደሰ","email":"${customer.account.email}","phone":null,"preferredLanguage":"am","serviceAreaId":"yeka","serviceAreaName":"ቦሌ"}"""
         }.andExpect { status { isBadRequest() } }
-        submitEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken, "identity-amharic", "የመታወቂያ፡ማስረጃ")
+        submitEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken)
         decide(createAdminAccessToken(), customer.verifications.single().id, "APPROVED", "የመታወቂያ ማስረጃው ተመርምሯል።")
     }
 
@@ -342,13 +362,9 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.get("/api/v1/providers/me/availability") { bearer(provider.accessToken) }
             .andExpect { jsonPath("$.ranges", hasSize<Any>(1)) }
 
-        submitInvalidEvidence(otherCustomer.accessToken, MediaType.TEXT_PLAIN_VALUE, "unsupported", 415, "UNSUPPORTED_UPLOAD_TYPE")
-        submitInvalidEvidence(otherCustomer.accessToken, MediaType.APPLICATION_PDF_VALUE, "not-a-pdf", 400, "INVALID_VERIFICATION_EVIDENCE")
-        submitInvalidEvidence(otherProvider.accessToken, MediaType.APPLICATION_PDF_VALUE, "x".repeat(33), 413, "UPLOAD_TOO_LARGE", provider = true)
-
         assertFalse(customerEligibility.canCreateMarketplaceRequest(customer.account.id))
-        val customerEvidence = submitEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken, "customer-id")
-        val providerEvidence = submitEvidence("/api/v1/providers/me/verification/submissions", provider.accessToken, "provider-qualification")
+        val customerEvidence = submitEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken)
+        val providerEvidence = submitEvidence("/api/v1/providers/me/verification/submissions", provider.accessToken, true)
         assertFalse(providerEligibility.isMarketplaceEligible(provider.account.id))
 
         mockMvc.post("/api/v1/admin/verifications/${customer.verifications.single().id}/decision") {
@@ -362,7 +378,9 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.get("/api/v1/admin/verifications?status=PENDING") { bearer(admin) }
             .andExpect {
                 status { isOk() }
-                jsonPath("$.totalItems") { value(2) }
+                jsonPath("$.items[*].id") {
+                    value(hasItems(customer.verifications.single().id.toString(), provider.verifications.single().id.toString()))
+                }
             }
 
         mockMvc.get("/api/v1/verifications/evidence/$customerEvidence/content") { bearer(otherCustomer.accessToken) }
@@ -373,13 +391,39 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.get("/api/v1/verifications/evidence/$customerEvidence/content") { bearer(admin) }
             .andExpect {
                 status { isOk() }
-                content { bytes("%PDF-1.4\n%%EOF".toByteArray()) }
+                content { bytes(png) }
+                header { string("Cache-Control", "no-store") }
             }
+        mockMvc.get("/api/v1/verifications/evidence/$customerEvidence/content")
+            .andExpect { status { isUnauthorized() } }
+        mockMvc.get("/api/v1/verifications/evidence/$customerEvidence/content") { bearer(customer.accessToken) }
+            .andExpect { status { isOk() }; content { bytes(png) } }
 
         val customerVerificationId = customer.verifications.single().id
+        val customerGet = "/api/v1/customers/me/verification"
+        val firstSubmission = UUID.fromString(JsonPath.read<String>(
+            mockMvc.get(customerGet) { bearer(customer.accessToken) }.andReturn().response.contentAsString,
+            "$.submissions[0].id",
+        ))
         decide(admin, customerVerificationId, "REJECTED", "Required information is incomplete.")
+        mockMvc.get(customerGet) { bearer(customer.accessToken) }.andExpect {
+            jsonPath("$.rejectionReason") { value("Required information is incomplete.") }
+            jsonPath("$.decisionReason") { value("Required information is incomplete.") }
+        }
         assertFalse(customerEligibility.canCreateMarketplaceRequest(customer.account.id))
-        submitEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken, "customer-id-resubmitted")
+        submitEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken)
+        mockMvc.get(customerGet) { bearer(customer.accessToken) }.andExpect {
+            jsonPath("$.rejectionReason") { value(nullValue()) }
+            jsonPath("$.submissions[1].id") { value(firstSubmission.toString()) }
+            jsonPath("$.submissions[1].evidence[?(@.identifier == 'identity-front')].id") {
+                value(hasItems(customerEvidence.toString()))
+            }
+        }
+        mockMvc.post("/api/v1/admin/verifications/$customerVerificationId/decision") {
+            bearer(admin)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"decision":"APPROVED","reason":"Stale review attempt","submissionId":"$firstSubmission"}"""
+        }.andExpect { status { isConflict() } }
         decide(admin, customerVerificationId, "APPROVED", "Submitted verification information reviewed.")
         assertTrue(customerEligibility.canCreateMarketplaceRequest(customer.account.id))
 
@@ -391,7 +435,7 @@ class ProfilesVerificationPostgresIntegrationTest {
             contentType = MediaType.APPLICATION_JSON
             content = providerProfileJson("Provider profile remains editable after rejection")
         }.andExpect { status { isOk() } }
-        submitEvidence("/api/v1/providers/me/verification/submissions", provider.accessToken, "provider-resubmitted")
+        submitEvidence("/api/v1/providers/me/verification/submissions", provider.accessToken)
         decide(admin, providerVerificationId, "APPROVED", "Professional evidence reviewed.")
         assertTrue(providerEligibility.isMarketplaceEligible(provider.account.id))
 
@@ -434,6 +478,150 @@ class ProfilesVerificationPostgresIntegrationTest {
         RegistrationCommand("customer-${UUID.randomUUID()}@example.com", null, "correct-horse-battery-staple"), context,
     )
 
+    @Test
+    fun `multipart validation rejects incomplete or invalid evidence without changing state`() {
+        val customer = registerCustomer()
+        val provider = registerProvider()
+        val path = "/api/v1/customers/me/verification/submissions"
+        val documents = identity(true)
+        multipartEvidence(path, null, documents).andExpect { status { isUnauthorized() } }
+        multipartEvidence(path, provider.accessToken, documents).andExpect { status { isForbidden() } }
+        multipartEvidence("/api/v1/providers/me/verification/submissions", customer.accessToken, documents)
+            .andExpect { status { isForbidden() } }
+        multipartEvidence(path, customer.accessToken, documents, documents.dropLast(1)).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("INVALID_VERIFICATION_EVIDENCE") }
+            jsonPath("$.requestId") { exists() }
+        }
+        val selfies = listOf(
+            Triple(Upload("selfie", "SELFIE", byteArrayOf()), 400, "INVALID_VERIFICATION_EVIDENCE"),
+            Triple(Upload("selfie", "SELFIE", pdf), 400, "INVALID_VERIFICATION_EVIDENCE"),
+            Triple(Upload("selfie", "SELFIE", pdf, "application/pdf"), 415, "UNSUPPORTED_UPLOAD_TYPE"),
+            Triple(Upload("selfie", "SELFIE", png, "image/webp"), 415, "UNSUPPORTED_UPLOAD_TYPE"),
+            Triple(Upload("selfie", "SELFIE", ByteArray(5 * 1024 * 1024 + 1)), 413, "UPLOAD_TOO_LARGE"),
+        )
+        for ((upload, expectedStatus, code) in selfies) {
+            multipartEvidence(path, customer.accessToken, documents.dropLast(1) + upload).andExpect {
+                status { isEqualTo(expectedStatus) }
+                jsonPath("$.code") { value(code) }
+            }
+        }
+        multipartEvidence(path, customer.accessToken, documents + Upload("cv", "CV", pdf, "application/pdf")).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("INVALID_VERIFICATION_EVIDENCE") }
+        }
+        mockMvc.get("/api/v1/customers/me/verification") { bearer(customer.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.submittedAt") { doesNotExist() }
+            jsonPath("$.submissions", hasSize<Any>(0))
+        }
+        multipartEvidence(path, customer.accessToken, documents,
+            extraMetadata = ""","status":"APPROVED","accountId":"${provider.account.id}","subjectUserId":"${provider.account.id}""""
+        ).andExpect {
+            status { isOk() }
+            jsonPath("$.subjectUserId") { value(customer.account.id.toString()) }
+            jsonPath("$.status") { value("PENDING") }
+        }
+        multipartEvidence(path, customer.accessToken, documents).andExpect { status { isConflict() } }
+        mockMvc.post("/api/v1/admin/verifications/${customer.verifications.single().id}/decision") {
+            bearer(createAdminAccessToken())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"decision":"REJECTED","reason":"   "}"""
+        }.andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `failed second storage write rolls back metadata and deletes attempted objects`() {
+        val customer = registerCustomer()
+        val written = mutableListOf<String>()
+        doAnswer { call ->
+            val key = call.getArgument<String>(0)
+            written += key
+            call.callRealMethod()
+            if (written.size == 2) throw ProtectedStorageUnavailableException()
+            null
+        }.`when`(storage).put(anyString(), any(ByteArray::class.java) ?: byteArrayOf(), anyString())
+        multipartEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken, identity()).andExpect {
+            status { isServiceUnavailable() }
+        }
+        assertFailedSubmission(customer, written)
+    }
+
+    @Test
+    fun `failed evidence persistence rolls back metadata and deletes protected files`() {
+        val customer = registerCustomer()
+        val written = mutableListOf<String>()
+        doAnswer { call ->
+            written += call.getArgument<String>(0)
+            call.callRealMethod()
+            null
+        }.`when`(storage).put(anyString(), any(ByteArray::class.java) ?: byteArrayOf(), anyString())
+        doAnswer { call ->
+            call.callRealMethod()
+            throw DataIntegrityViolationException("Simulated evidence persistence failure")
+        }.`when`(evidenceStore).saveAll(anyList<VerificationEvidence>())
+        multipartEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken, identity()).andExpect {
+            status { isConflict() }
+        }
+        assertFailedSubmission(customer, written)
+    }
+
+    private fun assertFailedSubmission(customer: AuthResult, written: List<String>) {
+        assertEquals(2, written.size)
+        assertTrue(written.none { Files.exists(Path.of("build/test-protected", it)) })
+        assertEquals(0, jdbc.queryForObject(
+            "select count(*) from verification_submissions where verification_id = ?",
+            Int::class.java, customer.verifications.single().id,
+        ))
+        assertEquals(0, jdbc.queryForObject(
+            "select count(*) from protected_objects where created_by = ?",
+            Int::class.java, customer.account.id,
+        ))
+        mockMvc.get("/api/v1/customers/me/verification") { bearer(customer.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.submittedAt") { doesNotExist() }
+            jsonPath("$.submissions", hasSize<Any>(0))
+        }
+    }
+
+    @Test
+    fun `concurrent submissions and decisions serialize on the verification record`() {
+        val customer = registerCustomer()
+        val admin = createAdminAccessToken()
+        val root = "/api/v1/customers/me/verification"
+        val verificationId = customer.verifications.single().id
+        val submissions = concurrently {
+            multipartEvidence("$root/submissions", customer.accessToken, identity()).andReturn().response.status
+        }
+        assertEquals(listOf(200, 409), submissions)
+        val review = mockMvc.get(root) { bearer(customer.accessToken) }.andExpect {
+            jsonPath("$.submissions", hasSize<Any>(1))
+        }.andReturn().response.contentAsString
+        val submissionId = JsonPath.read<String>(review, "$.submissions[0].id")
+        val decisions = concurrently {
+            mockMvc.post("/api/v1/admin/verifications/$verificationId/decision") {
+                bearer(admin)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"decision":"REJECTED","reason":"Please rescan the document.","submissionId":"$submissionId"}"""
+            }.andReturn().response.status
+        }
+        assertEquals(listOf(200, 409), decisions)
+        assertEquals(1, decisionStore.findByVerificationId(verificationId).size)
+    }
+
+    private fun concurrently(operation: () -> Int): List<Int> {
+        val barrier = CyclicBarrier(2)
+        return Executors.newFixedThreadPool(2).use { executor ->
+            val requests = List(2) {
+                executor.submit<Int> {
+                    barrier.await(15, TimeUnit.SECONDS)
+                    operation()
+                }
+            }
+            requests.map { it.get(30, TimeUnit.SECONDS) }.sorted()
+        }
+    }
+
     private fun registerProvider(): AuthResult = authService.registerServiceProvider(
         RegistrationCommand("provider-${UUID.randomUUID()}@example.com", null, "correct-horse-battery-staple"), context,
     )
@@ -455,23 +643,66 @@ class ProfilesVerificationPostgresIntegrationTest {
         return accessTokenPort.issue(admin, UUID.randomUUID(), now).value
     }
 
-    private fun submitEvidence(path: String, accessToken: String, identifier: String, type: String = "Supporting evidence"): UUID {
-        val metadata = MockMultipartFile(
+    private class Upload(
+        val identifier: String,
+        val type: String,
+        val bytes: ByteArray,
+        val mediaType: String = "image/png",
+    ) {
+        val filename = "$identifier." + if (mediaType == "application/pdf") "pdf" else "png"
+    }
+
+    private val png = ByteArrayOutputStream().also {
+        ImageIO.write(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", it)
+    }.toByteArray()
+    private val pdf = "%PDF-1.4\n%%EOF".toByteArray()
+
+    private fun identity(twoSided: Boolean = false): List<Upload> {
+        val type = if (twoSided) "Renewed Driver's License" else "Valid Passport"
+        return buildList {
+            add(Upload("identity-front", type, png))
+            if (twoSided) add(Upload("identity-back", type, png))
+            add(Upload("selfie", "SELFIE", png))
+        }
+    }
+
+    private fun multipartEvidence(
+        path: String,
+        token: String?,
+        evidence: List<Upload>,
+        files: List<Upload> = evidence,
+        extraMetadata: String = "",
+    ) = mockMvc.multipart(path) {
+        val descriptors = evidence.joinToString(",") { """{"identifier":"${it.identifier}","type":"${it.type}"}""" }
+        file(MockMultipartFile(
             "metadata", "metadata.json", MediaType.APPLICATION_JSON_VALUE,
-            """{"evidence":[{"identifier":"$identifier","type":"$type"}]}""".toByteArray(),
-        )
-        val file = MockMultipartFile("files", "evidence.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4\n%%EOF".toByteArray())
-        val response = mockMvc.multipart(path) {
-            file(metadata)
-            file(file)
-            bearer(accessToken)
-        }.andExpect {
+            """{"evidence":[$descriptors]$extraMetadata}""".toByteArray(),
+        ))
+        files.forEach { file(MockMultipartFile("files", it.filename, it.mediaType, it.bytes)) }
+        token?.let { bearer(it) }
+    }
+
+    private fun submitEvidence(path: String, accessToken: String, withSupport: Boolean = false): UUID {
+        val evidence = identity(withSupport) + if (withSupport) listOf(
+            Upload("cv", "CV", pdf, "application/pdf"),
+            Upload("qualification-1", "QUALIFICATION", pdf, "application/pdf"),
+            Upload("work-photo-1", "WORK_PHOTO", pdf, "application/pdf"),
+        ) else emptyList()
+        val response = multipartEvidence(path, accessToken, evidence).andExpect {
             status { isOk() }
             jsonPath("$.status") { value("PENDING") }
             jsonPath("$.submittedAt") { exists() }
-            jsonPath("$.submissions[0].evidence[0].type") { value(type) }
+            jsonPath("$.rejectionReason") { value(nullValue()) }
+            jsonPath("$.submissions[0].evidence", hasSize<Any>(evidence.size))
+            for (item in evidence) {
+                val pathToItem = "$.submissions[0].evidence[?(@.identifier == '${item.identifier}')]"
+                jsonPath("$pathToItem.type") { value(hasItems(item.type)) }
+                jsonPath("$pathToItem.originalFilename") { value(hasItems(item.filename)) }
+            }
         }.andReturn().response.contentAsString
-        return UUID.fromString(JsonPath.read(response, "$.submissions[0].evidence[0].id"))
+        return UUID.fromString(JsonPath.read<List<String>>(
+            response, "$.submissions[0].evidence[?(@.identifier == 'identity-front')].id",
+        ).single())
     }
 
     private fun decide(adminToken: String, verificationId: UUID, decision: String, reason: String) {
@@ -484,30 +715,6 @@ class ProfilesVerificationPostgresIntegrationTest {
             jsonPath("$.status") { value(decision) }
             jsonPath("$.reviewerAdminId") { exists() }
             jsonPath("$.reviewedAt") { exists() }
-        }
-    }
-
-    private fun submitInvalidEvidence(
-        token: String,
-        contentTypeValue: String,
-        contentValue: String,
-        expectedStatus: Int,
-        expectedCode: String,
-        provider: Boolean = false,
-    ) {
-        val metadata = MockMultipartFile(
-            "metadata", "metadata.json", MediaType.APPLICATION_JSON_VALUE,
-            """{"evidence":[{"identifier":"invalid-upload","type":"Supporting evidence"}]}""".toByteArray(),
-        )
-        val file = MockMultipartFile("files", "evidence.bin", contentTypeValue, contentValue.toByteArray())
-        val path = if (provider) "/api/v1/providers/me/verification/submissions" else "/api/v1/customers/me/verification/submissions"
-        mockMvc.multipart(path) {
-            file(metadata)
-            file(file)
-            bearer(token)
-        }.andExpect {
-            status { isEqualTo(expectedStatus) }
-            jsonPath("$.code") { value(expectedCode) }
         }
     }
 

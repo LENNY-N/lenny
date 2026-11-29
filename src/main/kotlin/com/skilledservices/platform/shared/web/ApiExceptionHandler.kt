@@ -40,6 +40,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartException
+import org.springframework.web.multipart.support.MissingServletRequestPartException
 import com.skilledservices.platform.shared.storage.ProtectedStorageUnavailableException
 import java.net.URI
 
@@ -222,6 +224,14 @@ class ApiExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException::class)
     fun multipartTooLarge(request: HttpServletRequest): ResponseEntity<ProblemDetail> =
         problem(HttpStatus.PAYLOAD_TOO_LARGE, "UPLOAD_TOO_LARGE", "Multipart request exceeds the configured limit", request)
+
+    @ExceptionHandler(MissingServletRequestPartException::class)
+    fun missingPart(exception: MissingServletRequestPartException, request: HttpServletRequest): ResponseEntity<ProblemDetail> =
+        problem(HttpStatus.BAD_REQUEST, "request.invalid_body", "Missing multipart part: ${exception.requestPartName}", request)
+
+    @ExceptionHandler(MultipartException::class)
+    fun malformedMultipart(request: HttpServletRequest): ResponseEntity<ProblemDetail> =
+        problem(HttpStatus.BAD_REQUEST, "request.invalid_body", "The multipart request is malformed", request)
 
     private fun problem(
         status: HttpStatus,

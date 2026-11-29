@@ -200,10 +200,10 @@ It checks health, disposable native customer registration, `/me`, login, refresh
 Use generated disposable content, never real identity documents.
 
 1. Register disposable customers A and B.
-2. As A, create a small valid PDF such as a minimal file beginning `%PDF-1.4`.
-3. Submit it to `POST /api/v1/customers/me/verification/submissions` with multipart `metadata` and `files`.
+2. Create two small valid JPEG or PNG fixtures that contain no personal information.
+3. As A, submit the fixtures as the passport front and selfie using the [customer multipart example](API_REFERENCE.md#verification-and-protected-evidence).
 4. Confirm the response exposes an API `downloadPath`, not a bucket URL, storage key, endpoint, or credential.
-5. In the private `lenny-protected` bucket, confirm an opaque `verification/<uuid>/<uuid>` object exists.
+5. In the private `lenny-protected` bucket, confirm an opaque `verification/<uuid>/<uuid>` object exists for each file.
 6. Read-only database verification:
 
    ```sql

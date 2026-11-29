@@ -84,6 +84,13 @@ class VerificationDecisionEntity(
 interface MarketplaceVerificationJpaRepository : JpaRepository<MarketplaceVerificationEntity, UUID> {
     fun findAllByAccountIdOrderBySubjectType(accountId: UUID): List<MarketplaceVerificationEntity>
     fun findByAccountIdAndSubjectType(accountId: UUID, subjectType: MarketplaceSubjectType): MarketplaceVerificationEntity?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from MarketplaceVerificationEntity v where v.accountId = :accountId and v.subjectType = :subjectType")
+    fun findByAccountIdAndSubjectTypeForUpdate(
+        @Param("accountId") accountId: UUID, @Param("subjectType") subjectType: MarketplaceSubjectType,
+    ): MarketplaceVerificationEntity?
+
     @Query("select v.accountId from MarketplaceVerificationEntity v where v.accountId in :accountIds and v.subjectType = :subjectType and v.status = com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus.APPROVED")
     fun findApprovedAccountIds(@Param("accountIds") accountIds: Set<UUID>, @Param("subjectType") subjectType: MarketplaceSubjectType): Set<UUID>
 
@@ -119,6 +126,8 @@ class JpaMarketplaceVerificationStore(private val repository: MarketplaceVerific
     override fun findByAccountId(accountId: UUID) = repository.findAllByAccountIdOrderBySubjectType(accountId).map { it.toDomain() }
     override fun findByAccountIdAndSubjectType(accountId: UUID, subjectType: MarketplaceSubjectType) =
         repository.findByAccountIdAndSubjectType(accountId, subjectType)?.toDomain()
+    override fun findByAccountIdAndSubjectTypeForUpdate(accountId: UUID, subjectType: MarketplaceSubjectType) =
+        repository.findByAccountIdAndSubjectTypeForUpdate(accountId, subjectType)?.toDomain()
     override fun findApprovedAccountIds(accountIds: Set<UUID>, subjectType: MarketplaceSubjectType) =
         if (accountIds.isEmpty()) emptySet() else repository.findApprovedAccountIds(accountIds, subjectType)
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()

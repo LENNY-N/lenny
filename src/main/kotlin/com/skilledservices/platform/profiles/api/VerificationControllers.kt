@@ -4,11 +4,13 @@ import com.skilledservices.platform.profiles.application.VerificationTrustServic
 import com.skilledservices.platform.profiles.domain.MarketplaceSubjectType
 import com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Encoding
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.ContentDisposition
+import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -27,6 +29,10 @@ import org.springframework.web.multipart.MultipartFile
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
+private const val KYC_MULTIPART = "Send JSON metadata and repeated files parts in matching order. " +
+    "Requires identity-front and SELFIE (identifier selfie). Send identity-back according to the document policy. " +
+    "Identity files must be JPEG/PNG. Limit: 5 MiB per file, 10 files, 51 MiB per multipart request by default."
+
 @RestController
 @RequestMapping("/api/v1/customers/me/verification")
 @PreAuthorize("hasRole('CUSTOMER')")
@@ -41,7 +47,11 @@ class CustomerVerificationController(private val service: VerificationTrustServi
     @PostMapping("/submissions", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @Operation(
         summary = "Submit customer verification evidence",
-        description = "The JSON metadata.evidence list and files list are matched by list position.",
+        description = KYC_MULTIPART,
+        requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = [io.swagger.v3.oas.annotations.media.Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+                encoding = [Encoding(name = "metadata", contentType = MediaType.APPLICATION_JSON_VALUE)])],
+        ),
     )
     @ApiResponse(responseCode = "200", description = "Verification submission is pending review")
     fun submit(
@@ -65,7 +75,11 @@ class ProviderVerificationController(private val service: VerificationTrustServi
     @PostMapping("/submissions", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @Operation(
         summary = "Submit provider verification evidence",
-        description = "The JSON metadata.evidence list and files list are matched by list position.",
+        description = KYC_MULTIPART + " Providers may include CV, QUALIFICATION, and WORK_PHOTO (JPEG/PNG/PDF).",
+        requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = [io.swagger.v3.oas.annotations.media.Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+                encoding = [Encoding(name = "metadata", contentType = MediaType.APPLICATION_JSON_VALUE)])],
+        ),
     )
     fun submit(
         @AuthenticationPrincipal jwt: Jwt,
@@ -101,7 +115,7 @@ class AdminVerificationController(private val service: VerificationTrustService)
         @AuthenticationPrincipal jwt: Jwt,
         @PathVariable verificationId: UUID,
         @Valid @RequestBody request: VerificationDecisionRequest,
-    ) = service.decide(jwt.accountId(), verificationId, request.decision, request.reason).toResponse(true)
+    ) = service.decide(jwt.accountId(), verificationId, request.decision, request.reason, request.submissionId).toResponse(true)
 }
 
 @RestController
@@ -115,6 +129,7 @@ class VerificationEvidenceController(private val service: VerificationTrustServi
     fun download(@AuthenticationPrincipal jwt: Jwt, @PathVariable evidenceId: UUID): ResponseEntity<ByteArray> {
         val download = service.downloadEvidence(jwt.accountId(), evidenceId)
         return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
             .contentType(MediaType.parseMediaType(download.contentType))
             .header(
                 HttpHeaders.CONTENT_DISPOSITION,

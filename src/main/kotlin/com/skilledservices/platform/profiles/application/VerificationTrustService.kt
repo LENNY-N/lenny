@@ -5,6 +5,7 @@ import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.profiles.domain.ForbiddenVerificationAccessException
 import com.skilledservices.platform.profiles.domain.InvalidVerificationEvidenceException
 import com.skilledservices.platform.profiles.domain.InvalidVerificationTransitionException
+import com.skilledservices.platform.profiles.domain.MAX_VERIFICATION_EVIDENCE_BYTES
 import com.skilledservices.platform.profiles.domain.MarketplaceSubjectType
 import com.skilledservices.platform.profiles.domain.MarketplaceVerification
 import com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus
@@ -24,6 +25,8 @@ import com.skilledservices.platform.profiles.domain.VerificationDecision
 import com.skilledservices.platform.profiles.domain.VerificationDecisionStore
 import com.skilledservices.platform.profiles.domain.VerificationDecisionValue
 import com.skilledservices.platform.profiles.domain.VerificationEvidence
+import com.skilledservices.platform.profiles.domain.VerificationEvidenceDescriptor
+import com.skilledservices.platform.profiles.domain.VerificationEvidencePolicy
 import com.skilledservices.platform.profiles.domain.VerificationEvidenceStore
 import com.skilledservices.platform.profiles.domain.VerificationNotFoundException
 import com.skilledservices.platform.profiles.domain.VerificationPage
@@ -110,10 +113,9 @@ class VerificationTrustService(
     @Transactional
     fun submit(accountId: UUID, subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>): VerificationDetailsResult {
         requireSubjectRole(accountId, subjectType)
-        validateUploads(uploads)
-        val existing = verificationStore.findByAccountIdAndSubjectType(accountId, subjectType)
+        validateUploads(subjectType, uploads)
+        val verification = verificationStore.findByAccountIdAndSubjectTypeForUpdate(accountId, subjectType)
             ?: throw VerificationNotFoundException()
-        val verification = verificationStore.findByIdForUpdate(existing.id) ?: throw VerificationNotFoundException()
         if (verification.status == MarketplaceVerificationStatus.APPROVED) {
             throw InvalidVerificationTransitionException("An approved verification cannot be resubmitted")
         }
@@ -128,16 +130,17 @@ class VerificationTrustService(
         val evidence = uploads.map { upload ->
             val objectId = UUID.randomUUID()
             val storageKey = "verification/${verification.id}/$objectId"
-            protectedObjectStorage.put(storageKey, upload.content, upload.contentType)
             storedKeys += storageKey
+            val contentType = upload.contentType.lowercase()
+            protectedObjectStorage.put(storageKey, upload.content, contentType)
             protectedObjectStore.save(ProtectedObject(objectId, storageKey, accountId, now))
             VerificationEvidence(
                 id = UUID.randomUUID(),
                 submissionId = submission.id,
-                identifier = upload.identifier.trim(),
-                type = upload.type.trim(),
+                identifier = upload.identifier,
+                type = upload.type,
                 originalFilename = safeFilename(upload.originalFilename),
-                contentType = upload.contentType.lowercase(),
+                contentType = contentType,
                 sizeBytes = upload.content.size.toLong(),
                 protectedObjectId = objectId,
                 uploadedAt = now,
@@ -182,6 +185,7 @@ class VerificationTrustService(
         verificationId: UUID,
         decision: VerificationDecisionValue,
         reason: String,
+        submissionId: UUID? = null,
     ): VerificationDetailsResult {
         requireAdmin(adminId)
         val note = reason.trim()
@@ -189,6 +193,9 @@ class VerificationTrustService(
         val verification = verificationStore.findByIdForUpdate(verificationId) ?: throw VerificationNotFoundException()
         if (verification.status != MarketplaceVerificationStatus.PENDING || verification.submittedAt == null) {
             throw InvalidVerificationTransitionException("Only a submitted pending verification can be decided")
+        }
+        if (submissionId != null && submissionStore.findByVerificationId(verification.id).firstOrNull()?.id != submissionId) {
+            throw InvalidVerificationTransitionException("The verification has a newer submission. Reopen it before deciding.")
         }
         val now = clock.instant()
         val resultingStatus = MarketplaceVerificationStatus.valueOf(decision.name)
@@ -232,20 +239,15 @@ class VerificationTrustService(
         return VerificationDetailsResult(verification, submissions, decisionStore.findByVerificationId(verification.id))
     }
 
-    private fun validateUploads(uploads: List<EvidenceUpload>) {
-        if (uploads.isEmpty() || uploads.size > 10) throw InvalidVerificationEvidenceException("Between 1 and 10 evidence files are required")
-        val identifiers = uploads.map { it.identifier.trim() }
-        if (identifiers.toSet().size != identifiers.size) throw InvalidVerificationEvidenceException("Evidence identifiers must be unique")
+    private fun validateUploads(subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>) {
+        VerificationEvidencePolicy.validate(subjectType, uploads.map { VerificationEvidenceDescriptor(it.identifier, it.type) })
+        val maxBytes = minOf(MAX_VERIFICATION_EVIDENCE_BYTES, uploadPolicy.maxFileSizeBytes)
+        val configuredTypes = uploadPolicy.allowedContentTypes.map(String::lowercase).toSet()
         uploads.forEach {
-            if (!it.identifier.trim().matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
-                throw InvalidVerificationEvidenceException("Evidence identifiers may contain letters, numbers, underscores, and hyphens")
-            }
-            if (!it.type.trim().matches(Regex("[\\p{L}\\p{M}\\p{N} _፡-]{2,100}"))) {
-                throw InvalidVerificationEvidenceException("Evidence type is invalid")
-            }
             if (it.content.isEmpty()) throw InvalidVerificationEvidenceException("Evidence files cannot be empty")
-            if (it.content.size.toLong() > uploadPolicy.maxFileSizeBytes) throw UploadTooLargeException(uploadPolicy.maxFileSizeBytes)
-            if (it.contentType.lowercase() !in uploadPolicy.allowedContentTypes.map(String::lowercase)) {
+            if (it.content.size.toLong() > maxBytes) throw UploadTooLargeException(maxBytes)
+            val contentType = it.contentType.lowercase()
+            if (contentType !in configuredTypes || !VerificationEvidencePolicy.allowsContentType(it.identifier, contentType)) {
                 throw UnsupportedUploadTypeException(it.contentType)
             }
             if (!ProtectedFileContentInspector.matches(it.contentType, it.content)) {
@@ -256,7 +258,7 @@ class VerificationTrustService(
     }
 
     private fun safeFilename(filename: String): String {
-        val safe = runCatching { Path.of(filename).fileName.toString() }.getOrDefault("").trim()
+        val safe = runCatching { Path.of(filename.replace('\\', '/')).fileName.toString() }.getOrDefault("").trim()
         if (safe.isEmpty() || safe.length > 255 || safe.contains('\u0000')) {
             throw InvalidVerificationEvidenceException("Evidence filename is invalid")
         }

@@ -69,6 +69,8 @@ Run the lightweight live API check:
 
 The default `PROTECTED_STORAGE_BACKEND=local` stores protected objects under `./data/protected`. It contains verification evidence and request attachments and is ignored by Git. API responses expose authorized download paths, never filesystem paths or storage keys. Shared staging uses the `supabase-s3` adapter documented in [the deployment guide](DEPLOYMENT_RENDER_SUPABASE.md).
 
+Verification accepts up to 5 MiB per evidence file and up to ten files. The default servlet multipart request limit is 51 MiB, including multipart headers and boundaries. Keep `VERIFICATION_MAX_REQUEST_SIZE` and any ingress override high enough for this contract. The shared servlet per-file ceiling and protected file settings still apply to other uploads.
+
 ## Local administrator bootstrap
 
 There is no public admin signup. An optional bootstrap is available only outside the `prod` profile and is disabled by default:
