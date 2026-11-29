@@ -75,6 +75,46 @@ class MarketplaceRequestsPostgresIntegrationTest {
     }
 
     @Test
+    fun `a bilingual category can be found, assigned, and used to invite a provider`() {
+        val admin = createAdmin()
+        val moving = UUID.fromString("10000000-0000-4000-8000-000000000010")
+        val packing = UUID.fromString("11000000-0000-4000-8000-000000000030")
+        mockMvc.get("/api/v1/categories/$moving").andExpect {
+            status { isOk() }
+            jsonPath("$.descriptionAm") { exists() }
+            jsonPath("$.subcategories[?(@.id == '$packing')].name.am") {
+                value(org.hamcrest.Matchers.contains("ዕቃ ማሸግና መፍታት"))
+            }
+        }
+        mockMvc.get("/api/v1/categories") { param("q", "ማሸግና መፍታት") }.andExpect {
+            status { isOk() }
+            jsonPath("$[0].id") { value(moving.toString()) }
+            jsonPath("$[0].subcategories[0].id") { value(packing.toString()) }
+        }
+
+        val provider = registerProvider()
+        completeProvider(provider, "Bole", 4)
+        setVerification(provider, MarketplaceVerificationStatus.APPROVED, admin.id)
+        assignCategories(provider.accessToken, packing)
+        mockMvc.get("/api/v1/providers") {
+            param("categoryId", moving.toString())
+            param("q", "ዕቃ ማሸግና መፍታት")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].providerId") { value(provider.account.id.toString()) }
+        }
+        val customer = registerCustomer()
+        setVerification(customer, MarketplaceVerificationStatus.APPROVED, admin.id)
+        val date = LocalDate.now(clock).plusDays(2)
+        mockMvc.post("/api/v1/customers/me/requests") {
+            bearer(customer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"type":"DIRECT_INVITATION","categoryId":"$packing","providerId":"${provider.account.id}","title":"Pack household items","description":"Please pack books and kitchen items before our move.","generalArea":"Bole","exactLocation":"Private test address","preferredDate":"$date"}"""
+        }.andExpect { status { isOk() }; jsonPath("$.categoryId") { value(packing.toString()) } }
+        accountStore.save(provider.account.copy(status = AccountStatus.DEACTIVATED, updatedAt = clock.instant()))
+    }
+
+    @Test
     fun `categories discovery invitations drafts attachments and privacy work end to end`() {
         val admin = createAdmin()
         val plumbing = UUID.fromString("10000000-0000-4000-8000-000000000001")

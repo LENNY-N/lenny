@@ -52,20 +52,22 @@ class PhoneOtpPostgresIntegrationTest {
     }
 
     @Test
-    fun `seeded Addis service catalog includes tutoring and preserves the existing subcategories`() {
+    fun `seeded Addis service catalog includes the expanded bilingual categories`() {
         mockMvc.get("/api/v1/categories")
             .andExpect {
                 status { isOk() }
-                jsonPath("$", hasSize<Any>(9))
+                jsonPath("$", hasSize<Any>(15))
                 jsonPath("$[*].name.en") {
                     value(
                         containsInAnyOrder(
                             "Plumbing", "Electrical", "House Cleaning", "Carpentry", "Painting",
                             "Appliance Repair", "Air Conditioning/Refrigeration", "General Maintenance", "Tutoring",
+                            "Moving and Packing", "Metalwork and Welding", "Tile Installation and Repair",
+                            "Home Technology", "Gardening and Yard Care", "Pest Control",
                         ),
                     )
                 }
-                jsonPath("$[?(@.name.en != 'Tutoring')].subcategories", org.hamcrest.Matchers.everyItem(hasSize<Any>(3)))
+                jsonPath("$[*].subcategories", org.hamcrest.Matchers.everyItem(hasSize<Any>(3)))
                 jsonPath("$[?(@.name.en == 'Tutoring')].name.am") { value(org.hamcrest.Matchers.contains("የግል ትምህርት")) }
                 jsonPath("$[?(@.name.en == 'Plumbing')].name.am") { value(org.hamcrest.Matchers.contains("የቧንቧ ሥራ")) }
             }

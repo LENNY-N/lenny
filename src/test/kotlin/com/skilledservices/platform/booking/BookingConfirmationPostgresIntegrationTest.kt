@@ -288,7 +288,7 @@ class BookingConfirmationPostgresIntegrationTest {
     @Test
     fun `weekly tutoring and cleaning reserve every session atomically and cancellation releases the series`() {
         val admin = fixture()
-        val sessionCategories = listOf("10000000-0000-4000-8000-000000000003", "10000000-0000-4000-8000-000000000009")
+        val sessionCategories = listOf("10000000-0000-4000-8000-000000000003", "11000000-0000-4000-8000-000000000026")
         for (categoryId in sessionCategories.map(UUID::fromString)) {
             val customer = createCustomer(admin.admin)
             val provider = createProvider(Fixture(admin.admin, categoryId))
