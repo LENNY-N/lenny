@@ -29,6 +29,7 @@ import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
 import com.skilledservices.platform.shared.storage.ProtectedObjectWriteOutcomeUnknownException
 import com.skilledservices.platform.shared.storage.ProtectedObject
 import com.skilledservices.platform.shared.storage.ProtectedObjectStore
+import com.skilledservices.platform.shared.storage.ProtectedStorageProperties
 import com.skilledservices.platform.shared.storage.ProtectedStorageUnavailableException
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
@@ -60,6 +61,7 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.doReturn
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.time.Clock
@@ -102,6 +104,7 @@ class ProfilesVerificationPostgresIntegrationTest {
     @Autowired lateinit var verificationTrust: VerificationTrustService
     @Autowired lateinit var protectedObjectStore: ProtectedObjectStore
     @MockitoSpyBean lateinit var storage: ProtectedObjectStorage
+    @MockitoSpyBean lateinit var storageProperties: ProtectedStorageProperties
     @MockitoSpyBean lateinit var evidenceStore: VerificationEvidenceStore
 
     private val context = ClientContext("integration-test", "127.0.0.1")
@@ -762,6 +765,47 @@ class ProfilesVerificationPostgresIntegrationTest {
         uploadRecovery.reconcileDue()
         assertFalse(Files.exists(delayedFile))
         assertEquals(1, outstandingUploads(verificationId))
+        mockMvc.get("/api/v1/verifications/evidence/$historical/content") { bearer(customer.accessToken) }
+            .andExpect { status { isOk() }; content { bytes(png) } }
+    }
+
+    @Test
+    fun `reconciliation removes a delayed write after an apparently successful S3 upload rolls back`() {
+        val customer = registerCustomer()
+        val root = "/api/v1/customers/me/verification"
+        val historical = submitEvidence("$root/submissions", customer.accessToken)
+        val verificationId = customer.verifications.single().id
+        decide(createAdminAccessToken(), verificationId, "REJECTED", "Retake the document.")
+
+        // Exercise S3 recovery classification while storing synthetic bytes locally.
+        doReturn("supabase-s3").`when`(storageProperties).backend
+        val written = linkedMapOf<Path, ByteArray>()
+        doAnswer { call ->
+            call.callRealMethod()
+            written[Path.of("build/test-protected", call.getArgument<String>(0))] = call.getArgument<ByteArray>(1)
+            null
+        }.`when`(storage).put(anyString(), any(ByteArray::class.java) ?: byteArrayOf(), anyString())
+        doAnswer { call ->
+            assertEquals(2, written.size)
+            assertTrue(written.keys.all { Files.exists(it) })
+            call.callRealMethod()
+            throw DataIntegrityViolationException("Simulated evidence persistence failure after successful PUTs")
+        }.`when`(evidenceStore).saveAll(anyList<VerificationEvidence>())
+
+        multipartEvidence("$root/submissions", customer.accessToken, identity()).andExpect { status { isConflict() } }
+        assertTrue(written.keys.none { Files.exists(it) })
+        assertEquals(listOf("UNCERTAIN", "UNCERTAIN"), jdbc.queryForList(
+            "select write_state from verification_upload_recovery where verification_id = ?", String::class.java, verificationId,
+        ))
+
+        // The first SDK attempt lands after rollback deleted the successful retry's bytes.
+        val (delayedFile, bytes) = written.entries.first()
+        Files.write(delayedFile, bytes)
+        assertTrue(Files.exists(delayedFile))
+        makeRecoveryDue(verificationId)
+        uploadRecovery.reconcileDue()
+        assertFalse(Files.exists(delayedFile))
+        assertEquals(2, outstandingUploads(verificationId))
         mockMvc.get("/api/v1/verifications/evidence/$historical/content") { bearer(customer.accessToken) }
             .andExpect { status { isOk() }; content { bytes(png) } }
     }

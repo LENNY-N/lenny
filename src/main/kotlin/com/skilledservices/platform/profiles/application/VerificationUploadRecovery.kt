@@ -45,9 +45,10 @@ class VerificationUploadRecovery(
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    fun reconcileAfterRollback(objects: List<VerificationUploadObject>, uncertainObjectId: UUID?) {
+    fun reconcileAfterRollback(objects: List<VerificationUploadObject>, uncertainObjectIds: Set<UUID>) {
         reconcile(recoveryStore.lockByIds(objects.map { it.objectId }).map {
-            it.copy(state = if (it.objectId == uncertainObjectId) VerificationUploadState.UNCERTAIN else VerificationUploadState.SETTLED)
+            val state = if (it.objectId in uncertainObjectIds) VerificationUploadState.UNCERTAIN else VerificationUploadState.SETTLED
+            it.copy(state = state)
         })
     }
 
@@ -70,7 +71,8 @@ class VerificationUploadRecovery(
                     continue
                 }
                 if (state == VerificationUploadState.UNCERTAIN) {
-                    // A successful delete does not settle an in-flight remote PUT. Keep checking.
+                    // A successful delete does not settle an in-flight remote PUT. Without an
+                    // established completion deadline, keep the reservation eligible for rechecks.
                     recoveryStore.defer(item.objectId, clock.instant().plusSeconds(3600), state)
                     continue
                 }

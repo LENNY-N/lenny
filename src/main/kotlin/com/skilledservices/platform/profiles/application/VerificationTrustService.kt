@@ -15,7 +15,7 @@ import com.skilledservices.platform.shared.storage.ProtectedObject
 import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
 import com.skilledservices.platform.shared.storage.ProtectedObjectWriteOutcomeUnknownException
 import com.skilledservices.platform.shared.storage.ProtectedObjectStore
-import com.skilledservices.platform.shared.storage.ProtectedUploadPolicy
+import com.skilledservices.platform.shared.storage.ProtectedStorageProperties
 import com.skilledservices.platform.shared.storage.ProtectedFileContentInspector
 import com.skilledservices.platform.shared.events.PlatformNotification
 import com.skilledservices.platform.shared.events.PlatformNotificationPort
@@ -82,7 +82,7 @@ class VerificationTrustService(
     private val decisionStore: VerificationDecisionStore,
     private val protectedObjectStore: ProtectedObjectStore,
     private val protectedObjectStorage: ProtectedObjectStorage,
-    private val uploadPolicy: ProtectedUploadPolicy,
+    private val storageProperties: ProtectedStorageProperties,
     private val identityAccountQuery: IdentityAccountQuery,
     private val notifications: PlatformNotificationPort,
     private val clock: Clock,
@@ -124,14 +124,14 @@ class VerificationTrustService(
 
     fun submit(accountId: UUID, subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>): VerificationDetailsResult {
         requireSubjectRole(accountId, subjectType)
-        val maxBytes = minOf(MAX_VERIFICATION_EVIDENCE_BYTES, uploadPolicy.maxFileSizeBytes)
+        val maxBytes = minOf(MAX_VERIFICATION_EVIDENCE_BYTES, storageProperties.maxFileSizeBytes)
         validateUploadMetadata(subjectType, uploads, maxBytes)
         val existing = verificationStore.findByAccountIdAndSubjectType(accountId, subjectType)
             ?: throw VerificationNotFoundException()
         requireSubmittable(existing)
         val objects = uploadRecovery.reserve(existing.id, uploads.size)
         var rolledBack = false
-        var uncertainObjectId: UUID? = null
+        val uncertainObjectIds = mutableSetOf<UUID>()
         try {
             return checkNotNull(uploadTransaction.execute {
                 TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
@@ -143,14 +143,14 @@ class VerificationTrustService(
                     ?.takeIf { it.id == existing.id } ?: throw VerificationNotFoundException()
                 requireSubmittable(verification)
                 uploadRecovery.lockForUpload(objects)
-                val updated = saveSubmission(verification, uploads, objects, maxBytes) { uncertainObjectId = it }
+                val updated = saveSubmission(verification, uploads, objects, maxBytes) { uncertainObjectIds.add(it) }
                 uploadRecovery.completeUpload(objects)
                 details(updated)
             })
         } finally {
             if (rolledBack) {
                 try {
-                    uploadRecovery.reconcileAfterRollback(objects, uncertainObjectId)
+                    uploadRecovery.reconcileAfterRollback(objects, uncertainObjectIds)
                 } catch (_: Exception) {
                     logger.warn("Verification upload rollback cleanup deferred to reconciliation")
                 }
@@ -167,9 +167,12 @@ class VerificationTrustService(
     ): MarketplaceVerification {
         val now = clock.instant()
         val submission = submissionStore.save(VerificationSubmission(UUID.randomUUID(), verification.id, now))
+        val usesS3 = storageProperties.backend == "supabase-s3"
         val evidence = uploads.zip(objects).map { (upload, item) ->
             val contentType = upload.contentType.lowercase()
             val content = readValidatedContent(upload, contentType, maxBytes)
+            // A successful S3 retry can leave an earlier PUT in flight.
+            if (usesS3) onUncertainWrite(item.objectId)
             try {
                 protectedObjectStorage.put(item.storageKey, content, contentType)
             } catch (exception: ProtectedObjectWriteOutcomeUnknownException) {
@@ -295,7 +298,7 @@ class VerificationTrustService(
 
     private fun validateUploadMetadata(subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>, maxBytes: Long) {
         VerificationEvidencePolicy.validate(subjectType, uploads.map { VerificationEvidenceDescriptor(it.identifier, it.type) })
-        val configuredTypes = uploadPolicy.allowedContentTypes.map(String::lowercase).toSet()
+        val configuredTypes = storageProperties.allowedContentTypes.map(String::lowercase).toSet()
         uploads.forEach {
             if (it.sizeBytes <= 0) throw InvalidVerificationEvidenceException("Evidence files cannot be empty")
             if (it.sizeBytes > maxBytes) throw UploadTooLargeException(maxBytes)
