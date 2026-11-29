@@ -117,7 +117,7 @@ Send exactly one `metadata` part as `application/json` with an `evidence` array 
 | `Valid Passport` | Required | Omit |
 | `Renewed Driver's License` | Required | Required |
 
-The table describes the current implementation. The non-passport rules and the meaning of `Government ID` are provisional pending product and mobile confirmation.
+Valid Passport is the only supported document type that omits `identity-back`. All other supported document types require it.
 
 Use `identity-front` and, where required, `identity-back` with the same exact document type. Every attempt also requires `{"identifier":"selfie","type":"SELFIE"}`. Identity and selfie files accept JPEG or PNG. The API accepts optional provider `CV`, `QUALIFICATION`, and `WORK_PHOTO` evidence as JPEG, PNG, or a structurally valid, unencrypted PDF. Use unique identifiers such as `cv` or `qualification-1`. Provider web onboarding requires the primary trade certificate as `qualification-1` with type `QUALIFICATION`. A universal certificate requirement and PDF support for work photos remain pending product confirmation. The upload limit is 5 MiB (5,242,880 bytes) per file and at most 10 evidence files per attempt. The default encoded multipart request limit is 51 MiB (53,477,376 bytes), including headers and boundaries.
 

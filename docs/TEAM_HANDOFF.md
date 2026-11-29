@@ -78,7 +78,7 @@ Start with [README.md](../README.md), [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.m
 
 ## Verification rollout
 
-The customer and provider API requires the identity document front and a canonical `SELFIE` item with identifier `selfie`. The current rules require a back for Government ID, Kebele ID Card, and Renewed Driver's License and omit it for Valid Passport. The non-passport rules and the meaning of Government ID remain provisional. The web provider flow requires the primary trade certificate, and the API continues to accept provider supporting evidence without it. Confirm a cross-client certificate policy and whether PDF work photos are intended.
+The customer and provider API requires the identity document front and a canonical `SELFIE` item with identifier `selfie`. Valid Passport is the only supported document type that omits the back. Government ID, Kebele ID Card, and Renewed Driver's License require it. The web provider flow requires the primary trade certificate, and the API continues to accept provider supporting evidence without it. Confirm a cross-client certificate policy and whether PDF work photos are intended.
 
 Admin decisions require the exact current `submissionId` reviewed, alongside `decision` and `reason`. Update every admin caller before activating the backend. Approval remains manual, and existing eligibility and evidence history continue through Profiles. Flyway V28 adds an upload recovery queue. The upload transaction locks its reservations and clears them on commit. Rolled-back or interrupted uploads remain eligible for reconciliation, which checks committed metadata before deleting bytes.
 
