@@ -13,6 +13,7 @@ import com.skilledservices.platform.profiles.domain.MarketplaceVerificationStore
 import com.skilledservices.platform.profiles.domain.ProfileRoleRequiredException
 import com.skilledservices.platform.shared.storage.ProtectedObject
 import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
+import com.skilledservices.platform.shared.storage.ProtectedObjectWriteOutcomeUnknownException
 import com.skilledservices.platform.shared.storage.ProtectedObjectStore
 import com.skilledservices.platform.shared.storage.ProtectedUploadPolicy
 import com.skilledservices.platform.shared.storage.ProtectedFileContentInspector
@@ -130,6 +131,7 @@ class VerificationTrustService(
         requireSubmittable(existing)
         val objects = uploadRecovery.reserve(existing.id, uploads.size)
         var rolledBack = false
+        var uncertainObjectId: UUID? = null
         try {
             return checkNotNull(uploadTransaction.execute {
                 TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
@@ -141,14 +143,14 @@ class VerificationTrustService(
                     ?.takeIf { it.id == existing.id } ?: throw VerificationNotFoundException()
                 requireSubmittable(verification)
                 uploadRecovery.lockForUpload(objects)
-                val updated = saveSubmission(verification, uploads, objects, maxBytes)
+                val updated = saveSubmission(verification, uploads, objects, maxBytes) { uncertainObjectId = it }
                 uploadRecovery.completeUpload(objects)
                 details(updated)
             })
         } finally {
             if (rolledBack) {
                 try {
-                    uploadRecovery.reconcileAfterRollback(objects)
+                    uploadRecovery.reconcileAfterRollback(objects, uncertainObjectId)
                 } catch (_: Exception) {
                     logger.warn("Verification upload rollback cleanup deferred to reconciliation")
                 }
@@ -161,13 +163,19 @@ class VerificationTrustService(
         uploads: List<EvidenceUpload>,
         objects: List<VerificationUploadObject>,
         maxBytes: Long,
+        onUncertainWrite: (UUID) -> Unit,
     ): MarketplaceVerification {
         val now = clock.instant()
         val submission = submissionStore.save(VerificationSubmission(UUID.randomUUID(), verification.id, now))
         val evidence = uploads.zip(objects).map { (upload, item) ->
             val contentType = upload.contentType.lowercase()
             val content = readValidatedContent(upload, contentType, maxBytes)
-            protectedObjectStorage.put(item.storageKey, content, contentType)
+            try {
+                protectedObjectStorage.put(item.storageKey, content, contentType)
+            } catch (exception: ProtectedObjectWriteOutcomeUnknownException) {
+                onUncertainWrite(item.objectId)
+                throw exception
+            }
             protectedObjectStore.save(ProtectedObject(item.objectId, item.storageKey, verification.accountId, now))
             VerificationEvidence(
                 id = UUID.randomUUID(),
@@ -186,6 +194,7 @@ class VerificationTrustService(
             verification.copy(
                 status = MarketplaceVerificationStatus.PENDING,
                 submittedAt = now,
+                currentSubmissionId = submission.id,
                 reviewedAt = null,
                 reviewerAdminId = null,
                 decisionNote = null,
@@ -228,7 +237,7 @@ class VerificationTrustService(
         if (verification.status != MarketplaceVerificationStatus.PENDING || verification.submittedAt == null) {
             throw InvalidVerificationTransitionException("Only a submitted pending verification can be decided")
         }
-        if (submissionStore.findByVerificationId(verification.id).firstOrNull()?.id != submissionId) {
+        if (verification.currentSubmissionId != submissionId) {
             throw InvalidVerificationTransitionException("The reviewed submission is no longer current. Reopen the verification before deciding.")
         }
         val now = clock.instant()
@@ -267,7 +276,9 @@ class VerificationTrustService(
     }
 
     private fun details(verification: MarketplaceVerification): VerificationDetailsResult {
-        val submissions = submissionStore.findByVerificationId(verification.id).map {
+        val ordered = submissionStore.findByVerificationId(verification.id)
+            .sortedByDescending { it.id == verification.currentSubmissionId }
+        val submissions = ordered.map {
             SubmissionWithEvidence(it, evidenceStore.findBySubmissionId(it.id))
         }
         return VerificationDetailsResult(verification, submissions, decisionStore.findByVerificationId(verification.id))

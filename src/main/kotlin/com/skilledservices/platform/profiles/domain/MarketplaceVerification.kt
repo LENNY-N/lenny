@@ -18,6 +18,7 @@ data class MarketplaceVerification(
     val decisionNote: String?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val currentSubmissionId: UUID? = null,
 )
 
 data class VerificationSubmission(

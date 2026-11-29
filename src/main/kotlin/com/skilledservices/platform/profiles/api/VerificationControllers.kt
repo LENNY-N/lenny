@@ -55,11 +55,20 @@ class CustomerVerificationController(private val service: VerificationTrustServi
         summary = "Submit customer verification evidence",
         description = KYC_MULTIPART,
         requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
             content = [io.swagger.v3.oas.annotations.media.Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
                 encoding = [Encoding(name = "metadata", contentType = MediaType.APPLICATION_JSON_VALUE)])],
         ),
     )
     @ApiResponse(responseCode = "200", description = "Verification submission is pending review")
+    @ApiResponse(responseCode = "400", description = "Invalid verification evidence or multipart request",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "409", description = "Verification cannot be submitted in its current state",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "413", description = "Evidence file or multipart request exceeds its size limit",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "415", description = "Unsupported request, metadata, or evidence media type",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
     fun submit(
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestPart("metadata") metadata: VerificationSubmissionRequest,
@@ -84,10 +93,20 @@ class ProviderVerificationController(private val service: VerificationTrustServi
         summary = "Submit provider verification evidence",
         description = KYC_MULTIPART + " Providers may include CV, QUALIFICATION, and WORK_PHOTO (JPEG/PNG/PDF).",
         requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
             content = [io.swagger.v3.oas.annotations.media.Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
                 encoding = [Encoding(name = "metadata", contentType = MediaType.APPLICATION_JSON_VALUE)])],
         ),
     )
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "Invalid verification evidence or multipart request",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "409", description = "Verification cannot be submitted in its current state",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "413", description = "Evidence file or multipart request exceeds its size limit",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "415", description = "Unsupported request, metadata, or evidence media type",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
     fun submit(
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestPart("metadata") metadata: VerificationSubmissionRequest,

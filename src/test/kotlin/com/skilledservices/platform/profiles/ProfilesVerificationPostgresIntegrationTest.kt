@@ -26,11 +26,13 @@ import com.skilledservices.platform.profiles.domain.VerificationEvidence
 import com.skilledservices.platform.profiles.domain.VerificationEvidenceStore
 import com.skilledservices.platform.profiles.domain.UploadTooLargeException
 import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
+import com.skilledservices.platform.shared.storage.ProtectedObjectWriteOutcomeUnknownException
 import com.skilledservices.platform.shared.storage.ProtectedObject
 import com.skilledservices.platform.shared.storage.ProtectedObjectStore
 import com.skilledservices.platform.shared.storage.ProtectedStorageUnavailableException
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
+import org.flywaydb.core.Flyway
 import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.contains
@@ -68,6 +70,7 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
+import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -94,6 +97,7 @@ class ProfilesVerificationPostgresIntegrationTest {
     @Autowired lateinit var decisionStore: VerificationDecisionStore
     @Autowired lateinit var clock: Clock
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var dataSource: DataSource
     @Autowired lateinit var uploadRecovery: VerificationUploadRecovery
     @Autowired lateinit var verificationTrust: VerificationTrustService
     @Autowired lateinit var protectedObjectStore: ProtectedObjectStore
@@ -670,10 +674,142 @@ class ProfilesVerificationPostgresIntegrationTest {
         makeRecoveryDue(verificationId)
         uploadRecovery.reconcileDue()
         uploadRecovery.reconcileDue()
-        assertEquals(0, outstandingUploads(verificationId))
+        assertEquals(1, outstandingUploads(verificationId))
         assertTrue(Files.exists(Path.of("build/test-protected", committed.storageKey)))
         assertFalse(Files.exists(Path.of("build/test-protected", orphan.storageKey)))
         assertTrue(Files.exists(Path.of("build/test-protected", unrelated.storageKey)))
+    }
+
+    @Test
+    fun `authoritative attempt survives failed uploads and timestamp reversal or ties`() {
+        for (moveClockBackward in listOf(true, false)) {
+            val customer = registerCustomer()
+            val root = "/api/v1/customers/me/verification"
+            val verificationId = customer.verifications.single().id
+            val admin = createAdminAccessToken()
+            submitEvidence("$root/submissions", customer.accessToken)
+            val first = currentAttempt("customers", customer.accessToken)
+            decide(admin, verificationId, "REJECTED", "Retake the document.")
+
+            multipartEvidence("$root/submissions", customer.accessToken, identity().let {
+                listOf(it.first(), Upload("selfie", "SELFIE", byteArrayOf(1, 2, 3)))
+            }).andExpect { status { isBadRequest() } }
+            mockMvc.get(root) { bearer(customer.accessToken) }.andExpect {
+                jsonPath("$.status") { value("REJECTED") }
+                jsonPath("$.currentSubmissionId") { value(first) }
+                jsonPath("$.submissions", hasSize<Any>(1))
+            }
+
+            if (moveClockBackward) {
+                jdbc.update("update verification_submissions set submitted_at = current_timestamp + interval '1 hour' where id = ?", UUID.fromString(first))
+            }
+            submitEvidence("$root/submissions", customer.accessToken)
+            val second = currentAttempt("customers", customer.accessToken)
+            if (!moveClockBackward) {
+                jdbc.update(
+                    "update verification_submissions set submitted_at = (select submitted_at from verification_submissions where id = ?) where id = ?",
+                    UUID.fromString(second), UUID.fromString(first),
+                )
+            }
+            assertNotEquals(first, second)
+            val decisionPath = "/api/v1/admin/verifications/$verificationId/decision"
+            mockMvc.post(decisionPath) {
+                bearer(admin)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"decision":"APPROVED","reason":"Reviewed document","submissionId":"$first"}"""
+            }.andExpect { status { isConflict() } }
+            mockMvc.get(root) { bearer(customer.accessToken) }.andExpect {
+                jsonPath("$.status") { value("PENDING") }
+                jsonPath("$.currentSubmissionId") { value(second) }
+                jsonPath("$.submissions[0].id") { value(second) }
+            }
+            decide(admin, verificationId, "APPROVED", "Reviewed replacement.")
+        }
+    }
+
+    @Test
+    fun `reconciliation retains responsibility after a delayed remote write`() {
+        val customer = registerCustomer()
+        val root = "/api/v1/customers/me/verification"
+        val historical = submitEvidence("$root/submissions", customer.accessToken)
+        val verificationId = customer.verifications.single().id
+        decide(createAdminAccessToken(), verificationId, "REJECTED", "Retake the document.")
+        var delayedWrite: (() -> Unit)? = null
+        lateinit var delayedKey: String
+        doAnswer { call ->
+            delayedKey = call.getArgument(0)
+            val content = call.getArgument<ByteArray>(1)
+            val mediaType = call.getArgument<String>(2)
+            assertEquals("image/png", mediaType)
+            val file = Path.of("build/test-protected", delayedKey)
+            delayedWrite = {
+                Files.createDirectories(file.parent)
+                Files.write(file, content)
+            }
+            throw ProtectedObjectWriteOutcomeUnknownException()
+        }.`when`(storage).put(anyString(), any(ByteArray::class.java) ?: byteArrayOf(), anyString())
+
+        multipartEvidence("$root/submissions", customer.accessToken, identity()).andExpect { status { isServiceUnavailable() } }
+        val delayedFile = Path.of("build/test-protected", delayedKey)
+        assertFalse(Files.exists(delayedFile))
+        assertEquals(1, outstandingUploads(verificationId))
+        assertEquals("UNCERTAIN", jdbc.queryForObject(
+            "select write_state from verification_upload_recovery where verification_id = ?", String::class.java, verificationId,
+        ))
+        assertNotNull(delayedWrite).invoke()
+        assertTrue(Files.exists(delayedFile))
+        makeRecoveryDue(verificationId)
+        uploadRecovery.reconcileDue()
+        assertFalse(Files.exists(delayedFile))
+        assertEquals(1, outstandingUploads(verificationId))
+        mockMvc.get("/api/v1/verifications/evidence/$historical/content") { bearer(customer.accessToken) }
+            .andExpect { status { isOk() }; content { bytes(png) } }
+    }
+
+    @Test
+    fun `V28 upgrade backfills only unambiguous authoritative timestamps`() {
+        val schema = "verification_upgrade"
+        val migration = Flyway.configure().dataSource(dataSource).defaultSchema(schema)
+        migration.target("28").load().migrate()
+        try {
+            for ((email, ambiguous) in listOf("distinct@test.invalid" to false, "equal@test.invalid" to true)) {
+                val account = UUID.randomUUID()
+                val verification = UUID.randomUUID()
+                val current = UUID.randomUUID()
+                jdbc.update(
+                    "insert into $schema.accounts (id, email, status, created_at, updated_at) values (?, ?, 'ACTIVE', now(), now())",
+                    account, email,
+                )
+                jdbc.update(
+                    """insert into $schema.marketplace_verifications
+                        (id, account_id, subject_role, status, submitted_at, created_at, updated_at)
+                        values (?, ?, 'CUSTOMER', 'PENDING', timestamp with time zone '2026-01-01 00:00:00+00', now(), now())""",
+                    verification, account,
+                )
+                val otherDay = if (ambiguous) "01" else "02"
+                jdbc.update(
+                    """insert into $schema.verification_submissions (id, verification_id, submitted_at)
+                        values (?, ?, timestamp with time zone '2026-01-01 00:00:00+00'),
+                        (?, ?, timestamp with time zone '2026-01-$otherDay 00:00:00+00')""",
+                    current, verification, UUID.randomUUID(), verification,
+                )
+                if (!ambiguous) {
+                    jdbc.update("insert into $schema.verification_upload_recovery values (?, ?, now())", current, verification)
+                }
+            }
+            Flyway.configure().dataSource(dataSource).defaultSchema(schema).load().migrate()
+            val backfilled = jdbc.queryForObject(
+                """select v.current_submission_id = r.object_id and r.write_state = 'RESERVED'
+                    from $schema.marketplace_verifications v join $schema.verification_upload_recovery r on r.verification_id = v.id""",
+                Boolean::class.java,
+            )
+            assertEquals(true, backfilled)
+            assertEquals(1, jdbc.queryForObject(
+                "select count(*) from $schema.marketplace_verifications where current_submission_id is null", Int::class.java,
+            ))
+        } finally {
+            jdbc.execute("drop schema $schema cascade")
+        }
     }
 
     private fun outstandingUploads(verificationId: UUID): Int? =
@@ -883,7 +1019,7 @@ class ProfilesVerificationPostgresIntegrationTest {
     private fun decide(adminToken: String, verificationId: UUID, decision: String, reason: String) {
         val detail = mockMvc.get("/api/v1/admin/verifications/$verificationId") { bearer(adminToken) }
             .andExpect { status { isOk() } }.andReturn().response.contentAsString
-        val submissionId = JsonPath.read<String>(detail, "$.submissions[0].id")
+        val submissionId = JsonPath.read<String>(detail, "$.currentSubmissionId")
         mockMvc.post("/api/v1/admin/verifications/$verificationId/decision") {
             bearer(adminToken)
             contentType = MediaType.APPLICATION_JSON
@@ -898,7 +1034,7 @@ class ProfilesVerificationPostgresIntegrationTest {
 
     private fun currentAttempt(role: String, token: String): String =
         JsonPath.read(mockMvc.get("/api/v1/$role/me/verification") { bearer(token) }
-            .andExpect { status { isOk() } }.andReturn().response.contentAsString, "$.submissions[0].id")
+            .andExpect { status { isOk() } }.andReturn().response.contentAsString, "$.currentSubmissionId")
 
     private fun providerProfileJson(description: String, skill: String = "Plumbing") =
         """{"fullName":"Provider Test","professionalDescription":"$description","skills":["$skill"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential plumbing work"}"""

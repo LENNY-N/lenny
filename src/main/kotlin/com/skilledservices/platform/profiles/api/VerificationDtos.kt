@@ -77,8 +77,13 @@ data class VerificationResponse(
     val reviewedAt: Instant?,
     val decisionReason: String?,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
-    @field:Schema(types = ["string", "null"], description = "Current rejection reason, or null for other statuses")
+    @field:Schema(types = ["string", "null"], requiredMode = Schema.RequiredMode.REQUIRED,
+        description = "Current rejection reason, or null for other statuses")
     val rejectionReason: String?,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(types = ["string", "null"], format = "uuid", requiredMode = Schema.RequiredMode.REQUIRED,
+        description = "Authoritative current submission ID, or null if no attempt can be identified")
+    val currentSubmissionId: UUID?,
     val reviewerAdminId: UUID?,
     val submissions: List<VerificationSubmissionResponse>,
     val decisions: List<VerificationDecisionResponse>,
@@ -135,6 +140,7 @@ internal fun VerificationDetailsResult.toResponse(adminView: Boolean) = Verifica
     submittedAt = verification.submittedAt,
     reviewedAt = verification.reviewedAt,
     decisionReason = verification.decisionNote,
+    currentSubmissionId = verification.currentSubmissionId,
     rejectionReason = verification.decisionNote.takeIf { verification.status == MarketplaceVerificationStatus.REJECTED },
     reviewerAdminId = verification.reviewerAdminId.takeIf { adminView },
     submissions = submissions.map { item ->

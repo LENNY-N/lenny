@@ -44,6 +44,7 @@ class MarketplaceVerificationEntity(
     @Column(name = "decision_note", length = 2000) var decisionNote: String?,
     @Column(name = "created_at", nullable = false) var createdAt: Instant,
     @Column(name = "updated_at", nullable = false) var updatedAt: Instant,
+    @Column(name = "current_submission_id") var currentSubmissionId: UUID?,
 )
 
 @Entity
@@ -174,10 +175,10 @@ class JpaVerificationDecisionStore(private val repository: VerificationDecisionJ
 }
 
 private fun MarketplaceVerificationEntity.toDomain() = MarketplaceVerification(
-    id, accountId, subjectType, status, submittedAt, reviewedAt, reviewerAdminId, decisionNote, createdAt, updatedAt,
+    id, accountId, subjectType, status, submittedAt, reviewedAt, reviewerAdminId, decisionNote, createdAt, updatedAt, currentSubmissionId,
 )
 private fun MarketplaceVerification.toEntity() = MarketplaceVerificationEntity(
-    id, accountId, subjectType, status, submittedAt, reviewedAt, reviewerAdminId, decisionNote, createdAt, updatedAt,
+    id, accountId, subjectType, status, submittedAt, reviewedAt, reviewerAdminId, decisionNote, createdAt, updatedAt, currentSubmissionId,
 )
 private fun VerificationSubmissionEntity.toDomain() = VerificationSubmission(id, verificationId, submittedAt)
 private fun VerificationSubmission.toEntity() = VerificationSubmissionEntity(id, verificationId, submittedAt)

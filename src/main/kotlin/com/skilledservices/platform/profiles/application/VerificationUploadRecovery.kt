@@ -1,6 +1,7 @@
 package com.skilledservices.platform.profiles.application
 
 import com.skilledservices.platform.profiles.domain.VerificationUploadObject
+import com.skilledservices.platform.profiles.domain.VerificationUploadState
 import com.skilledservices.platform.profiles.domain.VerificationUploadRecoveryStore
 import com.skilledservices.platform.shared.storage.ProtectedObjectStorage
 import com.skilledservices.platform.shared.storage.ProtectedObjectStore
@@ -32,7 +33,8 @@ class VerificationUploadRecovery(
     @Transactional(propagation = Propagation.MANDATORY)
     fun lockForUpload(objects: List<VerificationUploadObject>) {
         // The worker skips locked reservations. If it got there first, abort before writing any bytes.
-        if (recoveryStore.lockByIds(objects.map { it.objectId }).size != objects.size) {
+        val reservations = recoveryStore.lockByIds(objects.map { it.objectId })
+        if (reservations.size != objects.size || reservations.any { it.state != VerificationUploadState.RESERVED }) {
             throw ProtectedStorageUnavailableException()
         }
     }
@@ -43,8 +45,10 @@ class VerificationUploadRecovery(
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    fun reconcileAfterRollback(objects: List<VerificationUploadObject>) {
-        reconcile(recoveryStore.lockByIds(objects.map { it.objectId }))
+    fun reconcileAfterRollback(objects: List<VerificationUploadObject>, uncertainObjectId: UUID?) {
+        reconcile(recoveryStore.lockByIds(objects.map { it.objectId }).map {
+            it.copy(state = if (it.objectId == uncertainObjectId) VerificationUploadState.UNCERTAIN else VerificationUploadState.SETTLED)
+        })
     }
 
     @Scheduled(initialDelay = 60_000, fixedDelay = 60_000)
@@ -57,11 +61,17 @@ class VerificationUploadRecovery(
         for (item in objects) {
             // Check authoritative metadata after the upload transaction has released the reservation lock.
             if (protectedObjects.findById(item.objectId) == null) {
+                val state = if (item.state == VerificationUploadState.SETTLED) item.state else VerificationUploadState.UNCERTAIN
                 try {
                     storage.delete(item.storageKey)
                 } catch (_: Exception) {
-                    recoveryStore.defer(item.objectId, clock.instant().plusSeconds(300))
+                    recoveryStore.defer(item.objectId, clock.instant().plusSeconds(300), state)
                     logger.warn("Verification upload cleanup failed and will retry")
+                    continue
+                }
+                if (state == VerificationUploadState.UNCERTAIN) {
+                    // A successful delete does not settle an in-flight remote PUT. Keep checking.
+                    recoveryStore.defer(item.objectId, clock.instant().plusSeconds(3600), state)
                     continue
                 }
             }
