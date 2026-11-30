@@ -52,6 +52,24 @@ class BookingLifecyclePostgresIntegrationTest {
         complete(f).andExpect { status { isOk() }; jsonPath("$.status") { value("COMPLETED") }; jsonPath("$.completedAt") { exists() }; jsonPath("$.statusHistory.length()") { value(4) } }
         complete(f).andExpect { status { isOk() }; jsonPath("$.statusHistory.length()") { value(4) } }
         assertEquals(4L, historyCount(f.booking))
+        mockMvc.post("/api/v1/customers/me/bookings/${f.booking}/provider-feedback") {
+            bearer(access(f.customer)); contentType = MediaType.APPLICATION_JSON; content = """{"rating":4}"""
+        }.andExpect { status { isCreated() } }
+        mockMvc.get(recommendationUrl(f)).andExpect {
+            status { isOk() }
+            jsonPath("$.items[?(@.providerId == '${f.provider}')].recommendation.reliabilityPoints") {
+                value(org.hamcrest.Matchers.contains(6.0))
+            }
+            jsonPath("$.items[?(@.providerId == '${f.provider}')].recommendation.ratingPoints") {
+                value(org.hamcrest.Matchers.contains(14.0))
+            }
+            jsonPath("$.items[?(@.providerId == '${f.provider}')].averageRating") {
+                value(org.hamcrest.Matchers.contains(4.0))
+            }
+            jsonPath("$.items[?(@.providerId == '${f.provider}')].ratingCount") {
+                value(org.hamcrest.Matchers.contains(1))
+            }
+        }
 
         mockMvc.post("/api/v1/customers/me/bookings/${f.booking}/cancel") {
             bearer(access(f.customer)); contentType = MediaType.APPLICATION_JSON; content = """{"reason":"too late"}"""
@@ -140,6 +158,10 @@ class BookingLifecyclePostgresIntegrationTest {
     fun `customer cancellation retains history and releases the provider interval`() {
         val f = fixture(11, 12)
         discovery(f).andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
+        val window = "&requestedDate=${f.date}&startTime=11:00&endTime=12:00"
+        mockMvc.get(recommendationUrl(f) + window).andExpect {
+            status { isOk() }; jsonPath("$.totalItems") { value(0) }
+        }
 
         cancel(f).andExpect {
             status { isOk() }; jsonPath("$.status") { value("CANCELLED") }; jsonPath("$.cancelledAt") { exists() }
@@ -148,6 +170,9 @@ class BookingLifecyclePostgresIntegrationTest {
         cancel(f).andExpect { status { isOk() }; jsonPath("$.statusHistory.length()") { value(2) } }
         assertEquals(2L, historyCount(f.booking))
         discovery(f).andExpect { status { isOk() }; jsonPath("$.totalItems") { value(1) } }
+        mockMvc.get(recommendationUrl(f) + window).andExpect {
+            status { isOk() }; jsonPath("$.items[0].recommendation.reliabilityPoints") { value(5.0) }
+        }
         mockMvc.get("/api/v1/customers/me/bookings?status=CANCELLED&page=0&size=10") { bearer(access(f.customer)) }
             .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(1) } }
         start(f).andExpect { status { isConflict() }; jsonPath("$.code") { value("BOOKING_INVALID_TRANSITION") } }
@@ -224,6 +249,7 @@ class BookingLifecyclePostgresIntegrationTest {
         bearer(access(f.customer)); contentType = MediaType.APPLICATION_JSON; content = """{"reason":"Schedule changed"}"""
     }
     private fun discovery(f: Fixture) = mockMvc.get("/api/v1/providers?categoryId=${f.category}&requestedDate=${f.date}&startTime=${hour(f.startHour)}:00:00&endTime=${hour(f.endHour)}:00:00")
+    private fun recommendationUrl(f: Fixture) = "/api/v1/providers?sort=recommended&categoryId=${f.category}&serviceArea=Bole"
     private fun hour(value: Int) = value.toString().padStart(2, '0')
     private fun historyCount(booking: UUID) = jdbc.queryForObject("select count(*) from booking_status_history where booking_id=?", Long::class.java, booking)!!
     private fun access(id: UUID) = tokens.issue(accounts.findById(id)!!, UUID.randomUUID(), Instant.now()).value

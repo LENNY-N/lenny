@@ -115,6 +115,67 @@ class MarketplaceRequestsPostgresIntegrationTest {
     }
 
     @Test
+    fun `recommendations rank eligible providers before paging and honor bilingual and schedule filters`() {
+        val admin = createAdmin()
+        val category = createCategory(admin.token, "Recommendation Test", "የምክር ሙከራ")
+        val otherCategory = createCategory(admin.token, "Unrelated Recommendation Test", "የተለየ ሙከራ")
+        val direct = registerProvider()
+        val citywide = registerProvider()
+        val pending = registerProvider()
+        val unavailable = registerProvider()
+        val wrongCategory = registerProvider()
+        val wrongArea = registerProvider()
+        completeProvider(direct, "Bole", 6, includeCardDetails = true)
+        completeProvider(citywide, "All Addis Ababa", 6)
+        completeProvider(pending, "Bole", 20)
+        completeProvider(unavailable, "Bole", 20)
+        completeProvider(wrongCategory, "Bole", 20)
+        completeProvider(wrongArea, "Kirkos", 20)
+        listOf(direct, citywide, unavailable, wrongCategory, wrongArea).forEach {
+            setVerification(it, MarketplaceVerificationStatus.APPROVED, admin.id)
+        }
+        listOf(direct, citywide, pending, unavailable, wrongArea).forEach { assignCategories(it.accessToken, category) }
+        assignCategories(wrongCategory.accessToken, otherCategory)
+        mockMvc.put("/api/v1/providers/me/availability") {
+            bearer(unavailable.accessToken); contentType = MediaType.APPLICATION_JSON
+            content = """{"available":false,"ranges":[{"dayOfWeek":"MONDAY","startTime":"08:00:00","endTime":"12:00:00"},{"dayOfWeek":"TUESDAY","startTime":"08:00:00","endTime":"12:00:00"}]}"""
+        }.andExpect {
+            status { isOk() }; jsonPath("$.available") { value(false) }; jsonPath("$.ranges.length()") { value(2) }
+        }
+        val monday = LocalDate.now(clock).with(TemporalAdjusters.next(DayOfWeek.MONDAY))
+        val url = "/api/v1/providers"
+        mockMvc.get(url) {
+            param("sort", "recommended"); param("categoryId", category.toString()); param("serviceArea", "ቦሌ")
+            param("budgetMax", "850"); param("size", "1")
+            param("requestedDate", monday.toString()); param("startTime", "09:00"); param("endTime", "10:00")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(2) }
+            jsonPath("$.hasNext") { value(true) }
+            jsonPath("$.items[0].providerId") { value(direct.account.id.toString()) }
+            jsonPath("$.items[0].recommendation.matchScore") { value(74.5) }
+        }
+        val ranked = "$url?sort=recommended&categoryId=$category&serviceArea=Bole&budgetMax=850"
+        mockMvc.get("$ranked&page=1&size=1").andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].providerId") { value(citywide.account.id.toString()) }
+            jsonPath("$.items[0].recommendation.locationPoints") { value(24.0) }
+        }
+        mockMvc.get("$ranked&requestedDate=$monday&startTime=13:00&endTime=14:00").andExpect {
+            status { isOk() }; jsonPath("$.totalItems") { value(0) }
+        }
+        mockMvc.get("$ranked&requestedDate=$monday").andExpect { status { isBadRequest() } }
+        mockMvc.get("$url?sort=recommended&categoryId=$category").andExpect { status { isBadRequest() } }
+        mockMvc.get("$url?sort=recommended&categoryId=$category&serviceArea=Bole&budgetMax=-1").andExpect { status { isBadRequest() } }
+        mockMvc.get("$url?sort=experience,desc&categoryId=$category").andExpect {
+            status { isOk() }; jsonPath("$.items[0].recommendation") { doesNotExist() }
+        }
+        listOf(direct, citywide, pending, unavailable, wrongCategory, wrongArea).forEach {
+            accountStore.save(it.account.copy(status = AccountStatus.DEACTIVATED, updatedAt = clock.instant()))
+        }
+    }
+
+    @Test
     fun `categories discovery invitations drafts attachments and privacy work end to end`() {
         val admin = createAdmin()
         val plumbing = UUID.fromString("10000000-0000-4000-8000-000000000001")

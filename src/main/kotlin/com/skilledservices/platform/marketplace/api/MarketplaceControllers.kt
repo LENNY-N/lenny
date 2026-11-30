@@ -17,6 +17,7 @@ import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.*
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
@@ -75,7 +76,7 @@ class ProviderDiscoveryController(
     private val profilePhotos: ProfilePhotoService,
 ) {
     @GetMapping
-    @Operation(summary = "Search marketplace-eligible providers", description = "Availability is a discovery hint, not a reservation.")
+    @Operation(summary = "Search marketplace-eligible providers", description = "Use sort=recommended with categoryId and serviceArea. Optionally pass budgetMax in ETB or a full requested date and time window. Availability is a discovery hint, not a reservation.")
     fun search(
         @RequestParam(required = false) categoryId: UUID?,
         @RequestParam(required = false) serviceArea: String?,
@@ -90,8 +91,9 @@ class ProviderDiscoveryController(
         @RequestParam(defaultValue = "updatedAt,desc") sort: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
+        @RequestParam(required = false) budgetMax: BigDecimal?,
     ): PageResponse<PublicProviderResponse> {
-        val result = service.search(ProviderDiscoveryFilter(categoryId, serviceArea, available, minExperience, requestedDate, startTime, endTime, pricingText, minRating, sort, page, size, q))
+        val result = service.search(ProviderDiscoveryFilter(categoryId, serviceArea, available, minExperience, requestedDate, startTime, endTime, pricingText, minRating, sort, page, size, q, budgetMax))
         return PageResponse(result.items.map { it.toResponse() }, result.page, result.size, result.totalItems, result.totalPages, result.hasNext)
     }
 

@@ -69,7 +69,20 @@ class JpaProviderAvailabilityStore(
     override fun findByProviderIds(providerIds: Set<UUID>) = if (providerIds.isEmpty()) emptyMap() else
         repository.findAllByProviderIdIn(providerIds).associate { it.providerId to it.toDomain() }
     override fun findByProviderIdForUpdate(providerId: UUID) = repository.findByProviderIdForUpdate(providerId)?.toDomain()
-    override fun save(availability: ProviderAvailability) = repository.save(availability.toEntity()).toDomain()
+    override fun save(availability: ProviderAvailability): ProviderAvailability {
+        val existing = repository.findByProviderIdForUpdate(availability.providerId)
+            ?: return repository.save(availability.toEntity()).toDomain()
+        val requested = availability.ranges.associateBy { Triple(it.dayOfWeek, it.startTime, it.endTime) }
+        existing.ranges.removeIf { Triple(it.dayOfWeek, it.startTime, it.endTime) !in requested }
+        val retained = existing.ranges.map { Triple(it.dayOfWeek, it.startTime, it.endTime) }.toSet()
+        existing.ranges += (requested.keys - retained).map { key ->
+            val range = requested.getValue(key)
+            AvailabilityRangeEntity(range.id, range.dayOfWeek, range.startTime, range.endTime, existing)
+        }
+        existing.available = availability.available
+        existing.updatedAt = availability.updatedAt
+        return existing.toDomain()
+    }
 }
 
 private fun ProviderAvailabilityEntity.toDomain() = ProviderAvailability(

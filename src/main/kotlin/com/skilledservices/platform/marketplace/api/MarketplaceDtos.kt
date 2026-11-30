@@ -4,6 +4,7 @@ import com.skilledservices.platform.marketplace.application.CategoryCommand
 import com.skilledservices.platform.marketplace.application.CategoryTree
 import com.skilledservices.platform.marketplace.application.CategoryUpdateCommand
 import com.skilledservices.platform.marketplace.application.PublicProvider
+import com.skilledservices.platform.marketplace.application.ProviderRecommendation
 import com.skilledservices.platform.marketplace.domain.ServiceCategory
 import com.skilledservices.platform.profiles.api.DistrictResponse
 import com.skilledservices.platform.profiles.api.toResponse
@@ -88,6 +89,8 @@ data class PublicProviderResponse(
     val qualifications: List<ProviderQualification>?,
     @field:Schema(description = "Provider-submitted portfolio entries included on the public profile detail")
     val previousWork: List<ProviderWorkSample>?,
+    @field:Schema(description = "Weighted score out of 100 and point breakdown, returned only for recommendation search")
+    val recommendation: ProviderRecommendation? = null,
 )
 
 internal fun CreateCategoryRequest.toCommand() = CategoryCommand(parentId, nameEn, nameAm, description, active, descriptionAm)
@@ -121,4 +124,5 @@ internal fun PublicProvider.toResponse(includeDetails: Boolean = false) = Public
     profileUpdatedAt = profile.profileUpdatedAt,
     qualifications = profile.qualifications.takeIf { includeDetails },
     previousWork = profile.previousWork.takeIf { includeDetails },
+    recommendation = recommendation,
 )

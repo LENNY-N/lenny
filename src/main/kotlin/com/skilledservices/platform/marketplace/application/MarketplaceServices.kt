@@ -13,10 +13,12 @@ import com.skilledservices.platform.profiles.domain.AvailabilityRange
 import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.text.TextSearch
 import com.skilledservices.platform.booking.application.ProviderBookingAvailabilityQuery
+import com.skilledservices.platform.booking.application.ProviderBookingReliabilityQuery
 import com.skilledservices.platform.feedback.domain.ProviderRatingAggregate
 import com.skilledservices.platform.feedback.domain.ProviderRatingQuery
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -123,6 +125,7 @@ data class ProviderDiscoveryFilter(
     val categoryId: UUID?, val serviceArea: String?, val available: Boolean?, val minExperience: Int?,
     val requestedDate: LocalDate?, val startTime: LocalTime?, val endTime: LocalTime?, val pricingText: String?,
     val minRating: Double?, val sort: String, val page: Int, val size: Int, val query: String? = null,
+    val budgetMax: BigDecimal? = null,
 )
 
 data class PublicProvider(
@@ -133,6 +136,7 @@ data class PublicProvider(
     val verificationApproved: Boolean = true,
     val averageRating: Double? = null,
     val ratingCount: Long = 0,
+    val recommendation: ProviderRecommendation? = null,
 )
 
 @Service
@@ -145,6 +149,7 @@ class ProviderDiscoveryService(
     private val bookingAvailability: ProviderBookingAvailabilityQuery,
     private val ratings: ProviderRatingQuery,
     private val serviceAreas: ProviderServiceAreaMatcher,
+    private val bookingReliability: ProviderBookingReliabilityQuery,
 ) {
     @Transactional(readOnly = true)
     fun search(filter: ProviderDiscoveryFilter): PageResponse<PublicProvider> {
@@ -152,6 +157,8 @@ class ProviderDiscoveryService(
         if (filter.minExperience != null && filter.minExperience !in 0..80) throw CategoryInvalidException("minExperience must be between 0 and 80")
         if (filter.minRating != null && filter.minRating !in 1.0..5.0) throw CategoryInvalidException("minRating must be between 1 and 5")
         if ((filter.startTime == null) != (filter.endTime == null) || (filter.startTime != null && filter.startTime >= filter.endTime)) throw CategoryInvalidException("A valid availability time range is required")
+        val recommend = filter.sort == "recommended"
+        if (recommend) validateRecommendation(filter)
         val allowedCategories = filter.categoryId?.let(::categoryAndChildren)
         val search = TextSearch(filter.query)
         val allProfiles = profiles.findAll()
@@ -168,6 +175,7 @@ class ProviderDiscoveryService(
         results = results.filter { result ->
             (allowedCategories == null || result.categories.any { it.id in allowedCategories }) &&
                 (filter.serviceArea.isNullOrBlank() || serviceAreas.covers(result.profile.serviceArea, filter.serviceArea)) &&
+                (!recommend || result.profile.available) &&
                 (filter.available == null || result.profile.available == filter.available) &&
                 (filter.minExperience == null || result.profile.experienceYears >= filter.minExperience) &&
                 (filter.minRating == null || (result.averageRating != null && result.averageRating >= filter.minRating)) &&
@@ -176,6 +184,7 @@ class ProviderDiscoveryService(
                 matchesAvailability(result.profile, filter)
         }
         results = when (filter.sort) {
+            "recommended" -> rank(results, filter)
             "updatedAt,desc" -> results.sortedWith(compareByDescending<PublicProvider> { it.profile.profileUpdatedAt }.thenBy { it.profile.providerId })
             "updatedAt,asc" -> results.sortedWith(compareBy<PublicProvider> { it.profile.profileUpdatedAt }.thenBy { it.profile.providerId })
             "experience,desc" -> results.sortedWith(compareByDescending<PublicProvider> { it.profile.experienceYears }.thenBy { it.profile.providerId })
@@ -222,6 +231,37 @@ class ProviderDiscoveryService(
             averageRating = rating?.averageRating,
             ratingCount = rating?.ratingCount ?: 0,
         )
+    }
+
+    private fun validateRecommendation(filter: ProviderDiscoveryFilter) {
+        if (filter.categoryId == null || filter.serviceArea.isNullOrBlank()) {
+            throw CategoryInvalidException("Recommendations require categoryId and serviceArea")
+        }
+        if (filter.available == false) throw CategoryInvalidException("Recommendations require available providers")
+        if ((filter.requestedDate == null) != (filter.startTime == null)) {
+            throw CategoryInvalidException("Recommendations require requestedDate, startTime and endTime together")
+        }
+        val budget = filter.budgetMax
+        if (budget != null && (budget.signum() <= 0 || budget > BigDecimal("9999999999.99") || budget.stripTrailingZeros().scale() > 2)) {
+            throw CategoryInvalidException("budgetMax must be a positive ETB amount with up to two decimal places")
+        }
+    }
+
+    private fun rank(providers: List<PublicProvider>, filter: ProviderDiscoveryFilter): List<PublicProvider> {
+        if (providers.isEmpty()) return providers
+        val history = bookingReliability.summaries(providers.map { it.profile.providerId }.toSet())
+        val requestIsCitywide = serviceAreas.isCitywide(checkNotNull(filter.serviceArea))
+        return providers.map { provider ->
+            provider.copy(recommendation = scoreProvider(
+                fullAreaMatch = provider.coversAllAddisAbaba == requestIsCitywide,
+                averageRating = provider.averageRating,
+                ratingCount = provider.ratingCount,
+                experienceYears = provider.profile.experienceYears,
+                startingRate = provider.profile.startingRateEtb,
+                budgetMax = filter.budgetMax,
+                reliability = history[provider.profile.providerId],
+            ))
+        }.sortedWith(compareByDescending<PublicProvider> { it.recommendation?.matchScore }.thenBy { it.profile.providerId })
     }
 
     private fun searchFields(provider: PublicProvider, categories: Map<UUID, ServiceCategory>): List<String?> {
