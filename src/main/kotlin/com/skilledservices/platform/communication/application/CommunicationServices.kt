@@ -10,6 +10,7 @@ import com.skilledservices.platform.shared.events.MarketplaceInteractionPolicy
 import com.skilledservices.platform.shared.events.PlatformAuditCommand
 import com.skilledservices.platform.shared.events.PlatformAuditPort
 import com.skilledservices.platform.shared.events.ProposalConversationPort
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -34,6 +35,7 @@ interface MarketplaceRelationshipQuery {
 
 data class CreateConversationCommand(val requestId: UUID?, val bookingId: UUID?, val counterpartAccountId: UUID?, val proposalId: UUID? = null)
 data class SendMessageCommand(val body: String)
+data class ChatMessageSaved(val conversationId: UUID, val messageId: UUID, val customerId: UUID, val providerId: UUID)
 data class CreateBlockCommand(val blockedAccountId: UUID, val reason: BlockReason?)
 data class CreateReportCommand(
     val reportedAccountId: UUID,
@@ -69,6 +71,7 @@ class ConversationService(
     private val relationships: MarketplaceRelationshipQuery,
     private val notifications: PlatformNotificationPort,
     private val clock: Clock,
+    private val events: ApplicationEventPublisher,
 ) : ProposalConversationPort {
     @Transactional
     fun create(accountId: UUID, command: CreateConversationCommand): Conversation {
@@ -125,6 +128,7 @@ class ConversationService(
         conversations.save(conversation.copy(lastActivityAt = now))
         notifications.publish(PlatformNotification(recipientId, "MESSAGE_RECEIVED", "New message",
             "You received a new marketplace message.", "CONVERSATION", conversationId))
+        events.publishEvent(ChatMessageSaved(conversationId, saved.id, conversation.customerId, conversation.providerId))
         return saved
     }
 

@@ -50,6 +50,15 @@ See [`AUTHENTICATION.md`](AUTHENTICATION.md) for examples and the full session m
 | `GET /api/v1/me/conversations/{id}/messages` | Participant | Database-paginated newest-first message history. |
 | `POST /api/v1/me/conversations/{id}/messages` | Participant | Send a 1–4000 character message unless either participant has blocked the other. |
 | `POST /api/v1/me/conversations/{id}/read` | Participant | Mark only received unread messages read. |
+
+For live chat updates, connect a native WebSocket client to
+`wss://lenny.tera.et/api/v1/me/chat-stream` with an `Authorization: Bearer <accessToken>`
+handshake header. The server sends `{"type":"CHAT_READY"}` on connection and
+`{"type":"MESSAGE_CREATED","conversationId":"<uuid>","messageId":"<uuid>"}` to both
+participants after a message commits. Fetch the message history on this event
+and after reconnecting to recover updates missed while offline. Send messages
+and mark them read with the REST endpoints above. Reconnect with a fresh access
+token when it expires. The WebSocket frames carry IDs only.
 | `GET /api/v1/me/notifications` | Recipient | Page notifications; `unreadOnly=true` is supported. |
 | `POST /api/v1/me/notifications/{id}/read` | Recipient | Idempotently mark one notification read. |
 | `POST /api/v1/me/notifications/read-all` | Recipient | Mark all caller notifications read. |
