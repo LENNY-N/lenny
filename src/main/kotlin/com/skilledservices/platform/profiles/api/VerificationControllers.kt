@@ -4,13 +4,20 @@ import com.skilledservices.platform.profiles.application.VerificationTrustServic
 import com.skilledservices.platform.profiles.domain.MarketplaceSubjectType
 import com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.headers.Header
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Encoding
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.springframework.http.ContentDisposition
+import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
+import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -27,6 +34,11 @@ import org.springframework.web.multipart.MultipartFile
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
+private const val KYC_MULTIPART = "Send exactly one application/json metadata part and repeated binary files parts in matching order. " +
+    "Other parts are rejected. " +
+    "Requires identity-front and SELFIE (identifier selfie). Send identity-back according to the document policy. " +
+    "Identity files must be JPEG/PNG. Limit: 5 MiB per file, 10 files, 51 MiB per multipart request by default."
+
 @RestController
 @RequestMapping("/api/v1/customers/me/verification")
 @PreAuthorize("hasRole('CUSTOMER')")
@@ -41,14 +53,28 @@ class CustomerVerificationController(private val service: VerificationTrustServi
     @PostMapping("/submissions", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @Operation(
         summary = "Submit customer verification evidence",
-        description = "The JSON metadata.evidence list and files list are matched by list position.",
+        description = KYC_MULTIPART,
+        requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
+            content = [io.swagger.v3.oas.annotations.media.Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+                encoding = [Encoding(name = "metadata", contentType = MediaType.APPLICATION_JSON_VALUE)])],
+        ),
     )
     @ApiResponse(responseCode = "200", description = "Verification submission is pending review")
+    @ApiResponse(responseCode = "400", description = "Invalid verification evidence or multipart request",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "409", description = "Verification cannot be submitted in its current state",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "413", description = "Evidence file or multipart request exceeds its size limit",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "415", description = "Unsupported request, metadata, or evidence media type",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
     fun submit(
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestPart("metadata") metadata: VerificationSubmissionRequest,
         @RequestPart("files") files: List<MultipartFile>,
-    ) = service.submit(jwt.accountId(), MarketplaceSubjectType.CUSTOMER, verificationUploads(metadata, files)).toResponse(false)
+        request: HttpServletRequest,
+    ) = service.submit(jwt.accountId(), MarketplaceSubjectType.CUSTOMER, verificationUploads(request, metadata, files)).toResponse(false)
 }
 
 @RestController
@@ -65,13 +91,28 @@ class ProviderVerificationController(private val service: VerificationTrustServi
     @PostMapping("/submissions", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @Operation(
         summary = "Submit provider verification evidence",
-        description = "The JSON metadata.evidence list and files list are matched by list position.",
+        description = KYC_MULTIPART + " Providers may include CV, QUALIFICATION, and WORK_PHOTO (JPEG/PNG/PDF).",
+        requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
+            content = [io.swagger.v3.oas.annotations.media.Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+                encoding = [Encoding(name = "metadata", contentType = MediaType.APPLICATION_JSON_VALUE)])],
+        ),
     )
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "Invalid verification evidence or multipart request",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "409", description = "Verification cannot be submitted in its current state",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "413", description = "Evidence file or multipart request exceeds its size limit",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "415", description = "Unsupported request, metadata, or evidence media type",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
     fun submit(
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestPart("metadata") metadata: VerificationSubmissionRequest,
         @RequestPart("files") files: List<MultipartFile>,
-    ) = service.submit(jwt.accountId(), MarketplaceSubjectType.PROVIDER, verificationUploads(metadata, files)).toResponse(false)
+        request: HttpServletRequest,
+    ) = service.submit(jwt.accountId(), MarketplaceSubjectType.PROVIDER, verificationUploads(request, metadata, files)).toResponse(false)
 }
 
 @RestController
@@ -96,12 +137,17 @@ class AdminVerificationController(private val service: VerificationTrustService)
         service.getForAdmin(jwt.accountId(), verificationId).toResponse(true)
 
     @PostMapping("/{verificationId}/decision")
-    @Operation(summary = "Approve or reject a submitted pending verification")
+    @Operation(summary = "Approve or reject the current pending attempt identified by submissionId")
+    @ApiResponse(responseCode = "200", description = "Decision recorded for the specified attempt")
+    @ApiResponse(responseCode = "400", description = "Invalid decision body or missing submissionId",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "409", description = "The specified attempt is no longer reviewable",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
     fun decide(
         @AuthenticationPrincipal jwt: Jwt,
         @PathVariable verificationId: UUID,
         @Valid @RequestBody request: VerificationDecisionRequest,
-    ) = service.decide(jwt.accountId(), verificationId, request.decision, request.reason).toResponse(true)
+    ) = service.decide(jwt.accountId(), verificationId, request.decision, request.reason, request.submissionId).toResponse(true)
 }
 
 @RestController
@@ -111,10 +157,30 @@ class AdminVerificationController(private val service: VerificationTrustService)
 class VerificationEvidenceController(private val service: VerificationTrustService) {
     @GetMapping("/{evidenceId}/content")
     @Operation(summary = "Download evidence owned by the current user or accessible to an administrator")
-    @ApiResponse(responseCode = "403", description = "Evidence belongs to another user")
+    @ApiResponse(
+        responseCode = "200", description = "Protected evidence attachment with the stored media type",
+        headers = [
+            Header(name = HttpHeaders.CACHE_CONTROL, description = "no-store", schema = Schema(type = "string")),
+            Header(name = HttpHeaders.CONTENT_DISPOSITION, description = "Attachment filename", schema = Schema(type = "string")),
+        ],
+        content = [
+            Content(mediaType = MediaType.IMAGE_JPEG_VALUE, schema = Schema(type = "string", format = "binary")),
+            Content(mediaType = MediaType.IMAGE_PNG_VALUE, schema = Schema(type = "string", format = "binary")),
+            Content(mediaType = MediaType.APPLICATION_PDF_VALUE, schema = Schema(type = "string", format = "binary")),
+        ],
+    )
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "403", description = "Evidence belongs to another user",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "404", description = "Evidence or protected object is missing",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
+    @ApiResponse(responseCode = "503", description = "Protected storage is unavailable",
+        content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))])
     fun download(@AuthenticationPrincipal jwt: Jwt, @PathVariable evidenceId: UUID): ResponseEntity<ByteArray> {
         val download = service.downloadEvidence(jwt.accountId(), evidenceId)
         return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
             .contentType(MediaType.parseMediaType(download.contentType))
             .header(
                 HttpHeaders.CONTENT_DISPOSITION,

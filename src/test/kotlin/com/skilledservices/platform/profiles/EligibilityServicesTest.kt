@@ -57,6 +57,8 @@ private class SingleVerificationStore(
     override fun findByAccountId(accountId: UUID) = listOfNotNull(verification.takeIf { it.accountId == accountId })
     override fun findByAccountIdAndSubjectType(accountId: UUID, subjectType: MarketplaceSubjectType) =
         verification.takeIf { it.accountId == accountId && it.subjectType == subjectType }
+    override fun findByAccountIdAndSubjectTypeForUpdate(accountId: UUID, subjectType: MarketplaceSubjectType) =
+        findByAccountIdAndSubjectType(accountId, subjectType)
     override fun findById(id: UUID) = verification.takeIf { it.id == id }
     override fun findByIdForUpdate(id: UUID) = findById(id)
     override fun findAll(

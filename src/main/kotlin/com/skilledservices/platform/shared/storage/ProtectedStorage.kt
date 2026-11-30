@@ -27,7 +27,10 @@ interface ProtectedUploadPolicy {
     val allowedContentTypes: Set<String>
 }
 
-class ProtectedStorageUnavailableException : RuntimeException("Protected file storage is temporarily unavailable")
+open class ProtectedStorageUnavailableException : RuntimeException("Protected file storage is temporarily unavailable")
+
+// The remote writer may still complete after the caller receives this failure.
+class ProtectedObjectWriteOutcomeUnknownException : ProtectedStorageUnavailableException()
 
 private val PROTECTED_STORAGE_KEY_PATTERN = Regex("[a-zA-Z0-9/_-]{1,512}")
 

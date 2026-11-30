@@ -100,13 +100,50 @@ Customer and private provider profile responses return the versioned owner URL i
 | Method and path | Auth | Purpose and principal fields | Important state/errors |
 | --- | --- | --- | --- |
 | `GET /api/v1/customers/me/verification` | C | Current customer verification submission/status/history projection. | Authentication and marketplace approval remain separate. |
-| `POST /api/v1/customers/me/verification/submissions` | C | Multipart `evidenceType`, optional notes, and `files`; returns verification. | Only supported types/sizes; 409 if already pending; 413/415 upload errors. |
+| `POST /api/v1/customers/me/verification/submissions` | C | Multipart JSON `metadata` and repeated binary `files`. Returns verification with HTTP 200. | Requires complete identity evidence. |
 | `GET /api/v1/providers/me/verification` | P | Current provider verification state. | Same separation from authentication. |
-| `POST /api/v1/providers/me/verification/submissions` | P | Multipart provider evidence submission. | Same pending/upload constraints. |
+| `POST /api/v1/providers/me/verification/submissions` | P | Same multipart contract with optional provider supporting evidence. Returns verification with HTTP 200. | Same pending/upload constraints. |
 | `GET /api/v1/admin/verifications` | A | Filter by `subjectType`, `status`, `page`, `size`; returns summaries. | Normal users receive 403. |
 | `GET /api/v1/admin/verifications/{verificationId}` | A | Submission, evidence metadata and decision history. | 404 `profiles.verification_not_found`. |
-| `POST /api/v1/admin/verifications/{verificationId}/decision` | A | `decision` (`APPROVED`/`REJECTED`) and optional `reason`; returns updated verification. | Only a pending submission can transition; 409 invalid transition. |
-| `GET /api/v1/verifications/evidence/{evidenceId}/content` | Owner or A | Stream protected evidence bytes with stored media type/name. | Only evidence owner or admin; 403 otherwise, 404 absent. |
+| `POST /api/v1/admin/verifications/{verificationId}/decision` | A | Required `decision` (`APPROVED`/`REJECTED`), `reason` (3–2000 trimmed characters), and `submissionId` for the attempt reviewed. | Missing or invalid decision data returns 400. A stale, foreign, or otherwise ineligible attempt returns 409. |
+| `GET /api/v1/verifications/evidence/{evidenceId}/content` | Owner or A | Download protected evidence with its stored media type and filename. The response is marked `Cache-Control: no-store`. | Only evidence owner or admin. Unauthorized callers receive 401/403 and an absent file record returns 404. |
+
+Send exactly one `metadata` part as `application/json` with an `evidence` array of `{identifier, type}` objects. Add a binary `files` part with a filename for each descriptor, in the same order. Duplicate metadata, unexpected part names, and descriptor/file count mismatches are rejected. Identifiers accept 1–100 ASCII letters, digits, underscores, and hyphens, must be unique within the attempt, and are returned verbatim. Let the HTTP client generate the multipart boundary. The bearer token determines account ownership.
+
+| Exact ID evidence type | Front | Back |
+| --- | --- | --- |
+| `Government ID` | Required | Required |
+| `Kebele ID Card` | Required | Required |
+| `Valid Passport` | Required | Omit |
+| `Renewed Driver's License` | Required | Required |
+
+Valid Passport is the only supported document type that omits `identity-back`. All other supported document types require it.
+
+Use `identity-front` and, where required, `identity-back` with the same exact document type. Every attempt also requires `{"identifier":"selfie","type":"SELFIE"}`. Identity and selfie files accept JPEG or PNG. The API accepts optional provider `CV`, `QUALIFICATION`, and `WORK_PHOTO` evidence as JPEG, PNG, or a structurally valid, unencrypted PDF. Use unique identifiers such as `cv` or `qualification-1`. Provider web onboarding requires the primary trade certificate as `qualification-1` with type `QUALIFICATION`. A universal certificate requirement and PDF support for work photos remain pending product confirmation. The upload limit is 5 MiB (5,242,880 bytes) per file and at most 10 evidence files per attempt. The default encoded multipart request limit is 51 MiB (53,477,376 bytes), including headers and boundaries.
+
+Customer example with a single-sided passport:
+
+```bash
+curl -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -F 'metadata={"evidence":[{"identifier":"identity-front","type":"Valid Passport"},{"identifier":"selfie","type":"SELFIE"}]};type=application/json' \
+  -F 'files=@passport.jpg;type=image/jpeg' -F 'files=@selfie.jpg;type=image/jpeg' \
+  "$API_URL/api/v1/customers/me/verification/submissions"
+```
+
+Provider example with supporting evidence:
+
+```bash
+curl -H "Authorization: Bearer $PROVIDER_TOKEN" \
+  -F 'metadata={"evidence":[{"identifier":"identity-front","type":"Government ID"},{"identifier":"identity-back","type":"Government ID"},{"identifier":"selfie","type":"SELFIE"},{"identifier":"cv","type":"CV"},{"identifier":"qualification-1","type":"QUALIFICATION"},{"identifier":"work-photo-1","type":"WORK_PHOTO"}]};type=application/json' \
+  -F 'files=@front.jpg;type=image/jpeg' -F 'files=@back.jpg;type=image/jpeg' \
+  -F 'files=@selfie.jpg;type=image/jpeg' -F 'files=@cv.pdf;type=application/pdf' \
+  -F 'files=@certificate.pdf;type=application/pdf' -F 'files=@work.png;type=image/png' \
+  "$API_URL/api/v1/providers/me/verification/submissions"
+```
+
+The POST and corresponding GET return the verification `id`, `subjectUserId`, `status`, and `currentSubmissionId`. The current attempt appears first in `submissions`, followed by historical attempts sorted by timestamp. Decisions are newest first. `currentSubmissionId` is explicitly null when there is no current attempt, including legacy records whose saved timestamp cannot identify a unique attempt. The server rejects administrative decisions until a current attempt is established. Each attempt has `id`, `submittedAt`, and `evidence`. Each evidence item includes its `id`, exact `identifier`, `type`, `originalFilename`, content metadata, and authenticated `downloadPath`. The server returns `PENDING` after a submission. An account can resubmit after rejection. Attempts and decisions remain in history, including legacy attempts without a selfie. The response retains `reviewedAt` and `decisionReason`, which the API omits when unset. The additive `rejectionReason` contains the stored decision reason while currently `REJECTED` and is explicitly JSON `null` otherwise. Clients may receive `PENDING` at registration with no `submittedAt` and no attempt.
+
+Validation failures use the standard ProblemDetail response. Expect `400 INVALID_VERIFICATION_EVIDENCE` for missing, conflicting, duplicate, or spoofed evidence, `400 request.invalid_body` for missing/malformed parts, `413 UPLOAD_TOO_LARGE` for file or request limits, `415 UNSUPPORTED_UPLOAD_TYPE` for unsupported file MIME types, and 409 for a duplicate pending attempt or invalid transition.
 
 ## Service categories
 

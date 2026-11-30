@@ -75,3 +75,27 @@ Use this sequence:
 `main` is the stable integration branch. This release branch began at `backend-m6-stable`; merge its scoped Milestone 7 and Milestone 8 commits through review, then tag only the verified merge commit. Avoid parallel edits to the same aggregate/service. Suggested ownership areas are Identity/Auth, Profiles/Verification, Marketplace/Discovery/AI boundary, Requests/Payments/Proposals, Booking, Communication/Support, Feedback, and Administration reporting. Merge cross-module interface changes deliberately and keep commits scoped.
 
 Start with [README.md](../README.md), [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md), [AUTHENTICATION.md](AUTHENTICATION.md), and [API_REFERENCE.md](API_REFERENCE.md).
+
+## Verification rollout
+
+The customer and provider API requires the identity document front and a canonical `SELFIE` item with identifier `selfie`. Valid Passport is the only supported document type that omits the back. Government ID, Kebele ID Card, and Renewed Driver's License require it. The web provider flow requires the primary trade certificate, and the API continues to accept provider supporting evidence without it. Confirm a cross-client certificate policy and whether PDF work photos are intended.
+
+Admin decisions require the exact current `submissionId` reviewed, alongside `decision` and `reason`. Update every admin caller before activating the backend. Approval remains manual, and existing eligibility and evidence history continue through Profiles. Flyway V28 adds an upload recovery queue. The upload transaction locks its reservations and clears them on commit. Rolled-back or interrupted uploads remain eligible for reconciliation, which checks committed metadata before deleting bytes. V29 persists the current submission ID. An ambiguous legacy record remains undecidable until the team can establish its current attempt from evidence. V30 keeps uncertain writes in the recovery queue for periodic rechecks. The provider does not document a safe automatic expiration for these records. Monitor rows in `UNCERTAIN` state and retain them until their remote outcome can be established. An older recovery worker can retire those records, so keep it from processing the queue when rolling back the application.
+
+| Combination | Compatibility |
+| --- | --- |
+| Existing backend and existing web | Existing contract |
+| Existing backend and updated web | Partial. The existing validator rejects the license name containing an apostrophe, and the existing admin path does not enforce an attempt precondition. |
+| Updated backend and existing web | Uploads fail because the legacy form sends suffixed identifiers without a selfie. |
+| Updated backend and updated web | New payload and admin contract. Verify both roles and the admin flow in staging. |
+| Updated backend and legacy admin caller | Decisions without `submissionId` return 400. |
+| Mobile app versions | Verify actual deployed and replacement versions, including document names, canonical selfie, supporting files, and response identifiers. |
+
+A push to backend `main` can deploy automatically. Keep activation blocked until the team authorizes a coordinated cutover or separately approves a time-limited legacy contract. The current implementation enforces the strict contract.
+
+- Prepare compatible web, mobile, and admin releases before pushing to `main`. Plan how to handle clients with cached browser assets and installed older mobile builds.
+- Verify staging uses an ingress cap of at least 51 MiB for both submission paths and check private object storage, protected downloads, and cleanup recovery.
+- Smoke-test both roles with real client builds, including passport, two-sided ID, rejection, resubmission, historical evidence, and stale admin decisions.
+- Set an approved release window and rollback plan that keeps backend and client contracts compatible. Rehearse application rollback with V30 applied. Older binaries can leave stale current-attempt pointers and remove uncertain recovery records, so suspend KYC submissions and recovery during rollback or first verify a rollback build that preserves both invariants.
+
+See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence).

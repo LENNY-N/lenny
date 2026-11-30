@@ -22,6 +22,8 @@ Configure a host reverse proxy with your domain and TLS, forwarding to `127.0.0.
 
 ## Release and verification
 
+Allow at least 51 MiB (53,477,376 bytes) for the customer and provider verification multipart request paths at ingress. Keep any servlet limit override aligned with that cap. Coordinate website and mobile activation with the backend as described in the [verification rollout](../docs/TEAM_HANDOFF.md#verification-rollout).
+
 Push the configuration to main to deploy, or run Actions → Deploy Backend → Run workflow for the desired revision. The workflow tests the backend, validates the executable JAR, uploads artifacts including `.env.server`, records the commit in `release.txt`, and waits for health. It performs no automatic rollback and may briefly interrupt requests.
 
 On the server, from the deployment directory:

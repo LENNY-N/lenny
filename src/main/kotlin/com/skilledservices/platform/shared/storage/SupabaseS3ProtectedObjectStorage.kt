@@ -96,11 +96,11 @@ class SupabaseS3ProtectedObjectStorage(
                     .build(),
                 RequestBody.fromBytes(content),
             )
-        } catch (exception: S3Exception) {
-            if (exception.statusCode() == 412) throw FileAlreadyExistsException(key)
-            throw ProtectedStorageUnavailableException()
-        } catch (exception: SdkClientException) {
-            throw ProtectedStorageUnavailableException()
+        } catch (_: S3Exception) {
+            // A failed retry can follow a PUT whose outcome the caller never received.
+            throw ProtectedObjectWriteOutcomeUnknownException()
+        } catch (_: SdkClientException) {
+            throw ProtectedObjectWriteOutcomeUnknownException()
         }
     }
 

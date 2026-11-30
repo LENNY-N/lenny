@@ -18,6 +18,7 @@ data class MarketplaceVerification(
     val decisionNote: String?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val currentSubmissionId: UUID? = null,
 )
 
 data class VerificationSubmission(
@@ -59,6 +60,7 @@ interface MarketplaceVerificationStore {
     fun save(verification: MarketplaceVerification): MarketplaceVerification
     fun findByAccountId(accountId: UUID): List<MarketplaceVerification>
     fun findByAccountIdAndSubjectType(accountId: UUID, subjectType: MarketplaceSubjectType): MarketplaceVerification?
+    fun findByAccountIdAndSubjectTypeForUpdate(accountId: UUID, subjectType: MarketplaceSubjectType): MarketplaceVerification?
     fun findApprovedAccountIds(accountIds: Set<UUID>, subjectType: MarketplaceSubjectType): Set<UUID> =
         accountIds.filterTo(mutableSetOf()) {
             findByAccountIdAndSubjectType(it, subjectType)?.status == MarketplaceVerificationStatus.APPROVED
