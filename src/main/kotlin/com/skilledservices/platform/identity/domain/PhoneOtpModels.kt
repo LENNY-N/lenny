@@ -37,6 +37,7 @@ interface PhoneOtpChallengeStore {
 fun interface PhoneOtpDeliveryPort {
     /** Submit exactly one verification message to the supplied E.164 number. */
     fun send(phone: String, code: String)
+    fun sendPasswordCode(phone: String, code: String) = send(phone, code)
 }
 
 open class PhoneOtpException(message: String, val otpCode: String) : RuntimeException(message)

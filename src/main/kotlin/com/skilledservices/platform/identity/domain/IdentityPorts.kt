@@ -10,6 +10,7 @@ interface AccountStore {
     fun findByEmail(email: String): Account?
     fun findByEmailForUpdate(email: String): Account? = findByEmail(email)
     fun findByPhone(phone: String): Account?
+    fun findByPhoneForUpdate(phone: String): Account? = findByPhone(phone)
     fun findById(id: UUID): Account?
     fun findByIdForUpdate(id: UUID): Account? = findById(id)
     fun findStatuses(ids: Set<UUID>): Map<UUID, AccountStatus> =

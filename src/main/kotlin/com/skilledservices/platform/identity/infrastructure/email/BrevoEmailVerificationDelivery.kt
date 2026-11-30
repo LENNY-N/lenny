@@ -3,6 +3,7 @@ package com.skilledservices.platform.identity.infrastructure.email
 import com.skilledservices.platform.identity.application.EmailVerificationDeliveryRequested
 import com.skilledservices.platform.identity.domain.EmailVerificationDeliveryPort
 import com.skilledservices.platform.identity.domain.EmailVerificationDeliveryUnavailableException
+import com.skilledservices.platform.identity.domain.PasswordOtpEmailDelivery
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -56,8 +57,14 @@ class EmailVerificationConfiguration {
 class BrevoEmailVerificationDelivery(
     @param:Qualifier("brevoEmailRestClient") private val client: RestClient,
     private val properties: BrevoEmailProperties,
-) : EmailVerificationDeliveryPort {
-    override fun sendVerificationEmail(email: String, code: String) {
+) : EmailVerificationDeliveryPort, PasswordOtpEmailDelivery {
+    override fun sendVerificationEmail(email: String, code: String) =
+        sendCode(email, "Verify your Lenny email", "verification", code)
+
+    override fun sendPasswordCode(email: String, code: String) =
+        sendCode(email, "Your Lenny password code", "password", code)
+
+    private fun sendCode(email: String, subject: String, purpose: String, code: String) {
         if (properties.apiKey.isBlank() || properties.fromEmail.isBlank()) {
             throw EmailVerificationDeliveryUnavailableException()
         }
@@ -71,8 +78,8 @@ class BrevoEmailVerificationDelivery(
                     BrevoEmailRequest(
                         sender = mapOf("email" to properties.fromEmail, "name" to properties.fromName),
                         to = listOf(mapOf("email" to email)),
-                        subject = "Verify your Lenny email",
-                        textContent = "Your Lenny verification code is $code. It expires in 5 minutes. If you did not request this, ignore this email.",
+                        subject = subject,
+                        textContent = "Your Lenny $purpose code is $code. It expires in 5 minutes. If you did not request this, ignore this email.",
                     ),
                 )
                 .retrieve()

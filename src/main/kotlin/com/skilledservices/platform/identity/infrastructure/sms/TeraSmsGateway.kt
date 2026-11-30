@@ -37,7 +37,13 @@ class TeraSmsGateway(
 ) : PhoneOtpDeliveryPort {
     private val client = builder.baseUrl(properties.baseUrl).build()
 
-    override fun send(phone: String, code: String) {
+    override fun send(phone: String, code: String) =
+        sendText(phone, "Your Lenny verification code is $code. It expires in 5 minutes. Do not share this code.")
+
+    override fun sendPasswordCode(phone: String, code: String) =
+        sendText(phone, "Your Lenny password code is $code. It expires in 5 minutes. Do not share this code.")
+
+    private fun sendText(phone: String, message: String) {
         if (properties.apiKey.isBlank() || properties.deviceId.isBlank()) throw PhoneOtpGatewayUnavailableException()
         try {
             client.post()
@@ -48,7 +54,7 @@ class TeraSmsGateway(
                     TeraSmsRequest(
                         deviceId = properties.deviceId,
                         recipients = listOf(phone),
-                        message = "Your Lenny verification code is $code. It expires in 5 minutes. Do not share this code.",
+                        message = message,
                     ),
                 )
                 .retrieve()

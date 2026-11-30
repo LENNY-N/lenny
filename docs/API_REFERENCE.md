@@ -25,6 +25,10 @@ Protected calls use `Authorization: Bearer <access-token>`. `C` means `CUSTOMER`
 | `POST /api/v1/auth/register/phone/customers` | Public verified-phone token | Consume `{verificationToken}` to create a phone-only customer and token pair. | Email/password remain absent; phone is verified; duplicate phone returns 409. |
 | `POST /api/v1/auth/register/phone/service-providers` | Public verified-phone token | Consume `{verificationToken}` to create a phone-only provider and token pair. | Marketplace verification remains independently `PENDING`. |
 | `POST /api/v1/auth/login` | Public | `email`, `password`; returns token pair and account. | New native accounts must verify email; 401 invalid credentials, inactive account, or `identity.email_not_verified`. |
+| `POST /api/v1/auth/password/forgot` | Public | Request a recovery code with either `{"email":"user@example.com"}` or `{"phone":"+251911234567"}`. | Empty 202 acknowledges processing regardless of account state. |
+| `POST /api/v1/auth/password/reset` | Public | Send the same `email` or `phone`, plus `code` and `newPassword`. | 204 on success. Invalid, expired, used, and exhausted codes return 400 `identity.password_otp_invalid`. |
+| `POST /api/v1/me/password/otp` | Signed in | Request a settings code with `{"channel":"EMAIL"}` or `{"channel":"PHONE"}`. | Empty 202. Delivery uses the account's verified contact for that channel. |
+| `POST /api/v1/me/password/change` | Signed in | Send `channel`, `code`, and `newPassword` from settings. | 204 on success. Sign in again after reset or change. |
 | `POST /api/v1/auth/login/phone` | Public verified-phone token | Consume `{verificationToken}` to log in an existing phone account. | Unknown phone is a generic invalid-credentials response; token cannot be replayed. |
 | `POST /api/v1/auth/email/verification/resend` | Public | Request another OTP for `{email}`. | Empty 202 acknowledges processing. Cooldown and hourly limits apply without disclosing account state. |
 | `GET /api/v1/auth/email/verify?token=...` | Public | Consume an existing legacy verification-link token. | Returns contact flags. New challenges use codes. |
@@ -37,6 +41,11 @@ Protected calls use `Authorization: Bearer <access-token>`. `C` means `CUSTOMER`
 | `POST /api/v1/me/auth-identities/google` | Bearer, any role | Link a verified matching-email Google identity to the current account. | 400 email mismatch; 409 identity already linked. |
 | `POST /api/v1/me/contact-verification/phone/otp` | Bearer, any role | Submit one six-digit OTP to the account's current E.164 phone; returns challenge/expiry/cooldown metadata only. | 202 means gateway queue acceptance only; 429 cooldown/rate limit; 502 gateway failure. |
 | `POST /api/v1/me/contact-verification/phone/otp/verify` | Bearer, any role | Verify `{challengeId, code}` for the owning account/current phone. | Five-minute expiry, five attempts, one-time use; only success sets `phoneVerified=true`. |
+
+Password codes are for active accounts with an existing Lenny password and a verified delivery contact.
+Reset and settings codes are separate. Each code expires in five minutes, allows five attempts and
+can be used once. The backend issues up to five codes per hour per account and purpose, with a
+60-second cooldown. During the cooldown, the existing code remains usable until it expires.
 
 See [`AUTHENTICATION.md`](AUTHENTICATION.md) for examples and the full session model. Email creation is not verification, Tera queue acceptance is not phone verification, and Google is only an identity provider; the platform session remains authoritative.
 

@@ -19,6 +19,9 @@ interface AccountJpaRepository : JpaRepository<AccountEntity, UUID> {
     fun findByEmailForUpdate(@Param("email") email: String): AccountEntity?
     fun findByPhone(phone: String): AccountEntity?
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AccountEntity a where a.phone = :phone")
+    fun findByPhoneForUpdate(@Param("phone") phone: String): AccountEntity?
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from AccountEntity a where a.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): AccountEntity?
     @Query("select a.id as id, a.status as status from AccountEntity a where a.id in :ids")

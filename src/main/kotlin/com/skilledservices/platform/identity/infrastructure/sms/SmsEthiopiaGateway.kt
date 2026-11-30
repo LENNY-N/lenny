@@ -33,7 +33,13 @@ class SmsEthiopiaGateway(
 ) : PhoneOtpDeliveryPort {
     private val client = builder.baseUrl("https://smsethiopia.com").build()
 
-    override fun send(phone: String, code: String) {
+    override fun send(phone: String, code: String) =
+        sendText(phone, "Your Lenny verification code is $code. It expires in 5 minutes. Do not share this code.")
+
+    override fun sendPasswordCode(phone: String, code: String) =
+        sendText(phone, "Your Lenny password code is $code. It expires in 5 minutes. Do not share this code.")
+
+    private fun sendText(phone: String, text: String) {
         if (properties.apiKey.isBlank()) throw PhoneOtpGatewayUnavailableException()
         val msisdn = normalizeEthiopianMsisdn(phone)
         try {
@@ -44,7 +50,7 @@ class SmsEthiopiaGateway(
                 .body(
                     SmsEthiopiaRequest(
                         msisdn = msisdn,
-                        text = "Your Lenny verification code is $code. It expires in 5 minutes. Do not share this code.",
+                        text = text,
                     ),
                 )
                 .retrieve()

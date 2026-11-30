@@ -98,7 +98,7 @@ class ApiExceptionHandler {
             is AccountDeletionForbiddenException -> HttpStatus.FORBIDDEN
             is GoogleAuthUnavailableException -> HttpStatus.SERVICE_UNAVAILABLE
             is EmailVerificationDeliveryUnavailableException -> HttpStatus.BAD_GATEWAY
-            is EmailVerificationRateLimitException -> HttpStatus.TOO_MANY_REQUESTS
+            is EmailVerificationRateLimitException, is PasswordOtpBusyException -> HttpStatus.TOO_MANY_REQUESTS
             is EmailVerificationExpiredException -> HttpStatus.GONE
             is EmailVerificationUsedException -> HttpStatus.CONFLICT
             is GoogleAccountLinkRequiredException, is GoogleIdentityAlreadyLinkedException -> HttpStatus.CONFLICT
@@ -108,7 +108,7 @@ class ApiExceptionHandler {
             is GoogleEmailNotVerifiedException -> HttpStatus.UNAUTHORIZED
             is InvalidCredentialsException, is InvalidRefreshTokenException, is InactiveAccountException,
             is EmailNotVerifiedException -> HttpStatus.UNAUTHORIZED
-            is EmailVerificationInvalidException -> HttpStatus.BAD_REQUEST
+            is EmailVerificationInvalidException, is PasswordOtpInvalidException, is PasswordOtpInputException -> HttpStatus.BAD_REQUEST
             else -> HttpStatus.NOT_FOUND
         }
         return problem(status, exception.code, exception.message ?: status.reasonPhrase, request)

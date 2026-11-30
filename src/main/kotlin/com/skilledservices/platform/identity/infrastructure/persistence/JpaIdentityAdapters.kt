@@ -25,6 +25,8 @@ class JpaAccountStore(
 
     override fun findByPhone(phone: String): Account? = repository.findByPhone(phone)?.toDomain()
 
+    override fun findByPhoneForUpdate(phone: String): Account? = repository.findByPhoneForUpdate(phone)?.toDomain()
+
     override fun findById(id: UUID): Account? = repository.findById(id).orElse(null)?.toDomain()
 
     override fun findByIdForUpdate(id: UUID): Account? = repository.findByIdForUpdate(id)?.toDomain()

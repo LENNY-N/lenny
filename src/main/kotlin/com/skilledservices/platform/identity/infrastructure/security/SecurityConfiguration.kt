@@ -50,6 +50,8 @@ class SecurityConfiguration(
                     "/api/v1/auth/login",
                     "/api/v1/auth/login/phone",
                     "/api/v1/auth/refresh",
+                    "/api/v1/auth/password/forgot",
+                    "/api/v1/auth/password/reset",
                     "/api/v1/auth/google",
                     "/api/v1/auth/phone/**",
                     "/api/v1/auth/email/**",
