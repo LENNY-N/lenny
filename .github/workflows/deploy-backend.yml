@@ -135,6 +135,9 @@ jobs:
           set +a
           export RELEASE_SHA="$(cat release.txt)"
           compose=(docker compose --env-file .env.server)
+          in_container() {
+            "${compose[@]}" exec -T "$@" </dev/null
+          }
           diagnostics() {
             "${compose[@]}" ps -a
             worker_id="$("${compose[@]}" ps -aq category-ml)"
@@ -148,8 +151,8 @@ jobs:
           "${compose[@]}" up --build --detach
           ready=false
           for attempt in {1..36}; do
-            if "${compose[@]}" exec -T category-ml python service.py health 2>/dev/null &&
-              "${compose[@]}" exec -T backend wget -qO- http://127.0.0.1:10000/actuator/health | grep -q '"status":"UP"'; then
+            if in_container category-ml python service.py health 2>/dev/null &&
+              in_container backend wget -qO- http://127.0.0.1:10000/actuator/health | grep -q '"status":"UP"'; then
               ready=true
               break
             fi
@@ -157,7 +160,7 @@ jobs:
           done
           test "$ready" = true
           "${compose[@]}" ps
-          ml_result="$("${compose[@]}" exec -T backend wget -qO- \
+          ml_result="$(in_container backend wget -qO- \
             --header='Content-Type: application/json' \
             --post-data='{"description":"ከሲንኩ በታች ባለው የውሃ ቧንቧ ላይ ውሃ ይፈሳል","activeCategoryIds":["10000000-0000-4000-8000-000000000001"]}' \
             http://category-ml:8090/suggest)"
