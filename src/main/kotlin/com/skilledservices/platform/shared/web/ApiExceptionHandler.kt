@@ -108,7 +108,8 @@ class ApiExceptionHandler {
             is GoogleEmailNotVerifiedException -> HttpStatus.UNAUTHORIZED
             is InvalidCredentialsException, is InvalidRefreshTokenException, is InactiveAccountException,
             is EmailNotVerifiedException -> HttpStatus.UNAUTHORIZED
-            is EmailVerificationInvalidException, is PasswordOtpInvalidException, is PasswordOtpInputException -> HttpStatus.BAD_REQUEST
+            is EmailVerificationInvalidException, is PasswordOtpInvalidException, is PasswordOtpInputException,
+            is PasswordPolicyException -> HttpStatus.BAD_REQUEST
             else -> HttpStatus.NOT_FOUND
         }
         return problem(status, exception.code, exception.message ?: status.reasonPhrase, request)

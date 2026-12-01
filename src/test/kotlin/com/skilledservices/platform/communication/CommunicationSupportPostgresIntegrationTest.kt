@@ -150,12 +150,33 @@ class CommunicationSupportPostgresIntegrationTest {
             .andReturn().response.contentAsString
         val reportId = UUID.fromString(JsonPath.read(report, "$.id"))
 
+        mockMvc.get("/api/v1/admin/reports/$reportId") { bearer(fixture.provider) }
+            .andExpect { status { isForbidden() } }
+        mockMvc.get("/api/v1/admin/reports/$reportId") { bearer(fixture.admin) }.andExpect {
+            status { isOk() }; jsonPath("$.status") { value("OPEN") }
+        }
+        mockMvc.post("/api/v1/admin/reports/$reportId/review") {
+            bearer(fixture.admin); json("""{"status":"IN_REVIEW"}""")
+        }.andExpect {
+            status { isOk() }; jsonPath("$.status") { value("IN_REVIEW") }
+        }
+        assertEquals(1L, jdbc.queryForObject(
+            "select count(*) from platform_audit_events where event_type='USER_REPORT_REVIEW_STARTED' and actor_account_id=?",
+            Long::class.java, fixture.admin,
+        ))
         mockMvc.post("/api/v1/admin/reports/$reportId/review") {
             bearer(fixture.customer); json("""{"status":"RESOLVED","moderationNote":"No"}""")
         }.andExpect { status { isForbidden() } }
         mockMvc.post("/api/v1/admin/reports/$reportId/review") {
             bearer(fixture.admin); json("""{"status":"RESOLVED","moderationNote":"Reviewed against platform policy."}""")
-        }.andExpect { status { isOk() }; jsonPath("$.status") { value("RESOLVED") } }
+        }.andExpect {
+            status { isOk() }; jsonPath("$.status") { value("RESOLVED") }
+            jsonPath("$.reviewedBy") { value(fixture.admin.toString()) }
+        }
+        mockMvc.get("/api/v1/me/reports") { bearer(fixture.customer) }.andExpect {
+            status { isOk() }; jsonPath("$.items[0].status") { value("RESOLVED") }
+            jsonPath("$.items[0].reviewedBy") { doesNotExist() }
+        }
         mockMvc.get("/api/v1/me/notifications?unreadOnly=true&page=0&size=20") { bearer(fixture.customer) }
             .andExpect { status { isOk() }; jsonPath("$.items[0].type") { value("REPORT_REVIEWED") }; jsonPath("$.items[0].description") { doesNotExist() } }
         mockMvc.get("/api/v1/me/notifications") { bearer(fixture.provider) }
@@ -166,6 +187,79 @@ class CommunicationSupportPostgresIntegrationTest {
         }.andExpect { status { isOk() }; jsonPath("$.preferredLanguage") { value("AM") }; jsonPath("$.marketplaceNotificationsEnabled") { value(false) } }
         mockMvc.get("/api/v1/me/preferences") { bearer(fixture.provider) }
             .andExpect { status { isOk() }; jsonPath("$.preferredLanguage") { value("EN") } }
+    }
+
+    @Test
+    fun `both booking participants can privately report and block each other`() {
+        val fixture = bookingFixture()
+        val unrelated = rawAccount(AccountRole.CUSTOMER)
+        val pairs = listOf(fixture.customer to fixture.provider, fixture.provider to fixture.customer)
+        val bookingId = checkNotNull(fixture.booking)
+        val created = mockMvc.post("/api/v1/me/conversations") {
+            bearer(fixture.customer); json("""{"bookingId":"$bookingId"}""")
+        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        val conversationId = JsonPath.read<String>(created, "$.id")
+
+        pairs.forEach { (actor, counterpart) ->
+            mockMvc.post("/api/v1/me/reports") {
+                bearer(actor)
+                json("""{"reportedAccountId":"$counterpart","relatedEntityType":"BOOKING","relatedEntityId":"$bookingId","category":"SAFETY","description":"Please review this booking interaction."}""")
+            }.andExpect {
+                status { isCreated() }
+                jsonPath("$.status") { value("OPEN") }
+                jsonPath("$.relatedEntityId") { value(bookingId.toString()) }
+            }
+            mockMvc.post("/api/v1/me/blocks") {
+                bearer(actor); json("""{"blockedAccountId":"$counterpart","reasonCategory":"SAFETY"}""")
+            }.andExpect { status { isCreated() } }
+        }
+        pairs.forEach { (actor, counterpart) ->
+            mockMvc.get("/api/v1/me/reports") { bearer(actor) }.andExpect {
+                status { isOk() }
+                jsonPath("$.totalItems") { value(1) }
+                jsonPath("$.items[0].reporterAccountId") { value(actor.toString()) }
+            }
+            mockMvc.get("/api/v1/me/blocks") { bearer(actor) }.andExpect {
+                status { isOk() }
+                jsonPath("$.length()") { value(1) }
+                jsonPath("$[0].blockedAccountId") { value(counterpart.toString()) }
+            }
+        }
+        mockMvc.post("/api/v1/me/blocks") {
+            bearer(unrelated); json("""{"blockedAccountId":"${fixture.provider}"}""")
+        }.andExpect { jsonPath("$.code") { value("BLOCK_RELATIONSHIP_REQUIRED") } }
+        mockMvc.post("/api/v1/me/reports") {
+            bearer(unrelated)
+            json("""{"reportedAccountId":"${fixture.provider}","relatedEntityType":"BOOKING","relatedEntityId":"$bookingId","category":"SAFETY","description":"Unrelated attempt."}""")
+        }.andExpect { jsonPath("$.code") { value("REPORT_CONTEXT_INVALID") } }
+
+        mockMvc.delete("/api/v1/me/blocks/${fixture.provider}") { bearer(fixture.customer) }
+            .andExpect { status { isNoContent() } }
+        mockMvc.post("/api/v1/me/conversations/$conversationId/messages") {
+            bearer(fixture.provider); json("""{"body":"The other block is still in force."}""")
+        }.andExpect { status { isConflict() }; jsonPath("$.code") { value("INTERACTION_BLOCKED") } }
+
+        mockMvc.delete("/api/v1/me/blocks/${fixture.customer}") { bearer(fixture.provider) }
+            .andExpect { status { isNoContent() } }
+        mockMvc.post("/api/v1/me/conversations/$conversationId/messages") {
+            bearer(fixture.provider); json("""{"body":"Messaging is available again."}""")
+        }.andExpect { status { isCreated() } }
+        assertEquals("CONFIRMED", jdbc.queryForObject("select status from bookings where id=?", String::class.java, bookingId))
+    }
+
+    @Test
+    fun `a provider can report a shared job after the customer books another provider`() {
+        val fixture = bookingFixture()
+        val previousBidder = rawAccount(AccountRole.SERVICE_PROVIDER)
+        jdbc.update("update service_requests set request_type='JOB_POSTING' where id=?", fixture.request)
+        jdbc.update("""
+            insert into proposals(id,request_id,provider_id,proposed_price,expected_timeline,provider_message,status,created_at,updated_at,rejected_at)
+            values (?,?,?,500.00,'One day','Previous proposal','REJECTED',now(),now(),now())
+            """.trimIndent(), UUID.randomUUID(), fixture.request, previousBidder)
+        mockMvc.post("/api/v1/me/reports") {
+            bearer(previousBidder)
+            json("""{"reportedAccountId":"${fixture.customer}","relatedEntityType":"REQUEST","relatedEntityId":"${fixture.request}","category":"SAFETY","description":"Please review this job interaction."}""")
+        }.andExpect { status { isCreated() } }
     }
 
     private data class Fixture(val admin: UUID, val customer: UUID, val provider: UUID, val request: UUID,

@@ -42,6 +42,23 @@ class PasswordOtpPostgresIntegrationTest {
     @Autowired private lateinit var delivery: CapturingPasswordDelivery
 
     @Test
+    fun `registration accepts a strong eight character password and rejects predictable passwords for both roles`() {
+        for (role in listOf("customers", "service-providers")) {
+            val path = "/api/v1/auth/register/$role"
+            val email = "${UUID.randomUUID()}@example.test"
+            for (weak in listOf("short7!", "12345678", "Password123", "ሀ".repeat(25))) {
+                request(path, """{"email":"$email","password":"$weak"}""").andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.code") { value("identity.password_policy") }
+                }
+            }
+            request(path, """{"email":"$email","password":"$NEW_PASSWORD"}""").andExpect {
+                status { isCreated() }
+            }
+        }
+    }
+
+    @Test
     fun `forgot by email resets the password and rejects replay and old sessions`() {
         val account = account()
         val contact = """"email":"${account.email}""""
@@ -56,6 +73,10 @@ class PasswordOtpPostgresIntegrationTest {
             "select octet_length(code_hash) from password_otp_challenges where account_id = ?",
             Int::class.java, account.id,
         ))
+        request("/api/v1/auth/password/reset", """{$contact,"code":"$code","newPassword":"12345678"}""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("identity.password_policy") }
+        }
         reset(contact, code).andExpect { status { isNoContent() } }
         reset(contact, code).andExpect {
             status { isBadRequest() }
@@ -192,7 +213,7 @@ class PasswordOtpPostgresIntegrationTest {
 
     companion object {
         private const val ORIGINAL_PASSWORD = "original-test-password"
-        private const val NEW_PASSWORD = "new-local-test-password"
+        private const val NEW_PASSWORD = "v4*M3!xA"
         @Container @ServiceConnection @JvmStatic val postgres = PostgreSQLContainer("postgres:17-alpine")
     }
 }

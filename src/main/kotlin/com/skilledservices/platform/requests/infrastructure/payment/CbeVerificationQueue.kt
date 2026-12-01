@@ -16,6 +16,11 @@ data class CbeVerificationClaim(
 
 @Repository
 class CbeVerificationQueue(private val jdbc: JdbcTemplate) {
+    fun nextAttemptAt(paymentId: UUID): Instant? = jdbc.query(
+        "SELECT cbe_next_attempt_at FROM posting_fee_transactions WHERE id = ? AND status = 'PENDING'",
+        { row, _ -> row.getTimestamp(1)?.toInstant() }, paymentId,
+    ).firstOrNull()
+
     fun enqueue(paymentId: UUID, reference: String, payerAccountHint: String, now: Instant) {
         jdbc.update(
             """

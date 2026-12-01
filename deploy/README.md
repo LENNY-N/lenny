@@ -12,6 +12,12 @@ The OTP delivery settings are stored in GitHub Actions repository secrets. Set `
 
 Set the GitHub Actions secret `MESSAGE_ENCRYPTION_KEY_BASE64` before deploying encrypted messaging. Generate a dedicated 32-byte key with `openssl rand -base64 32` and retain it securely for this database. The backend encrypts existing chat messages during startup and new messages as they are written. Keep the same key across restarts to preserve access to existing messages.
 
+To enable CBE posting fees on Hetzner, set both GitHub Actions secrets
+`CBE_RECEIVER_ACCOUNT` (the official 13-digit receiving account) and
+`CBE_RECEIVER_NAME` (the account-holder name as printed in the CBE receipt).
+The next successful deployment selects CBE. With both secrets absent, the
+existing unavailable provider remains active.
+
 GitHub Actions variables: SSH_HOST (DEV or PROD), DEV, PROD, SSH_USERNAME, SSH_PORT, FOLDER_BACKEND (relative to the SSH user's home). Secrets: SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS (verified out of band).
 
 ## Server preparation

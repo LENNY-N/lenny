@@ -108,7 +108,13 @@ class CbePostingFeeWorker(
     fun verifyDuePayment() {
         val claim = queue.claim(clock.instant()) ?: return
         try {
-            verification.finish(claim, lookup.fetch(claim.reference))
+            val receipt = try {
+                lookup.fetch(claim.reference)
+            } catch (_: RuntimeException) {
+                logger.warn("CBE receipt lookup failed; using the posting fee retry schedule.")
+                null
+            }
+            verification.finish(claim, receipt)
         } catch (_: RuntimeException) {
             logger.warn("CBE posting fee check did not complete. The lease will expire and the check will be retried.")
         }

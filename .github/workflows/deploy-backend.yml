@@ -39,6 +39,8 @@ jobs:
           TERA_SMS_API_KEY: ${{ secrets.TERA_SMS_API_KEY }}
           TERA_SMS_DEVICE_ID: ${{ secrets.TERA_SMS_DEVICE_ID }}
           MESSAGE_ENCRYPTION_KEY_BASE64: ${{ secrets.MESSAGE_ENCRYPTION_KEY_BASE64 }}
+          CBE_RECEIVER_ACCOUNT: ${{ secrets.CBE_RECEIVER_ACCOUNT }}
+          CBE_RECEIVER_NAME: ${{ secrets.CBE_RECEIVER_NAME }}
         shell: bash
         run: |
           set -euo pipefail
@@ -53,6 +55,7 @@ jobs:
           import base64
           import binascii
           import os
+          import re
           import shlex
           import sys
           from pathlib import Path
@@ -70,6 +73,13 @@ jobs:
               if not value.strip() or any(character in value for character in "\r\n"):
                   raise SystemExit(f"Missing or invalid deployment secret: {name}")
               settings.append(f"{name}={shlex.quote(value)}\n")
+          receiver = os.environ.get("CBE_RECEIVER_ACCOUNT", "").strip()
+          receiver_name = os.environ.get("CBE_RECEIVER_NAME", "").strip()
+          if receiver or receiver_name:
+              if not re.fullmatch(r"[0-9]{13}", receiver) or not receiver_name or any(c in receiver_name for c in "\r\n"):
+                  raise SystemExit("CBE verification requires a 13-digit CBE_RECEIVER_ACCOUNT and CBE_RECEIVER_NAME")
+              for name, value in (("POSTING_FEE_PROVIDER", "cbe"), ("CBE_RECEIVER_ACCOUNT", receiver), ("CBE_RECEIVER_NAME", receiver_name)):
+                  settings.append(f"{name}={shlex.quote(value)}\n")
           Path(sys.argv[1]).write_text("".join(settings), encoding="utf-8", newline="\n")
           PY
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/lenny-release/release.txt"

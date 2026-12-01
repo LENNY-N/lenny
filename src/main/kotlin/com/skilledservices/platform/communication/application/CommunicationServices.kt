@@ -201,8 +201,8 @@ class BlockingService(
     @Transactional
     fun create(accountId: UUID, command: CreateBlockCommand): UserBlock {
         if (accountId == command.blockedAccountId || !relationships.hasRelationship(accountId, command.blockedAccountId)) throw BlockRelationshipRequiredException()
-        if (blocks.exists(accountId, command.blockedAccountId)) throw DuplicateBlockException()
-        val block = blocks.save(UserBlock(accountId, command.blockedAccountId, command.reason, clock.instant()))
+        val block = UserBlock(accountId, command.blockedAccountId, command.reason, clock.instant())
+        if (!blocks.insert(block)) throw DuplicateBlockException()
         audit.save(PlatformAuditEvent(UUID.randomUUID(), accountId, "USER_BLOCK_CREATED", "ACCOUNT", command.blockedAccountId, block.createdAt))
         return block
     }
@@ -247,6 +247,9 @@ class ReportService(
     @Transactional(readOnly = true)
     fun adminList(status: ReportStatus?, page: Int, size: Int) = reports.findAll(status, validPage(page), validSize(size)).toPage(page, size)
 
+    @Transactional(readOnly = true)
+    fun adminGet(reportId: UUID): UserReport = reports.findById(reportId) ?: throw ReportNotFoundException()
+
     @Transactional
     fun review(adminId: UUID, reportId: UUID, command: ReviewReportCommand): UserReport {
         if (command.status !in setOf(ReportStatus.IN_REVIEW, ReportStatus.RESOLVED, ReportStatus.DISMISSED)) throw ReportInvalidTransitionException()
@@ -256,6 +259,8 @@ class ReportService(
             throw ReportInvalidTransitionException()
         }
         if (report.status == ReportStatus.OPEN && command.status == ReportStatus.IN_REVIEW) {
+            val now = clock.instant()
+            audit.save(PlatformAuditEvent(UUID.randomUUID(), adminId, "USER_REPORT_REVIEW_STARTED", "REPORT", report.id, now))
             return reports.save(report.copy(status = ReportStatus.IN_REVIEW))
         }
         val note = command.moderationNote?.trim()?.takeIf { it.isNotEmpty() }?.take(1000)

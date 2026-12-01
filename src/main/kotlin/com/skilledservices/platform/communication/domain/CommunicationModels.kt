@@ -125,8 +125,7 @@ interface NotificationStore {
 }
 
 interface UserBlockStore {
-    fun save(block: UserBlock): UserBlock
-    fun exists(blockerId: UUID, blockedId: UUID): Boolean
+    fun insert(block: UserBlock): Boolean
     fun existsEitherDirection(firstId: UUID, secondId: UUID): Boolean
     fun delete(blockerId: UUID, blockedId: UUID): Boolean
     fun findByBlocker(blockerId: UUID): List<UserBlock>
@@ -134,6 +133,7 @@ interface UserBlockStore {
 
 interface UserReportStore {
     fun save(report: UserReport): UserReport
+    fun findById(id: UUID): UserReport?
     fun findByIdForUpdate(id: UUID): UserReport?
     fun findByReporter(reporterId: UUID, page: Int, size: Int): PageSlice<UserReport>
     fun findAll(status: ReportStatus?, page: Int, size: Int): PageSlice<UserReport>

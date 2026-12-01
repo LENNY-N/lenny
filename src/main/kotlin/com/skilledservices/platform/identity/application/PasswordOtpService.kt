@@ -51,12 +51,14 @@ class PasswordOtpService(
 
     @Transactional(noRollbackFor = [PasswordOtpInvalidException::class])
     fun reset(contact: PasswordOtpContact, code: String, newPassword: String) {
+        PasswordPolicy.validate(newPassword)
         val account = accountFor(contact) ?: throw PasswordOtpInvalidException()
         complete(account, contact, PasswordOtpPurpose.RESET, code, newPassword)
     }
 
     @Transactional(noRollbackFor = [PasswordOtpInvalidException::class])
     fun change(session: PasswordOtpSession, channel: PasswordOtpChannel, code: String, newPassword: String) {
+        PasswordPolicy.validate(newPassword)
         val account = accountFor(session) ?: throw PasswordOtpInvalidException()
         val address = account.verifiedAddress(channel) ?: throw PasswordOtpInvalidException()
         complete(account, PasswordOtpContact(channel, address), PasswordOtpPurpose.CHANGE, code, newPassword)

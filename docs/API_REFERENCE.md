@@ -78,6 +78,7 @@ token when it expires. The WebSocket frames carry IDs only.
 | `GET /api/v1/me/support-cases/{id}` | Booking/request participant | Participant-safe case view; admin internal note is omitted. |
 | `GET`, `PUT /api/v1/me/preferences` | Any authenticated account | Own `AM`/`EN` language and in-app notification category preferences. |
 | `GET /api/v1/admin/reports` | A | Paginated/filterable report queue. |
+| `GET /api/v1/admin/reports/{reportId}` | A | Fetch one report, its marketplace context, and reviewer identity. |
 | `POST /api/v1/admin/reports/{id}/review` | A | Move report to review/resolution/dismissal through the application service. |
 | `GET /api/v1/admin/support-cases[/{id}]` | A | Paginated case queue/detail including safe internal notes. |
 | `POST /api/v1/admin/support-cases/{id}/review` | A | Move case through `OPEN`, `IN_REVIEW`, `RESOLVED`, `CLOSED`. |
@@ -211,6 +212,16 @@ Validation failures use the standard ProblemDetail response. Expect `400 INVALID
 | --- | --- | --- | --- |
 | `GET /api/v1/customers/me/requests/{requestId}/posting-fee` | C | Amount, currency, latest transaction and publication status. | Owner only; request must be a job posting. |
 | `POST /api/v1/customers/me/requests/{requestId}/posting-fee/payments` | C | Initiate through configured payment port; returns transaction/provider reference/next action. | Requires awaiting-fee state; 503 unavailable provider; duplicate-paid is 409. |
+
+When the customer proceeds from job details to the payment screen, call
+`POST /api/v1/customers/me/requests/{requestId}/request-publication`, then
+`GET /api/v1/customers/me/requests/{requestId}/posting-fee`. With CBE active,
+the fee response identifies `paymentProvider: "cbe"` and includes the receiver account
+and name. After the payer transfers the fee, submit `bankAccount` (payer's 13-digit
+CBE account) and `transactionReference` (FT number) to `posting-fee/payments`.
+Poll `posting-fee` for the pending status and `verificationRetryAt`. Temporary failures
+retry after 45 seconds, then 90 seconds, then 15 minutes, each measured after the
+previous check. The job is published and the customer notified when the receipt verifies.
 | `POST /api/v1/payment-webhooks/{provider}` | Provider-signed | Raw JSON plus provider signature headers; returns processing/idempotency result. | Adapter verifies signature, amount, currency and reference; 401 invalid callback. Not a user JWT endpoint. |
 
 Successful verified callbacks atomically mark payment paid and publish the job `OPEN`. Callback replay is idempotent. The `local-test` adapter is non-production only; no production payment provider is bundled.

@@ -47,7 +47,7 @@ Content-Type: application/json
 }
 ```
 
-Customer registration intentionally collects only email and password. Provider registration at `/api/v1/auth/register/service-providers` also accepts an optional E.164 phone. A customer may add a phone through the profile endpoint; adding or replacing it leaves `phoneVerified=false` until the contact-verification flow proves ownership. Password length is 12–128 characters.
+Customer registration collects email and password. Provider registration at `/api/v1/auth/register/service-providers` also accepts an optional E.164 phone. A customer may add a phone through the profile endpoint and verify it through contact verification. New passwords require at least 8 characters and must fit within 72 UTF-8 bytes. The backend blocks common, numeric-only, and repeated-character passwords and returns `identity.password_policy` with a user-facing explanation. Apply this same rule to registration, reset, and settings. Existing passwords continue to work for sign-in.
 
 Successful registration returns HTTP `201`:
 

@@ -10,6 +10,7 @@ import com.skilledservices.platform.identity.domain.InvalidCredentialsException
 import com.skilledservices.platform.identity.domain.InvalidRefreshTokenException
 import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.identity.domain.PasswordHashPort
+import com.skilledservices.platform.identity.domain.PasswordPolicy
 import com.skilledservices.platform.identity.domain.RefreshSession
 import com.skilledservices.platform.identity.domain.RefreshSessionStore
 import com.skilledservices.platform.identity.domain.SessionPolicy
@@ -187,6 +188,7 @@ class AuthService(
     ): AuthResult {
         val email = normalizeEmail(command.email)
         val phone = command.phone?.trim()?.takeIf { it.isNotEmpty() }
+        PasswordPolicy.validate(command.password)
         if (accountStore.existsByEmail(email)) throw DuplicateContactException("email")
         if (phone != null && accountStore.existsByPhone(phone)) throw DuplicateContactException("phone number")
 

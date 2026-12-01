@@ -21,8 +21,7 @@ data class CustomerRegistrationRequest(
     @field:Schema(example = "customer@example.com")
     val email: String,
 
-    @field:Size(min = 12, max = 128)
-    @field:Schema(format = "password", minLength = 12)
+    @field:Schema(format = "password", minLength = 8, maxLength = 72, description = "At least 8 characters and at most 72 UTF-8 bytes. Common and numeric-only passwords are blocked.")
     val password: String,
 )
 
@@ -37,8 +36,7 @@ data class RegistrationRequest(
     @field:Schema(example = "+251911234567", nullable = true)
     val phone: String? = null,
 
-    @field:Size(min = 12, max = 128)
-    @field:Schema(format = "password", minLength = 12)
+    @field:Schema(format = "password", minLength = 8, maxLength = 72, description = "At least 8 characters and at most 72 UTF-8 bytes. Common and numeric-only passwords are blocked.")
     val password: String,
 )
 

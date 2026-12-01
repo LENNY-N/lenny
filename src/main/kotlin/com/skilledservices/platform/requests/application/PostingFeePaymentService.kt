@@ -5,6 +5,8 @@ import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.profiles.application.CustomerEligibilityService
 import com.skilledservices.platform.requests.domain.*
 import com.skilledservices.platform.requests.infrastructure.payment.CBE_PROVIDER
+import com.skilledservices.platform.requests.infrastructure.payment.CbeVerificationQueue
+import com.skilledservices.platform.requests.infrastructure.payment.PostingFeeProperties
 import com.skilledservices.platform.shared.events.PlatformNotification
 import com.skilledservices.platform.shared.events.PlatformNotificationPort
 import org.springframework.beans.factory.ObjectProvider
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.RoundingMode
 import java.time.Clock
+import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
@@ -28,6 +31,10 @@ data class PostingFeeStatusResult(
     val currency: String,
     val latestTransaction: PostingFeeTransaction?,
     val published: Boolean,
+    val paymentProvider: String? = null,
+    val verificationRetryAt: Instant? = null,
+    val receiverAccount: String? = null,
+    val receiverName: String? = null,
 )
 
 data class VerifiedPaymentApplicationResult(
@@ -41,6 +48,8 @@ class PostingFeePaymentService(
     private val coordinator: PostingFeeTransactionCoordinator,
     private val gateway: PostingFeePaymentGateway,
     private val cbeVerification: ObjectProvider<CbePostingFeeVerification>,
+    private val queue: CbeVerificationQueue,
+    private val properties: PostingFeeProperties,
 ) {
     fun initiate(customerId: UUID, requestId: UUID, bankAccount: String? = null, reference: String? = null): PostingFeePaymentResult {
         if (gateway.providerIdentifier == CBE_PROVIDER) {
@@ -62,7 +71,19 @@ class PostingFeePaymentService(
         return PostingFeePaymentResult(updated, initiation.nextAction, published = false)
     }
 
-    fun status(customerId: UUID, requestId: UUID) = coordinator.status(customerId, requestId)
+    fun status(customerId: UUID, requestId: UUID): PostingFeeStatusResult {
+        val status = coordinator.status(customerId, requestId)
+        val hasCbeInstructions = status.paymentRequired && gateway.providerIdentifier == CBE_PROVIDER
+        val pending = status.latestTransaction?.takeIf {
+            it.providerIdentifier == CBE_PROVIDER && it.status == PostingFeeStatus.PENDING
+        }
+        return status.copy(
+            paymentProvider = gateway.providerIdentifier.takeIf { gateway.available },
+            verificationRetryAt = pending?.let { queue.nextAttemptAt(it.id) },
+            receiverAccount = properties.cbeReceiverAccount.trim().takeIf { hasCbeInstructions },
+            receiverName = properties.cbeReceiverName.trim().takeIf { hasCbeInstructions },
+        )
+    }
 
     fun processCallback(provider: String, body: ByteArray, headers: Map<String, String>): VerifiedPaymentApplicationResult {
         val verified = gateway.verifyCallback(provider, body, headers)

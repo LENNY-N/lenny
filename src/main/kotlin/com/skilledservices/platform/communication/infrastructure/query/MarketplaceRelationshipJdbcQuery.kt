@@ -69,7 +69,18 @@ class MarketplaceRelationshipJdbcQuery(private val jdbc: JdbcTemplate) : Marketp
     override fun contextMatches(type: RelatedEntityType, id: UUID, firstId: UUID, secondId: UUID): Boolean = when (type) {
         RelatedEntityType.USER -> id == secondId && hasRelationship(firstId, secondId)
         RelatedEntityType.BOOKING -> forBooking(id, firstId)?.let { participantsMatch(it, firstId, secondId) } == true
-        RelatedEntityType.REQUEST -> forRequest(id, firstId, secondId)?.let { participantsMatch(it, firstId, secondId) } == true
+        RelatedEntityType.REQUEST -> jdbc.queryForObject(
+            """select exists (
+                select 1 from service_requests r where r.id = ? and (
+                    (r.customer_id = ? and (r.provider_id = ? or exists (
+                        select 1 from proposals p where p.request_id = r.id and p.provider_id = ?
+                    ))) or
+                    (r.customer_id = ? and (r.provider_id = ? or exists (
+                        select 1 from proposals p where p.request_id = r.id and p.provider_id = ?
+                    )))
+                )
+            )""".trimIndent(), Boolean::class.java, id, firstId, secondId, secondId, secondId, firstId, firstId,
+        ) == true
         RelatedEntityType.CONVERSATION -> jdbc.queryForObject(
             """select exists(select 1 from conversations where id = ? and
                ((customer_id = ? and provider_id = ?) or (customer_id = ? and provider_id = ?)))""".trimIndent(),

@@ -43,6 +43,10 @@ data class PostingFeeStatusResponse(
     val paymentId: UUID?,
     val published: Boolean,
     val failureCode: String?,
+    val paymentProvider: String?,
+    val verificationRetryAt: Instant?,
+    val receiverAccount: String?,
+    val receiverName: String?,
 )
 data class PaymentWebhookResponse(val paymentId: UUID, val status: PostingFeeStatus, val published: Boolean)
 
@@ -119,7 +123,7 @@ internal fun PostingFeePaymentResult.toResponse() = PostingFeePaymentResponse(
 )
 internal fun PostingFeeStatusResult.toResponse() = PostingFeeStatusResponse(
     requestId, paymentRequired, amount, currency, latestTransaction?.status, latestTransaction?.id, published,
-    latestTransaction?.failureCode,
+    latestTransaction?.failureCode, paymentProvider, verificationRetryAt, receiverAccount, receiverName,
 )
 internal fun ProviderJobDetails.toResponse() = ProviderJobResponse(
     request.id, request.categoryId, request.description, request.generalArea, request.preferredDate,

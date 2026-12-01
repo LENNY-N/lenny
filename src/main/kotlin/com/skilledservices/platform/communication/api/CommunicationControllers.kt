@@ -32,7 +32,8 @@ data class CreateReportRequest(val reportedAccountId: UUID, val relatedEntityTyp
 data class ReviewReportRequest(val status: ReportStatus, @field:Size(max = 1000) val moderationNote: String? = null)
 data class ReportResponse(val id: UUID, val reporterAccountId: UUID, val reportedAccountId: UUID,
     val relatedEntityType: RelatedEntityType?, val relatedEntityId: UUID?, val category: ReportCategory,
-    val description: String, val status: ReportStatus, val createdAt: Instant, val reviewedAt: Instant?, val moderationNote: String?)
+    val description: String, val status: ReportStatus, val createdAt: Instant, val reviewedAt: Instant?, val moderationNote: String?,
+    val reviewedBy: UUID? = null)
 data class CreateSupportCaseRequest(val bookingId: UUID? = null, val requestId: UUID? = null, val type: SupportCaseType,
     @field:NotBlank @field:Size(max = 4000) val description: String)
 data class ReviewSupportCaseRequest(val status: SupportCaseStatus, @field:Size(max = 2000) val internalNote: String? = null,
@@ -150,10 +151,11 @@ class PreferencesController(private val service: PreferencesService) {
 @SecurityRequirement(name = "bearerAuth")
 class CommunicationAdminController(private val reports: ReportService, private val support: SupportCaseService) {
     @GetMapping("/reports") fun reports(@RequestParam(required = false) status: ReportStatus?,
-        @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int) = reports.adminList(status, page, size).map { it.toResponse() }
+        @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int) = reports.adminList(status, page, size).map { it.toResponse(admin = true) }
+    @GetMapping("/reports/{reportId}") fun report(@PathVariable reportId: UUID) = reports.adminGet(reportId).toResponse(admin = true)
     @PostMapping("/reports/{reportId}/review") fun reviewReport(@AuthenticationPrincipal jwt: Jwt,
         @PathVariable reportId: UUID, @Valid @RequestBody request: ReviewReportRequest) =
-        reports.review(jwt.accountId(), reportId, ReviewReportCommand(request.status, request.moderationNote)).toResponse()
+        reports.review(jwt.accountId(), reportId, ReviewReportCommand(request.status, request.moderationNote)).toResponse(admin = true)
     @GetMapping("/support-cases") fun supportCases(@RequestParam(required = false) status: SupportCaseStatus?,
         @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int) = support.adminList(status, page, size).map { it.toAdminResponse() }
     @GetMapping("/support-cases/{caseId}") fun supportCase(@PathVariable caseId: UUID) = support.adminGet(caseId).toAdminResponse()
@@ -167,7 +169,8 @@ private fun Conversation.toResponse() = ConversationResponse(id, requestId, book
 private fun Message.toResponse() = MessageResponse(id, conversationId, senderAccountId, body, sentAt, readAt)
 private fun Notification.toResponse() = NotificationResponse(id, type, title, message, relatedEntityType, relatedEntityId, createdAt, readAt)
 private fun UserBlock.toResponse() = BlockResponse(blockedAccountId, reasonCategory, createdAt)
-private fun UserReport.toResponse() = ReportResponse(id, reporterAccountId, reportedAccountId, relatedEntityType, relatedEntityId, category, description, status, createdAt, reviewedAt, moderationNote)
+private fun UserReport.toResponse(admin: Boolean = false) = ReportResponse(id, reporterAccountId, reportedAccountId,
+    relatedEntityType, relatedEntityId, category, description, status, createdAt, reviewedAt, moderationNote, reviewedBy.takeIf { admin })
 private fun SupportCase.toUserResponse() = SupportCaseResponse(id, creatorAccountId, bookingId, requestId, type, description, status, createdAt, updatedAt, assignedAdminId, null, resolutionOutcome, resolvedAt)
 private fun SupportCase.toAdminResponse() = SupportCaseResponse(id, creatorAccountId, bookingId, requestId, type, description, status, createdAt, updatedAt, assignedAdminId, internalNote, resolutionOutcome, resolvedAt)
 private fun AccountPreferences.toResponse() = PreferencesResponse(preferredLanguage, marketplaceNotificationsEnabled, communicationNotificationsEnabled, supportNotificationsEnabled, updatedAt.takeUnless { it == Instant.EPOCH })

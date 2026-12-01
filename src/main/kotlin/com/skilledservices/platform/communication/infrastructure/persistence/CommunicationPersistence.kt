@@ -159,7 +159,17 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, UUID> {
 }
 
 interface UserBlockJpaRepository : JpaRepository<UserBlockEntity, UserBlockKey> {
-    fun existsByBlockerAccountIdAndBlockedAccountId(blockerId: UUID, blockedId: UUID): Boolean
+    @Modifying
+    @Query(value = """
+        insert into user_blocks(blocker_account_id, blocked_account_id, reason_category, created_at)
+        values (:blocker, :blocked, :reason, :created)
+        on conflict (blocker_account_id, blocked_account_id) do nothing
+    """, nativeQuery = true)
+    fun insert(@Param("blocker") blocker: UUID, @Param("blocked") blocked: UUID,
+        @Param("reason") reason: String?, @Param("created") created: Instant): Int
+    @Modifying
+    @Query("delete from UserBlockEntity b where b.blockerAccountId = :blocker and b.blockedAccountId = :blocked")
+    fun deletePair(@Param("blocker") blocker: UUID, @Param("blocked") blocked: UUID): Int
     @Query("select (count(b) > 0) from UserBlockEntity b where (b.blockerAccountId = :firstId and b.blockedAccountId = :secondId) or (b.blockerAccountId = :secondId and b.blockedAccountId = :firstId)")
     fun existsEitherDirection(@Param("firstId") firstId: UUID, @Param("secondId") secondId: UUID): Boolean
     fun findAllByBlockerAccountIdOrderByCreatedAtDesc(blockerId: UUID): List<UserBlockEntity>
@@ -230,21 +240,17 @@ class JpaNotificationStore(private val repository: NotificationJpaRepository) : 
 
 @Repository
 class JpaUserBlockStore(private val repository: UserBlockJpaRepository) : UserBlockStore {
-    override fun save(block: UserBlock) = repository.save(block.toEntity()).toDomain()
-    override fun exists(blockerId: UUID, blockedId: UUID) = repository.existsByBlockerAccountIdAndBlockedAccountId(blockerId, blockedId)
+    override fun insert(block: UserBlock) =
+        repository.insert(block.blockerAccountId, block.blockedAccountId, block.reasonCategory?.name, block.createdAt) == 1
     override fun existsEitherDirection(firstId: UUID, secondId: UUID) = repository.existsEitherDirection(firstId, secondId)
-    override fun delete(blockerId: UUID, blockedId: UUID): Boolean {
-        val key = UserBlockKey(blockerId, blockedId)
-        if (!repository.existsById(key)) return false
-        repository.deleteById(key)
-        return true
-    }
+    override fun delete(blockerId: UUID, blockedId: UUID) = repository.deletePair(blockerId, blockedId) == 1
     override fun findByBlocker(blockerId: UUID) = repository.findAllByBlockerAccountIdOrderByCreatedAtDesc(blockerId).map { it.toDomain() }
 }
 
 @Repository
 class JpaUserReportStore(private val repository: UserReportJpaRepository) : UserReportStore {
     override fun save(report: UserReport) = repository.saveAndFlush(report.toEntity()).toDomain()
+    override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByReporter(reporterId: UUID, page: Int, size: Int) = repository.findAllByReporterAccountIdOrderByCreatedAtDescIdDesc(reporterId, PageRequest.of(page, size)).toSlice { it.toDomain() }
     override fun findAll(status: ReportStatus?, page: Int, size: Int) = (status?.let { repository.findAllByStatusOrderByCreatedAtDescIdDesc(it, PageRequest.of(page, size)) }
@@ -278,7 +284,6 @@ private fun Conversation.toEntity() = ConversationEntity(id, requestId, bookingI
 private fun NotificationEntity.toDomain() = Notification(id, recipientAccountId, type, title, message, relatedEntityType, relatedEntityId, createdAt, readAt)
 private fun Notification.toEntity() = NotificationEntity(id, recipientAccountId, type, title, message, relatedEntityType, relatedEntityId, createdAt, readAt)
 private fun UserBlockEntity.toDomain() = UserBlock(blockerAccountId, blockedAccountId, reasonCategory, createdAt)
-private fun UserBlock.toEntity() = UserBlockEntity(blockerAccountId, blockedAccountId, reasonCategory, createdAt)
 private fun UserReportEntity.toDomain() = UserReport(id, reporterAccountId, reportedAccountId, relatedEntityType, relatedEntityId, category, description, status, createdAt, reviewedAt, reviewedBy, moderationNote)
 private fun UserReport.toEntity() = UserReportEntity(id, reporterAccountId, reportedAccountId, relatedEntityType, relatedEntityId, category, description, status, createdAt, reviewedAt, reviewedBy, moderationNote)
 private fun SupportCaseEntity.toDomain() = SupportCase(id, creatorAccountId, bookingId, requestId, type, description, status, createdAt, updatedAt, assignedAdminId, internalNote, resolutionOutcome, resolvedAt)

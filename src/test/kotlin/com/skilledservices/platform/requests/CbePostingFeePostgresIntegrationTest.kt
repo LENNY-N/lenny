@@ -83,7 +83,17 @@ class CbePostingFeePostgresIntegrationTest {
         val otherJob = newJob(customer)
         val reference = newReference()
         val receipt = receipt(reference)
-        Mockito.doReturn(null, null, null, receipt, receipt).`when`(client).fetch(reference)
+        Mockito.doThrow(IllegalStateException("temporary lookup failure"))
+            .doReturn(null, null, receipt, receipt).`when`(client).fetch(reference)
+
+        mvc.get("/api/v1/customers/me/requests/$job/posting-fee") { bearer(customer) }.andExpect {
+            status { isOk() }
+            jsonPath("$.paymentRequired") { value(true) }
+            jsonPath("$.paymentProvider") { value("cbe") }
+            jsonPath("$.receiverAccount") { exists() }
+            jsonPath("$.receiverName") { exists() }
+            jsonPath("$.published") { value(false) }
+        }
 
         submit(outsider, job, reference).andExpect { status { isForbidden() } }
         submit(customer, job, "bad-reference").andExpect { status { isBadRequest() } }
@@ -104,6 +114,9 @@ class CbePostingFeePostgresIntegrationTest {
         worker.verifyDuePayment()
         listOf(45L, 90L, 900L).forEach { delay ->
             checkStatus(customer, job, "PENDING", published = false)
+            mvc.get("/api/v1/customers/me/requests/$job/posting-fee") { bearer(customer) }.andExpect {
+                jsonPath("$.verificationRetryAt") { value(clock.instant().plusSeconds(delay).toString()) }
+            }
             clock.advance(delay - 1)
             worker.verifyDuePayment()
             clock.advance(1)

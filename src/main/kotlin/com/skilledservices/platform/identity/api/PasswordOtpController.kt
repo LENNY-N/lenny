@@ -35,7 +35,7 @@ class ResetPasswordRequest(
     @field:Email @field:Size(max = 320) val email: String? = null,
     @field:Pattern(regexp = E164) val phone: String? = null,
     @field:Pattern(regexp = "[0-9]{6}") val code: String,
-    @field:Size(min = 12, max = 72) @field:Schema(format = "password") val newPassword: String,
+    @field:Schema(format = "password", minLength = 8, maxLength = 72) val newPassword: String,
 )
 
 class PasswordChangeCodeRequest(val channel: PasswordOtpChannel)
@@ -43,7 +43,7 @@ class PasswordChangeCodeRequest(val channel: PasswordOtpChannel)
 class ChangePasswordRequest(
     val channel: PasswordOtpChannel,
     @field:Pattern(regexp = "[0-9]{6}") val code: String,
-    @field:Size(min = 12, max = 72) @field:Schema(format = "password") val newPassword: String,
+    @field:Schema(format = "password", minLength = 8, maxLength = 72) val newPassword: String,
 )
 
 @RestController
@@ -58,7 +58,7 @@ class PasswordOtpController(private val passwords: PasswordOtpService) {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Reset a password with a one-time code and invalidate existing sessions")
     fun reset(@Valid @RequestBody request: ResetPasswordRequest) =
-        passwords.reset(contact(request.email, request.phone), request.code, checked(request.newPassword))
+        passwords.reset(contact(request.email, request.phone), request.code, request.newPassword)
 
     @PostMapping("/api/v1/me/password/otp")
     @ResponseStatus(HttpStatus.ACCEPTED)
@@ -72,19 +72,12 @@ class PasswordOtpController(private val passwords: PasswordOtpService) {
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Change the signed-in user's password with a one-time code")
     fun change(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody request: ChangePasswordRequest) =
-        passwords.change(jwt.session(), request.channel, request.code, checked(request.newPassword))
+        passwords.change(jwt.session(), request.channel, request.code, request.newPassword)
 
     private fun contact(email: String?, phone: String?): PasswordOtpContact = when {
         !email.isNullOrBlank() && phone == null -> PasswordOtpContact(PasswordOtpChannel.EMAIL, email.trim().lowercase())
         email == null && phone != null -> PasswordOtpContact(PasswordOtpChannel.PHONE, phone)
         else -> throw PasswordOtpInputException("Provide exactly one email address or phone number")
-    }
-
-    private fun checked(password: String): String {
-        if (password.isBlank() || password.encodeToByteArray().size > 72) {
-            throw PasswordOtpInputException("Password must contain 12 or more characters and fit within 72 UTF-8 bytes")
-        }
-        return password
     }
 
     private fun Jwt.session() = PasswordOtpSession(
