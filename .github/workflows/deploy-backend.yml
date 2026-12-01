@@ -134,11 +134,30 @@ jobs:
           . ./.env.otp
           set +a
           export RELEASE_SHA="$(cat release.txt)"
-          docker compose --env-file .env.server config --quiet
-          docker compose --env-file .env.server up --build --detach --wait --wait-timeout 180
-          docker compose --env-file .env.server ps
-          docker compose --env-file .env.server exec -T backend wget -qO- http://127.0.0.1:10000/api/v1/health | grep -q '"status":"UP"'
-          ml_result="$(docker compose --env-file .env.server exec -T backend wget -qO- \
+          compose=(docker compose --env-file .env.server)
+          diagnostics() {
+            "${compose[@]}" ps -a
+            worker_id="$("${compose[@]}" ps -aq category-ml)"
+            if [[ -n "$worker_id" ]]; then
+              docker inspect --format '{{json .State}}' "$worker_id"
+              "${compose[@]}" logs --tail 30 category-ml
+            fi
+          }
+          trap diagnostics ERR
+          "${compose[@]}" config --quiet
+          "${compose[@]}" up --build --detach
+          ready=false
+          for attempt in {1..36}; do
+            if "${compose[@]}" exec -T category-ml python service.py health 2>/dev/null &&
+              "${compose[@]}" exec -T backend wget -qO- http://127.0.0.1:10000/actuator/health | grep -q '"status":"UP"'; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          test "$ready" = true
+          "${compose[@]}" ps
+          ml_result="$("${compose[@]}" exec -T backend wget -qO- \
             --header='Content-Type: application/json' \
             --post-data='{"description":"ከሲንኩ በታች ባለው የውሃ ቧንቧ ላይ ውሃ ይፈሳል","activeCategoryIds":["10000000-0000-4000-8000-000000000001"]}' \
             http://category-ml:8090/suggest)"
