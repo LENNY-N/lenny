@@ -32,7 +32,12 @@ jobs:
         run: bash gradlew clean test bootJar --no-daemon --console=plain
       - name: Check packaged category worker
         run: |
-          docker build -t lenny-category-ml:ci ML
+          umask 077
+          context="$RUNNER_TEMP/lenny-category-ci"
+          mkdir -p "$context/artifacts"
+          install -m 600 ML/Dockerfile ML/.dockerignore ML/requirements.txt ML/category_model.py ML/request_boundaries.py ML/service.py "$context/"
+          install -m 600 ML/artifacts/category_model.joblib "$context/artifacts/"
+          docker build -t lenny-category-ml:ci "$context"
           docker run --rm --network none --memory 256m --cpus 0.5 --entrypoint python lenny-category-ml:ci -c '
           from category_model import CategorySuggester
           result = CategorySuggester().suggest("ከሲንኩ በታች ባለው የውሃ ቧንቧ ላይ ውሃ ይፈሳል")
