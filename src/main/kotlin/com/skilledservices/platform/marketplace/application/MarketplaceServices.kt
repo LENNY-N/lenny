@@ -14,12 +14,14 @@ import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.shared.text.TextSearch
 import com.skilledservices.platform.booking.application.ProviderBookingAvailabilityQuery
 import com.skilledservices.platform.booking.application.ProviderBookingReliabilityQuery
+import com.skilledservices.platform.booking.application.ProviderBookingReliability
 import com.skilledservices.platform.feedback.domain.ProviderRatingAggregate
 import com.skilledservices.platform.feedback.domain.ProviderRatingQuery
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.Duration
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -137,6 +139,7 @@ data class PublicProvider(
     val averageRating: Double? = null,
     val ratingCount: Long = 0,
     val recommendation: ProviderRecommendation? = null,
+    val reliability: ProviderReliabilitySignals = ProviderReliabilitySignals(),
 )
 
 @Service
@@ -150,6 +153,8 @@ class ProviderDiscoveryService(
     private val ratings: ProviderRatingQuery,
     private val serviceAreas: ProviderServiceAreaMatcher,
     private val bookingReliability: ProviderBookingReliabilityQuery,
+    private val invitationResponses: ProviderInvitationResponseQuery,
+    private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
     fun search(filter: ProviderDiscoveryFilter): PageResponse<PublicProvider> {
@@ -183,8 +188,9 @@ class ProviderDiscoveryService(
                 (!search.enabled || search.matches(searchFields(result, categoryMap))) &&
                 matchesAvailability(result.profile, filter)
         }
+        val rankedHistory = if (recommend) bookingReliability.summaries(results.map { it.profile.providerId }.toSet()) else null
         results = when (filter.sort) {
-            "recommended" -> rank(results, filter)
+            "recommended" -> rank(results, filter, rankedHistory.orEmpty())
             "updatedAt,desc" -> results.sortedWith(compareByDescending<PublicProvider> { it.profile.profileUpdatedAt }.thenBy { it.profile.providerId })
             "updatedAt,asc" -> results.sortedWith(compareBy<PublicProvider> { it.profile.profileUpdatedAt }.thenBy { it.profile.providerId })
             "experience,desc" -> results.sortedWith(compareByDescending<PublicProvider> { it.profile.experienceYears }.thenBy { it.profile.providerId })
@@ -196,11 +202,14 @@ class ProviderDiscoveryService(
         val from = (filter.page.toLong() * filter.size).coerceAtMost(results.size.toLong()).toInt()
         val to = (from + filter.size).coerceAtMost(results.size)
         val totalPages = if (results.isEmpty()) 0 else (results.size + filter.size - 1) / filter.size
-        return PageResponse(results.subList(from, to), filter.page, filter.size, results.size.toLong(), totalPages, to < results.size)
+        val page = results.subList(from, to)
+        return PageResponse(withReliability(page, rankedHistory), filter.page, filter.size, results.size.toLong(), totalPages, to < results.size)
     }
 
     @Transactional(readOnly = true)
-    fun get(providerId: UUID): PublicProvider = profiles.findByProviderId(providerId)
+    fun get(providerId: UUID): PublicProvider = withReliability(listOf(getPublicProvider(providerId))).single()
+
+    private fun getPublicProvider(providerId: UUID): PublicProvider = profiles.findByProviderId(providerId)
         ?.let { publicProvider(it, ratings.aggregates(setOf(providerId))[providerId]) } ?: throw ProviderNotPublicException()
 
     @Transactional(readOnly = true)
@@ -210,7 +219,7 @@ class ProviderDiscoveryService(
     @Transactional(readOnly = true)
     fun compare(ids: List<UUID>): List<PublicProvider> {
         if (ids.distinct().size !in 2..5) throw CategoryInvalidException("Comparison requires 2 to 5 distinct provider IDs")
-        return ids.distinct().map(::get)
+        return withReliability(ids.distinct().map(::getPublicProvider))
     }
 
     private fun publicProvider(profile: DiscoverableProviderProfile, rating: ProviderRatingAggregate?): PublicProvider? {
@@ -247,9 +256,26 @@ class ProviderDiscoveryService(
         }
     }
 
-    private fun rank(providers: List<PublicProvider>, filter: ProviderDiscoveryFilter): List<PublicProvider> {
+    private fun withReliability(providers: List<PublicProvider>, rankedHistory: Map<UUID, ProviderBookingReliability>? = null): List<PublicProvider> {
         if (providers.isEmpty()) return providers
-        val history = bookingReliability.summaries(providers.map { it.profile.providerId }.toSet())
+        val ids = providers.map { it.profile.providerId }.toSet()
+        val bookings = rankedHistory ?: bookingReliability.summaries(ids)
+        val responses = invitationResponses.summaries(ids, clock.instant().minus(Duration.ofDays(INVITATION_RESPONSE_WINDOW_DAYS.toLong())))
+        return providers.map { provider ->
+            val booking = bookings[provider.profile.providerId]
+            val response = responses[provider.profile.providerId]
+            provider.copy(reliability = ProviderReliabilitySignals(
+                completedBookings = booking?.completed ?: 0,
+                eligibleConcludedBookings = booking?.concluded ?: 0,
+                completionRate = booking?.takeIf { it.concluded >= MIN_COMPLETION_SAMPLE }?.let { it.completed.toDouble() / it.concluded },
+                invitationResponseSampleSize = response?.count ?: 0,
+                typicalInvitationResponseSeconds = response?.takeIf { it.count >= MIN_INVITATION_RESPONSE_SAMPLE }?.medianSeconds,
+            ))
+        }
+    }
+
+    private fun rank(providers: List<PublicProvider>, filter: ProviderDiscoveryFilter,
+        history: Map<UUID, ProviderBookingReliability>): List<PublicProvider> {
         val requestIsCitywide = serviceAreas.isCitywide(checkNotNull(filter.serviceArea))
         return providers.map { provider ->
             provider.copy(recommendation = scoreProvider(

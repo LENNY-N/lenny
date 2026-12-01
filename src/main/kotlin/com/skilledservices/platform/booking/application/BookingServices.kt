@@ -21,7 +21,13 @@ import java.util.UUID
 data class ConfirmBookingCommand(val scheduledStart: OffsetDateTime, val scheduledEnd: OffsetDateTime? = null, val weeklyOccurrences: Int? = null)
 data class CancelBookingCommand(val reason: String?)
 data class BookingDetails(val booking: Booking, val request: BookingRequestSnapshot, val customerPhone: String?, val history: List<BookingStatusHistory>,
-    val sessions: List<BookingSession>, val customerName: String? = null, val category: ServiceCategory? = null, val parentCategory: ServiceCategory? = null)
+    val sessions: List<BookingSession>, val customerName: String? = null, val category: ServiceCategory? = null, val parentCategory: ServiceCategory? = null,
+    val reschedule: BookingReschedule? = null, val canProposeReschedule: Boolean = false)
+
+internal fun weeklyBookingSessions(start: Instant, end: Instant, occurrences: Int) = List(occurrences) { index ->
+    BookingSession(start.atZone(BookingService.ADDIS_ABABA).plusWeeks(index.toLong()).toInstant(),
+        end.atZone(BookingService.ADDIS_ABABA).plusWeeks(index.toLong()).toInstant())
+}
 
 interface ProviderBookingAvailabilityQuery {
     fun hasBlockingConflict(providerId: UUID, start: Instant, end: Instant): Boolean
@@ -47,6 +53,7 @@ interface BookingFeedbackQuery {
 class BookingService(
     private val bookings: BookingStore,
     private val history: BookingStatusHistoryStore,
+    private val reschedules: BookingRescheduleStore,
     private val selections: BookingSelectionPort,
     private val schedules: ProviderScheduleAccess,
     private val customers: CustomerEligibilityService,
@@ -78,17 +85,8 @@ class BookingService(
             throw BookingRecurrenceInvalidException("Weekly scheduling is available for tutoring and house cleaning")
         }
         if (identity.accountStatus(selection.providerId) != AccountStatus.ACTIVE || !providers.isMarketplaceEligible(selection.providerId)) throw ProviderNotAvailableException()
-        val schedule = schedules.lock(selection.providerId) ?: throw ProviderNotAvailableException()
-        val sessions = List(occurrences) { index ->
-            BookingSession(start.atZone(ADDIS_ABABA).plusWeeks(index.toLong()).toInstant(),
-                end.atZone(ADDIS_ABABA).plusWeeks(index.toLong()).toInstant())
-        }
-        if (!schedule.available || sessions.any { !withinDeclaredAvailability(schedule, it.scheduledStart, it.scheduledEnd) }) {
-            throw ProviderNotAvailableException()
-        }
-        if (sessions.any { bookings.existsBlockingConflict(selection.providerId, it.scheduledStart, it.scheduledEnd) }) {
-            throw BookingScheduleConflictException()
-        }
+        val sessions = weeklyBookingSessions(start, end, occurrences)
+        checkSchedule(selection.providerId, sessions)
         val now = clock.instant()
         val booking = try {
             bookings.save(Booking(UUID.randomUUID(), selection.requestId, selection.proposalId, selection.customerId,
@@ -109,7 +107,7 @@ class BookingService(
     @Transactional(readOnly = true)
     fun listCustomer(customerId: UUID, status: BookingStatus?, page: Int, size: Int): PageResponse<BookingDetails> {
         requirePage(page, size)
-        return bookings.findByCustomerId(customerId, status, page, size).map(::details).toPage(page, size)
+        return bookingPage(bookings.findByCustomerId(customerId, status, page, size), BookingActorContext.CUSTOMER, page, size)
     }
 
     @Transactional(readOnly = true)
@@ -128,7 +126,7 @@ class BookingService(
         } else {
             bookings.findByProviderId(providerId, status, page, size)
         }
-        return results.map { details(it).withProviderCard() }.toPage(page, size)
+        return bookingPage(results, BookingActorContext.PROVIDER, page, size)
     }
 
     @Transactional(readOnly = true)
@@ -143,6 +141,7 @@ class BookingService(
         requireActive(providerId)
         val booking = lockedProviderBooking(providerId, bookingId)
         val transition = booking.start(clock.instant())
+        if (transition.changed) reschedules.expirePending(booking.id, clock.instant())
         val result = persistTransition(transition, providerId, BookingActorContext.PROVIDER, null)
         if (transition.changed) notifications.publish(PlatformNotification(booking.customerId, "BOOKING_STARTED", "Service started",
             "Your provider started the booked service.", "BOOKING", booking.id))
@@ -178,10 +177,125 @@ class BookingService(
         if (reason != null && reason.length > 500) throw BookingCancellationReasonInvalidException()
         val booking = lockedCustomerBooking(customerId, bookingId)
         val transition = booking.cancel(customerId, reason, clock.instant())
+        if (transition.changed) reschedules.expirePending(booking.id, clock.instant())
         val result = persistTransition(transition, customerId, BookingActorContext.CUSTOMER, reason)
         if (transition.changed) notifications.publish(PlatformNotification(booking.providerId, "BOOKING_CANCELLED", "Booking cancelled",
             "The customer cancelled a confirmed Booking.", "BOOKING", booking.id))
         return result
+    }
+
+    @Transactional
+    fun cancelProvider(providerId: UUID, bookingId: UUID, reasonValue: String): BookingDetails {
+        requireActive(providerId)
+        val booking = lockedProviderBooking(providerId, bookingId)
+        val reason = reasonValue.trim()
+        if (reason.isEmpty() || reason.length > 500) throw BookingCancellationReasonInvalidException("A cancellation reason of 1 to 500 characters is required")
+        val now = clock.instant()
+        val transition = booking.cancel(providerId, reason, now, BookingAction.PROVIDER_CANCEL)
+        if (transition.changed) {
+            reschedules.expirePending(booking.id, now)
+            notifyBooking(booking.customerId, booking.id, "BOOKING_CANCELLED", "Booking cancelled", "Your provider cancelled the booking.")
+        }
+        return persistTransition(transition, providerId, BookingActorContext.PROVIDER, reason).withProviderCard()
+    }
+
+    @Transactional
+    fun proposeReschedule(accountId: UUID, bookingId: UUID, actor: BookingActorContext, start: OffsetDateTime, reason: String?): BookingDetails {
+        requireActive(accountId)
+        val booking = lockForActor(accountId, bookingId, actor)
+        val now = clock.instant()
+        val proposedStart = start.toInstant()
+        if (!canReschedule(booking, now)) throw BookingRescheduleConflictException("Only confirmed bookings before their scheduled start can be rescheduled")
+        if (!proposedStart.isAfter(now) || proposedStart == booking.scheduledStart) {
+            throw BookingRescheduleInputException("Choose a different future start time")
+        }
+        if (reschedules.latest(booking.id)?.at(now)?.status == BookingRescheduleStatus.PENDING) {
+            throw BookingRescheduleConflictException("A reschedule proposal is already pending")
+        }
+        requireActive(counterpart(booking, actor))
+        val sessions = proposedSessions(booking, proposedStart)
+        checkSchedule(booking.providerId, sessions, booking.id)
+        val createdAt = clock.instant()
+        val expiresAt = minOf(booking.scheduledStart, proposedStart, createdAt.plus(Duration.ofHours(48)))
+        if (!createdAt.isBefore(expiresAt)) throw BookingRescheduleConflictException("The reschedule window has closed")
+        reschedules.expirePending(booking.id, createdAt)
+        reschedules.insert(BookingReschedule(UUID.randomUUID(), booking.id, actor, proposedStart, sessions.first().scheduledEnd,
+            reason?.trim()?.takeIf { it.isNotEmpty() }, BookingRescheduleStatus.PENDING, createdAt, expiresAt))
+        notifyBooking(counterpart(booking, actor), booking.id, "BOOKING_RESCHEDULE_PROPOSED", "New booking time proposed",
+            "Your booking partner proposed a new time.")
+        return detailsForActor(booking, actor)
+    }
+
+    @Transactional
+    fun respondToReschedule(accountId: UUID, bookingId: UUID, proposalId: UUID, actor: BookingActorContext,
+        decision: BookingRescheduleDecision): BookingDetails {
+        requireActive(accountId)
+        val booking = lockForActor(accountId, bookingId, actor)
+        val proposal = reschedules.find(bookingId, proposalId) ?: throw BookingRescheduleNotFoundException()
+        if ((decision == BookingRescheduleDecision.WITHDRAW) != (actor == proposal.proposedBy)) throw BookingNotOwnedException()
+        val result = when (decision) {
+            BookingRescheduleDecision.ACCEPT -> BookingRescheduleStatus.ACCEPTED
+            BookingRescheduleDecision.DECLINE -> BookingRescheduleStatus.DECLINED
+            BookingRescheduleDecision.WITHDRAW -> BookingRescheduleStatus.WITHDRAWN
+        }
+        if (proposal.status == result) return detailsForActor(booking, actor)
+        val now = clock.instant()
+        if (!canReschedule(booking, now) || proposal.at(now).status != BookingRescheduleStatus.PENDING) {
+            throw BookingRescheduleConflictException("This reschedule proposal is no longer pending")
+        }
+        var updated = booking
+        var decidedAt = now
+        if (result == BookingRescheduleStatus.ACCEPTED) {
+            requireActive(counterpart(booking, actor))
+            val sessions = proposedSessions(booking, proposal.proposedStart)
+            checkSchedule(booking.providerId, sessions, booking.id)
+            decidedAt = clock.instant()
+            if (proposal.at(decidedAt).status != BookingRescheduleStatus.PENDING) {
+                throw BookingRescheduleConflictException("The reschedule window has closed")
+            }
+            updated = bookings.save(booking.copy(scheduledStart = proposal.proposedStart, scheduledEnd = proposal.proposedEnd))
+            bookings.replaceAdditionalSessions(booking.id, sessions.drop(1))
+            history.save(BookingStatusHistory(UUID.randomUUID(), booking.id, booking.status, booking.status, accountId,
+                actor, decidedAt, "Booking rescheduled"))
+        }
+        reschedules.decide(proposal.id, result, decidedAt)
+        val label = result.name.lowercase()
+        notifyBooking(counterpart(booking, actor), booking.id, "BOOKING_RESCHEDULE_${result.name}", "Reschedule $label",
+            "The booking reschedule proposal was $label.")
+        return detailsForActor(updated, actor)
+    }
+
+    private fun lockForActor(accountId: UUID, bookingId: UUID, actor: BookingActorContext) =
+        when (actor) {
+            BookingActorContext.CUSTOMER -> lockedCustomerBooking(accountId, bookingId)
+            BookingActorContext.PROVIDER -> lockedProviderBooking(accountId, bookingId)
+            BookingActorContext.SYSTEM -> throw BookingNotOwnedException()
+        }
+
+    private fun counterpart(booking: Booking, actor: BookingActorContext) =
+        if (actor == BookingActorContext.CUSTOMER) booking.providerId else booking.customerId
+
+    private fun detailsForActor(booking: Booking, actor: BookingActorContext) =
+        details(booking).let { if (actor == BookingActorContext.PROVIDER) it.withProviderCard() else it }
+
+    private fun notifyBooking(recipient: UUID, booking: UUID, type: String, title: String, message: String) =
+        notifications.publish(PlatformNotification(recipient, type, title, message, "BOOKING", booking))
+
+    private fun canReschedule(booking: Booking, now: Instant) =
+        booking.status == BookingStatus.CONFIRMED && now.isBefore(booking.scheduledStart)
+
+    private fun proposedSessions(booking: Booking, start: Instant): List<BookingSession> =
+        weeklyBookingSessions(start, start.plus(Duration.between(booking.scheduledStart, booking.scheduledEnd)),
+            1 + bookings.findAdditionalSessions(booking.id).size)
+
+    private fun checkSchedule(providerId: UUID, sessions: List<BookingSession>, excluding: UUID? = null) {
+        val schedule = schedules.lock(providerId) ?: throw ProviderNotAvailableException()
+        if (!schedule.available || sessions.any { !withinDeclaredAvailability(schedule, it.scheduledStart, it.scheduledEnd) }) {
+            throw ProviderNotAvailableException()
+        }
+        if (sessions.any { bookings.existsBlockingConflict(providerId, it.scheduledStart, it.scheduledEnd, excluding) }) {
+            throw BookingScheduleConflictException()
+        }
     }
 
     @Transactional(readOnly = true)
@@ -203,17 +317,28 @@ class BookingService(
         }
         ensureAvailable(booking)
         val transition = booking.openReview()
+        if (transition.changed) reschedules.expirePending(booking.id, clock.instant())
         persistTransition(transition, actorId, context, "Support case $supportCaseId")
         val recipient = if (actorId == booking.customerId) booking.providerId else booking.customerId
         if (transition.changed) notifications.publish(PlatformNotification(recipient, "BOOKING_UNDER_REVIEW", "Booking under review",
             "A dispute moved this Booking under review.", "BOOKING", booking.id))
     }
 
-    private fun details(booking: Booking): BookingDetails {
+    private fun bookingPage(bookings: PageSlice<Booking>, actor: BookingActorContext, page: Int, size: Int): PageResponse<BookingDetails> {
+        val latest = reschedules.latestForBookings(bookings.items.map { it.id }.toSet())
+        return bookings.map { booking ->
+            details(booking, latest[booking.id]).let { if (actor == BookingActorContext.PROVIDER) it.withProviderCard() else it }
+        }.toPage(page, size)
+    }
+
+    private fun details(booking: Booking, proposal: BookingReschedule? = reschedules.latest(booking.id)): BookingDetails {
         ensureAvailable(booking)
+        val now = clock.instant()
+        val latest = proposal?.at(now)
         return BookingDetails(
             booking, selections.requestSnapshot(booking.requestId), identity.accountPhone(booking.customerId), history.findByBookingId(booking.id),
             listOf(BookingSession(booking.scheduledStart, booking.scheduledEnd)) + bookings.findAdditionalSessions(booking.id),
+            reschedule = latest, canProposeReschedule = canReschedule(booking, now) && latest?.status != BookingRescheduleStatus.PENDING,
         )
     }
 

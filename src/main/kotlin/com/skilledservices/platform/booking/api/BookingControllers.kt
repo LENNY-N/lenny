@@ -4,6 +4,8 @@ import com.skilledservices.platform.booking.application.*
 import com.skilledservices.platform.booking.domain.Booking
 import com.skilledservices.platform.booking.domain.BookingAction
 import com.skilledservices.platform.booking.domain.BookingActorContext
+import com.skilledservices.platform.booking.domain.BookingRescheduleDecision
+import com.skilledservices.platform.booking.domain.BookingRescheduleStatus
 import com.skilledservices.platform.booking.domain.BookingSession
 import com.skilledservices.platform.booking.domain.BookingStatus
 import com.skilledservices.platform.marketplace.api.LocalizedCategoryName
@@ -14,6 +16,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Size
+import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Max
 import org.springframework.security.access.prepost.PreAuthorize
@@ -43,6 +46,15 @@ data class ConfirmBookingRequest(
     val weeklyOccurrences: Int? = null,
 )
 data class CancelBookingRequest(@field:Size(max = 500) val reason: String? = null)
+data class ProviderCancelBookingRequest(@field:NotBlank @field:Size(max = 500) val reason: String)
+data class ProposeBookingRescheduleRequest(val scheduledStart: OffsetDateTime, @field:Size(max = 500) val reason: String? = null)
+data class RespondToBookingRescheduleRequest(val decision: BookingRescheduleDecision)
+data class BookingRescheduleResponse(
+    val id: UUID, val proposedBy: BookingActorContext, val status: BookingRescheduleStatus,
+    val scheduledStart: Instant, val scheduledEnd: Instant, val reason: String?,
+    val createdAt: Instant, val expiresAt: Instant, val decidedAt: Instant?,
+    val allowedDecisions: List<BookingRescheduleDecision>, val sessions: List<BookingSession>,
+)
 data class BookingStatusHistoryResponse(val fromStatus: String?, val toStatus: String, val actorContext: String, val occurredAt: Instant, val reason: String?)
 data class BookingCategoryResponse(val id: UUID, val name: LocalizedCategoryName)
 data class BookingActionResponse(
@@ -56,7 +68,9 @@ data class CustomerBookingResponse(val id: UUID, val requestId: UUID, val propos
     val status: String, val generalArea: String, val exactLocation: String?, val description: String, val confirmedAt: Instant,
     val startedAt: Instant?, val providerReportedCompleteAt: Instant?, val completedAt: Instant?, val cancelledAt: Instant?,
     val cancellationReason: String?, val statusHistory: List<BookingStatusHistoryResponse>, val locationUrl: String?,
-    val sessions: List<BookingSession>, val availableActions: List<BookingActionResponse>)
+    val sessions: List<BookingSession>, val availableActions: List<BookingActionResponse>,
+    val cancelledBy: BookingActorContext?, val reschedule: BookingRescheduleResponse?, val canProposeReschedule: Boolean,
+    val scheduledTimeZone: String)
 data class ProviderBookingResponse(val id: UUID, val requestId: UUID, val proposalId: UUID, val customerId: UUID,
     val scheduledStart: Instant, val scheduledEnd: Instant, val agreedPrice: BigDecimal, val currency: String,
     val status: String, val generalArea: String, val exactLocation: String?, val customerPhone: String?, val description: String, val confirmedAt: Instant,
@@ -64,7 +78,8 @@ data class ProviderBookingResponse(val id: UUID, val requestId: UUID, val propos
     val cancellationReason: String?, val statusHistory: List<BookingStatusHistoryResponse>,
     val title: String, val customerName: String?, val categoryId: UUID, val category: BookingCategoryResponse?,
     val parentCategory: BookingCategoryResponse?, val scheduledTimeZone: String, val scheduledLocalStart: LocalDateTime, val locationUrl: String?,
-    val sessions: List<BookingSession>, val availableActions: List<BookingActionResponse>)
+    val sessions: List<BookingSession>, val availableActions: List<BookingActionResponse>,
+    val cancelledBy: BookingActorContext?, val reschedule: BookingRescheduleResponse?, val canProposeReschedule: Boolean)
 
 @RestController
 @RequestMapping(CUSTOMER_API)
@@ -88,6 +103,18 @@ class CustomerBookingController(private val service: BookingService) {
         @AuthenticationPrincipal jwt: Jwt, @PathVariable bookingId: UUID,
         @Valid @RequestBody(required = false) request: CancelBookingRequest?,
     ) = service.cancelCustomer(jwt.accountId(), bookingId, CancelBookingCommand(request?.reason)).toCustomerResponse()
+
+    @PostMapping("/bookings/{bookingId}/reschedule")
+    @Operation(summary = "Propose a new start time for the booking and its recurring sessions")
+    fun proposeReschedule(@AuthenticationPrincipal jwt: Jwt, @PathVariable bookingId: UUID,
+        @Valid @RequestBody request: ProposeBookingRescheduleRequest) =
+        service.proposeReschedule(jwt.accountId(), bookingId, BookingActorContext.CUSTOMER, request.scheduledStart, request.reason).toCustomerResponse()
+
+    @PostMapping("/bookings/{bookingId}/reschedule/{rescheduleId}/respond")
+    @Operation(summary = "Accept or decline the other participant's proposal, or withdraw your own")
+    fun respondToReschedule(@AuthenticationPrincipal jwt: Jwt, @PathVariable bookingId: UUID,
+        @PathVariable rescheduleId: UUID, @RequestBody request: RespondToBookingRescheduleRequest) =
+        service.respondToReschedule(jwt.accountId(), bookingId, rescheduleId, BookingActorContext.CUSTOMER, request.decision).toCustomerResponse()
 }
 
 @RestController
@@ -108,13 +135,32 @@ class ProviderBookingController(private val service: BookingService) {
     @PostMapping(REPORT_COMPLETE_PATH)
     @Operation(summary = "Report service work complete for customer confirmation")
     fun reportComplete(@AuthenticationPrincipal jwt: Jwt, @PathVariable bookingId: UUID) = service.reportComplete(jwt.accountId(), bookingId).toProviderResponse()
+
+    @PostMapping("/{bookingId}/cancel")
+    @Operation(summary = "Cancel a confirmed booking as the assigned provider with a required reason")
+    fun cancel(@AuthenticationPrincipal jwt: Jwt, @PathVariable bookingId: UUID,
+        @Valid @RequestBody request: ProviderCancelBookingRequest) =
+        service.cancelProvider(jwt.accountId(), bookingId, request.reason).toProviderResponse()
+
+    @PostMapping("/{bookingId}/reschedule")
+    @Operation(summary = "Propose a new start time for the booking and its recurring sessions")
+    fun proposeReschedule(@AuthenticationPrincipal jwt: Jwt, @PathVariable bookingId: UUID,
+        @Valid @RequestBody request: ProposeBookingRescheduleRequest) =
+        service.proposeReschedule(jwt.accountId(), bookingId, BookingActorContext.PROVIDER, request.scheduledStart, request.reason).toProviderResponse()
+
+    @PostMapping("/{bookingId}/reschedule/{rescheduleId}/respond")
+    @Operation(summary = "Accept or decline the other participant's proposal, or withdraw your own")
+    fun respondToReschedule(@AuthenticationPrincipal jwt: Jwt, @PathVariable bookingId: UUID,
+        @PathVariable rescheduleId: UUID, @RequestBody request: RespondToBookingRescheduleRequest) =
+        service.respondToReschedule(jwt.accountId(), bookingId, rescheduleId, BookingActorContext.PROVIDER, request.decision).toProviderResponse()
 }
 
 private fun BookingDetails.toCustomerResponse() = CustomerBookingResponse(booking.id, booking.requestId, booking.proposalId, booking.providerId,
     booking.scheduledStart, booking.scheduledEnd, booking.agreedPrice, booking.currency, booking.status.name,
     request.generalArea, request.exactLocation, request.description, booking.confirmedAt, booking.startedAt,
     booking.providerReportedCompleteAt, booking.completedAt, booking.cancelledAt, booking.cancellationReason, history.map { it.toResponse() },
-    request.locationUrl, sessions, booking.availableActions(BookingActorContext.CUSTOMER))
+    request.locationUrl, sessions, booking.availableActions(BookingActorContext.CUSTOMER), booking.cancelledBy(),
+    rescheduleFor(BookingActorContext.CUSTOMER), canProposeReschedule, BookingService.ADDIS_ABABA.id)
 private fun BookingDetails.toProviderResponse() = ProviderBookingResponse(booking.id, booking.requestId, booking.proposalId, booking.customerId,
     booking.scheduledStart, booking.scheduledEnd, booking.agreedPrice, booking.currency, booking.status.name,
     request.generalArea, request.exactLocation, customerPhone, request.description, booking.confirmedAt, booking.startedAt,
@@ -122,7 +168,8 @@ private fun BookingDetails.toProviderResponse() = ProviderBookingResponse(bookin
     request.title, customerName, request.categoryId,
     category?.toBookingCategoryResponse(), parentCategory?.toBookingCategoryResponse(), BookingService.ADDIS_ABABA.id,
     LocalDateTime.ofInstant(booking.scheduledStart, BookingService.ADDIS_ABABA), request.locationUrl, sessions,
-    booking.availableActions(BookingActorContext.PROVIDER))
+    booking.availableActions(BookingActorContext.PROVIDER), booking.cancelledBy(),
+    rescheduleFor(BookingActorContext.PROVIDER), canProposeReschedule)
 
 private fun Booking.availableActions(actor: BookingActorContext) = BookingAction.availableFor(actor, status).map { action ->
     val path = when (action) {
@@ -130,9 +177,27 @@ private fun Booking.availableActions(actor: BookingActorContext) = BookingAction
         BookingAction.REPORT_COMPLETE -> PROVIDER_BOOKINGS_API + REPORT_COMPLETE_PATH
         BookingAction.CONFIRM_COMPLETION -> CUSTOMER_API + CONFIRM_COMPLETION_PATH
         BookingAction.CANCEL -> CUSTOMER_API + CANCEL_PATH
+        BookingAction.PROVIDER_CANCEL -> "$PROVIDER_BOOKINGS_API/{bookingId}/cancel"
     }
     BookingActionResponse(action, "POST", path.replace("{bookingId}", id.toString()), action.targetStatus)
 }
+private fun Booking.cancelledBy(): BookingActorContext? = when (cancellationActorId) {
+    customerId -> BookingActorContext.CUSTOMER
+    providerId -> BookingActorContext.PROVIDER
+    else -> null
+}
+
+private fun BookingDetails.rescheduleFor(actor: BookingActorContext) = reschedule?.let { proposal ->
+    val decisions = when {
+        proposal.status != BookingRescheduleStatus.PENDING -> emptyList()
+        actor == proposal.proposedBy -> listOf(BookingRescheduleDecision.WITHDRAW)
+        else -> listOf(BookingRescheduleDecision.ACCEPT, BookingRescheduleDecision.DECLINE)
+    }
+    BookingRescheduleResponse(proposal.id, proposal.proposedBy, proposal.status, proposal.proposedStart, proposal.proposedEnd,
+        proposal.reason, proposal.createdAt, proposal.expiresAt, proposal.decidedAt, decisions,
+        weeklyBookingSessions(proposal.proposedStart, proposal.proposedEnd, sessions.size))
+}
+
 private fun ServiceCategory.toBookingCategoryResponse() = BookingCategoryResponse(id, LocalizedCategoryName(nameEn, nameAm))
 private fun com.skilledservices.platform.booking.domain.BookingStatusHistory.toResponse() = BookingStatusHistoryResponse(
     fromStatus?.name, toStatus.name, actorContext.name, occurredAt, reason)

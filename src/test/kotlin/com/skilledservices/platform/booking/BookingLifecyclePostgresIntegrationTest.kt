@@ -147,7 +147,7 @@ class BookingLifecyclePostgresIntegrationTest {
     private fun actionPath(account: UUID, path: String, action: String, target: String): String {
         val body = mockMvc.get(path) { bearer(access(account)) }.andExpect {
             status { isOk() }
-            jsonPath("$.availableActions.length()") { value(1) }
+            jsonPath("$.availableActions.length()") { value(if (action == "START") 2 else 1) }
             jsonPath("$.availableActions[0].action") { value(action) }
             jsonPath("$.availableActions[0].method") { value("POST") }
             jsonPath("$.availableActions[0].targetStatus") { value(target) }
@@ -269,15 +269,168 @@ class BookingLifecyclePostgresIntegrationTest {
         jsonPath("$.detail") { value("Booking no longer available") }
     }
 
-    private data class Fixture(val admin: UUID, val category: UUID, val customer: UUID, val provider: UUID, val booking: UUID,
-        val date: LocalDate, val startHour: Int, val endHour: Int)
+    @Test
+    fun `rescheduling reserves every new session only after counterpart acceptance and rechecks conflicts`() {
+        val f = fixture(9, 10)
+        val customerPath = "/api/v1/customers/me/bookings/${f.booking}"
+        val providerPath = "/api/v1/providers/me/bookings/${f.booking}"
+        val oldStart = f.date.atTime(9, 0).atZone(ADDIS).toOffsetDateTime()
+        val newStart = oldStart.plusMinutes(30)
+        val oldRecurring = oldStart.plusWeeks(1)
+        jdbc.update("insert into booking_sessions(booking_id, scheduled_start, scheduled_end) values (?,?,?)",
+            f.booking, oldRecurring, oldRecurring.plusHours(1))
+        val proposed = mockMvc.post("$customerPath/reschedule") {
+            bearer(access(f.customer)); contentType = MediaType.APPLICATION_JSON
+            content = """{"scheduledStart":"$newStart","reason":"Change of plans"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.scheduledStart") { value(oldStart.toInstant().toString()) }
+            jsonPath("$.canProposeReschedule") { value(false) }
+            jsonPath("$.reschedule.status") { value("PENDING") }
+            jsonPath("$.reschedule.allowedDecisions[0]") { value("WITHDRAW") }
+            jsonPath("$.reschedule.expiresAt") { exists() }
+        }.andReturn().response.contentAsString
+        val id = JsonPath.read<String>(proposed, "$.reschedule.id")
+        mockMvc.get(providerPath) { bearer(access(f.provider)) }.andExpect {
+            jsonPath("$.reschedule.allowedDecisions.length()") { value(2) }
+            jsonPath("$.reschedule.scheduledEnd") { value(newStart.plusHours(1).toInstant().toString()) }
+            jsonPath("$.reschedule.sessions[1].scheduledStart") { value(newStart.plusWeeks(1).toInstant().toString()) }
+        }
+        respond(customerPath, id, f.customer, "ACCEPT").andExpect { status { isForbidden() } }
+        val unrelated = account(AccountRole.SERVICE_PROVIDER, f.admin, approved = true)
+        respond(providerPath, id, unrelated, "ACCEPT").andExpect { status { isForbidden() } }
 
-    private fun fixture(startHour: Int, endHour: Int): Fixture {
-        val admin = rawAccount(AccountRole.ADMIN)
-        val category = UUID.randomUUID()
-        jdbc.update("insert into service_categories(id,name_en,name_am,active,created_at,updated_at) values (?,?,?,true,now(),now())", category, "Lifecycle-$category", "ሙያ")
+        val other = fixture(11, 12, f)
+        jdbc.update("update bookings set scheduled_start=?, scheduled_end=? where id=?",
+            newStart.plusWeeks(1), newStart.plusWeeks(1).plusHours(1), other.booking)
+        respond(providerPath, id, f.provider, "ACCEPT").andExpect {
+            status { isConflict() }; jsonPath("$.code") { value("BOOKING_SCHEDULE_CONFLICT") }
+        }
+        mockMvc.get(customerPath) { bearer(access(f.customer)) }.andExpect {
+            jsonPath("$.scheduledStart") { value(oldStart.toInstant().toString()) }
+            jsonPath("$.reschedule.status") { value("PENDING") }
+        }
+        cancel(other).andExpect { status { isOk() } }
+        respond(providerPath, id, f.provider, "ACCEPT").andExpect {
+            status { isOk() }
+            jsonPath("$.scheduledStart") { value(newStart.toInstant().toString()) }
+            jsonPath("$.sessions[1].scheduledStart") { value(newStart.plusWeeks(1).toInstant().toString()) }
+            jsonPath("$.reschedule.status") { value("ACCEPTED") }
+            jsonPath("$.reschedule.allowedDecisions.length()") { value(0) }
+        }
+        respond(providerPath, id, f.provider, "ACCEPT").andExpect { status { isOk() } }
+        assertEquals(2L, historyCount(f.booking))
+        assertEquals(1L, notificationCount(f.customer, f.booking, "BOOKING_RESCHEDULE_ACCEPTED"))
+        assertEquals(1L, notificationCount(f.provider, f.booking, "BOOKING_RESCHEDULE_PROPOSED"))
+    }
+
+    @Test
+    fun `provider cancellation requires a reason notifies the customer and invalidates pending proposals`() {
+        val f = fixture(9, 10)
+        val path = "/api/v1/providers/me/bookings/${f.booking}"
+        val customerPath = "/api/v1/customers/me/bookings/${f.booking}"
+        val start = f.date.atTime(11, 0).atZone(ADDIS).toOffsetDateTime()
+        val proposed = mockMvc.post("$path/reschedule") {
+            bearer(access(f.provider)); contentType = MediaType.APPLICATION_JSON
+            content = """{"scheduledStart":"$start"}"""
+        }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+        val id = JsonPath.read<String>(proposed, "$.reschedule.id")
+        respond(customerPath, id, f.customer, "DECLINE").andExpect {
+            status { isOk() }; jsonPath("$.reschedule.status") { value("DECLINED") }
+        }
+        mockMvc.post("$path/reschedule") {
+            bearer(access(f.provider)); contentType = MediaType.APPLICATION_JSON
+            content = """{"scheduledStart":"$start","reason":"Provider note"}"""
+        }.andExpect { status { isOk() } }
+        mockMvc.post("$path/cancel") {
+            bearer(access(f.provider)); contentType = MediaType.APPLICATION_JSON; content = """{"reason":" "}"""
+        }.andExpect { status { isBadRequest() } }
+        val unrelated = account(AccountRole.SERVICE_PROVIDER, f.admin, approved = true)
+        mockMvc.post("$path/cancel") {
+            bearer(access(unrelated)); contentType = MediaType.APPLICATION_JSON; content = """{"reason":"Unavailable"}"""
+        }.andExpect { status { isForbidden() } }
+        repeat(2) {
+            mockMvc.post("$path/cancel") {
+                bearer(access(f.provider)); contentType = MediaType.APPLICATION_JSON; content = """{"reason":"Unavailable"}"""
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("CANCELLED") }
+                jsonPath("$.cancelledBy") { value("PROVIDER") }
+                jsonPath("$.cancellationReason") { value("Unavailable") }
+                jsonPath("$.reschedule.status") { value("EXPIRED") }
+            }
+        }
+        mockMvc.get(customerPath) { bearer(access(f.customer)) }.andExpect {
+            jsonPath("$.statusHistory[1].actorContext") { value("PROVIDER") }
+        }
+        assertEquals(1L, notificationCount(f.customer, f.booking, "BOOKING_CANCELLED"))
+        discovery(f).andExpect { status { isOk() }; jsonPath("$.totalItems") { value(1) } }
+    }
+
+    @Test
+    fun `discovery returns reliable booking and invitation statistics with sample sizes`() {
+        val f = fixture(9, 10)
+        fun providerCard() = mockMvc.get("/api/v1/providers?categoryId=${f.category}")
+        providerCard().andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].reliability.completedBookings") { value(0) }
+            jsonPath("$.items[0].reliability.completionRate") { doesNotExist() }
+        }
+        val completed = listOf(f) + List(3) { fixture(9, 10, f) }
+        completed.forEach { booking ->
+            start(booking).andExpect { status { isOk() } }
+            mockMvc.post("/api/v1/providers/me/bookings/${booking.booking}/report-complete") { bearer(access(f.provider)) }
+                .andExpect { status { isOk() } }
+            complete(booking).andExpect { status { isOk() } }
+        }
+        val providerCancelled = fixture(10, 11, f)
+        mockMvc.post("/api/v1/providers/me/bookings/${providerCancelled.booking}/cancel") {
+            bearer(access(f.provider)); contentType = MediaType.APPLICATION_JSON; content = """{"reason":"Unavailable"}"""
+        }.andExpect { status { isOk() } }
+        cancel(fixture(11, 12, f)).andExpect { status { isOk() } }
+
+        val sampleStart = Instant.now().minusSeconds(3600).atOffset(ZoneOffset.UTC)
+        completed.zip(listOf(60L, 180L, 900L, null)).forEach { (booking, delay) ->
+            val invitation = UUID.randomUUID()
+            jdbc.update("insert into invitations(id, request_id, provider_id, status, created_at, updated_at) values (?,?,?,'UNAVAILABLE',?,now())",
+                invitation, booking.request, f.provider, sampleStart)
+            if (delay != null) jdbc.update("""
+                insert into marketplace_activity_events(id,aggregate_type,aggregate_id,event_type,actor_id,occurred_at)
+                values (?,'INVITATION',?,'INVITATION_ACCEPTED',?,?)
+                """.trimIndent(), UUID.randomUUID(), invitation, f.provider, sampleStart.plusSeconds(delay))
+        }
+        providerCard().andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].reliability.completedBookings") { value(4) }
+            jsonPath("$.items[0].reliability.eligibleConcludedBookings") { value(5) }
+            jsonPath("$.items[0].reliability.completionRate") { value(0.8) }
+            jsonPath("$.items[0].reliability.invitationResponseSampleSize") { value(3) }
+            jsonPath("$.items[0].reliability.typicalInvitationResponseSeconds") { value(180) }
+            jsonPath("$.items[0].reliability.invitationResponseWindowDays") { value(90) }
+        }
+        mockMvc.get("/api/v1/providers/${f.provider}").andExpect {
+            jsonPath("$.reliability.completedBookings") { value(4) }
+        }
+    }
+
+    private fun respond(path: String, id: String, account: UUID, decision: String) =
+        mockMvc.post("$path/reschedule/$id/respond") {
+            bearer(access(account)); contentType = MediaType.APPLICATION_JSON; content = """{"decision":"$decision"}"""
+        }
+
+    private fun notificationCount(recipient: UUID, booking: UUID, type: String) =
+        jdbc.queryForObject("select count(*) from notifications where recipient_account_id=? and related_entity_id=? and notification_type=?",
+            Long::class.java, recipient, booking, type)
+
+    private data class Fixture(val admin: UUID, val category: UUID, val customer: UUID, val provider: UUID, val booking: UUID,
+        val date: LocalDate, val startHour: Int, val endHour: Int, val request: UUID)
+
+    private fun fixture(startHour: Int, endHour: Int, existing: Fixture? = null): Fixture {
+        val admin = existing?.admin ?: rawAccount(AccountRole.ADMIN)
+        val category = existing?.category ?: UUID.randomUUID()
+        if (existing == null) jdbc.update("insert into service_categories(id,name_en,name_am,active,created_at,updated_at) values (?,?,?,true,now(),now())", category, "Lifecycle-$category", "ሙያ")
         val customer = account(AccountRole.CUSTOMER, admin, approved = true)
-        val provider = provider(admin, category)
+        val provider = existing?.provider ?: provider(admin, category)
         val request = UUID.randomUUID()
         val proposal = UUID.randomUUID()
         val booking = UUID.randomUUID()
@@ -290,7 +443,7 @@ class BookingLifecyclePostgresIntegrationTest {
         jdbc.update("insert into bookings(id,request_id,proposal_id,customer_id,provider_id,scheduled_start,scheduled_end,agreed_price,currency,status,confirmed_at) values (?,?,?,?,?,?,?,950.00,'ETB','CONFIRMED',now())",
             booking, request, proposal, customer, provider, start, end)
         jdbc.update("insert into booking_status_history(id,booking_id,from_status,to_status,actor_account_id,actor_context,occurred_at) values (?,?,null,'CONFIRMED',?,'CUSTOMER',now())", UUID.randomUUID(), booking, customer)
-        return Fixture(admin, category, customer, provider, booking, date, startHour, endHour)
+        return Fixture(admin, category, customer, provider, booking, date, startHour, endHour, request)
     }
 
     private fun provider(admin: UUID, category: UUID): UUID {

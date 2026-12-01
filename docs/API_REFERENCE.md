@@ -184,6 +184,13 @@ Validation failures use the standard ProblemDetail response. Expect `400 INVALID
 | `GET /api/v1/providers/{providerId}` | Public | Public provider projection, categories and availability summary. | 404 when provider is not marketplace-public. |
 | `GET /api/v1/providers/compare?ids=...` | Public | Compare 2–5 approved providers without ranking. | 400 invalid count; 404 any non-public provider. |
 
+Discovery, comparison, and public detail include a `reliability` object.
+`completedBookings` and `eligibleConcludedBookings` are lifetime counts.
+The eligible sample includes completed bookings and provider-initiated cancellations.
+`completionRate` is a fraction from 0 to 1 and appears once five eligible bookings have concluded.
+`typicalInvitationResponseSeconds` is the median time to an explicit accept or decline for invitations created in the last 90 days.
+It appears after three responses. The response also includes `invitationResponseSampleSize` and `invitationResponseWindowDays`.
+
 ## Customer requests and attachments
 
 | Method and path | Auth | Purpose and principal fields | Important state/errors |
@@ -249,7 +256,25 @@ Successful verified callbacks atomically mark payment paid and publish the job `
 | --- | --- | --- | --- |
 | `POST /api/v1/customers/me/proposals/{proposalId}/accept` | C | Supply offset-aware `scheduledStart` to accept the proposal and confirm the booking. The scheduling window defaults to one hour if `scheduledEnd` is omitted. | Rechecks ownership, account and marketplace eligibility, category relationship, weekly availability, and conflicts. Errors include `PROPOSAL_NOT_ACCEPTABLE`, `REQUEST_ALREADY_HAS_BOOKING`, `BOOKING_SCHEDULE_INVALID`, `PROVIDER_NOT_AVAILABLE`, and `BOOKING_SCHEDULE_CONFLICT`. |
 | `GET /api/v1/customers/me/bookings` | C | Page through caller-owned Bookings, newest confirmation first; optional `status` filter. | `page` is zero-based; `size` is 1–100. Completed/cancelled history is retained. |
-| `GET /api/v1/customers/me/bookings/{bookingId}` | C | Retrieve the caller's customer Booking projection. | 404 absent; 403 `BOOKING_NOT_OWNED` for another customer. |
+| `GET /api/v1/customers/me/bookings/{bookingId}` | C | Retrieve the caller's customer Booking projection. | 404 absent; 403 for an unrelated account; 410 when a participant deleted their account. |
+
+Both booking response types include `canProposeReschedule`, the latest
+`reschedule` (when one exists), and `cancelledBy` (when cancelled).
+Use either customer or provider booking path as the base for the routes below.
+
+| Method and suffix | Purpose |
+| --- | --- |
+| `POST /{bookingId}/reschedule` | Either participant proposes `scheduledStart` (ISO-8601 with offset) and optional `reason`. |
+| `POST /{bookingId}/reschedule/{rescheduleId}/respond` | Send `{"decision":"ACCEPT"}`, `DECLINE`, or `WITHDRAW`. The other participant may accept or decline, and the proposer may withdraw. |
+| `POST /{bookingId}/cancel` | The provider sends a required `reason` up to 500 characters. The existing customer cancellation remains available. |
+
+The response includes the proposed start/end, proposer role, timestamps, status, and
+`allowedDecisions`. Rescheduling applies to confirmed bookings before their scheduled
+start. It keeps the same duration and number of weekly sessions. The existing
+reservation remains in effect until the other participant accepts and availability
+is rechecked. A proposal expires after 48 hours or at either the old or proposed
+start time, whichever comes first. Provider cancellation applies to confirmed
+bookings only and notifies the customer through the in-app notification system.
 | `GET /api/v1/providers/me/bookings` | P | Page through Bookings assigned to the caller; optional `status` filter. | Only the selected provider has rows. Later eligibility changes do not erase confirmed history. |
 | `GET /api/v1/providers/me/bookings/{bookingId}` | P | Selected-provider projection including exact location and customer phone. | Losing/unrelated providers receive 403 `BOOKING_NOT_OWNED`. |
 

@@ -12,7 +12,8 @@ enum class BookingAction(val actor: BookingActorContext, val fromStatus: Booking
     START(BookingActorContext.PROVIDER, BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS),
     REPORT_COMPLETE(BookingActorContext.PROVIDER, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETION_PENDING),
     CONFIRM_COMPLETION(BookingActorContext.CUSTOMER, BookingStatus.COMPLETION_PENDING, BookingStatus.COMPLETED),
-    CANCEL(BookingActorContext.CUSTOMER, BookingStatus.CONFIRMED, BookingStatus.CANCELLED);
+    CANCEL(BookingActorContext.CUSTOMER, BookingStatus.CONFIRMED, BookingStatus.CANCELLED),
+    PROVIDER_CANCEL(BookingActorContext.PROVIDER, BookingStatus.CONFIRMED, BookingStatus.CANCELLED);
 
     companion object {
         fun availableFor(actor: BookingActorContext, status: BookingStatus): List<BookingAction> =
@@ -47,7 +48,7 @@ data class Booking(
 
     fun confirmCompletion(now: Instant) = transition(BookingAction.CONFIRM_COMPLETION) { copy(status = it, completedAt = now) }
 
-    fun cancel(actorId: UUID, reason: String?, now: Instant) = transition(BookingAction.CANCEL) {
+    fun cancel(actorId: UUID, reason: String?, now: Instant, action: BookingAction = BookingAction.CANCEL) = transition(action) {
         copy(status = it, cancelledAt = now, cancellationActorId = actorId, cancellationReason = reason)
     }
 
@@ -85,6 +86,7 @@ data class BookingSession(val scheduledStart: Instant, val scheduledEnd: Instant
 interface BookingStore {
     fun save(booking: Booking): Booking
     fun saveAdditionalSessions(bookingId: UUID, sessions: List<BookingSession>)
+    fun replaceAdditionalSessions(bookingId: UUID, sessions: List<BookingSession>)
     fun findAdditionalSessions(bookingId: UUID): List<BookingSession>
     fun findById(id: UUID): Booking?
     fun findByIdForUpdate(id: UUID): Booking?
@@ -93,7 +95,7 @@ interface BookingStore {
     fun findByCustomerId(customerId: UUID, status: BookingStatus?, page: Int, size: Int): PageSlice<Booking>
     fun findByProviderId(providerId: UUID, status: BookingStatus?, page: Int, size: Int): PageSlice<Booking>
     fun findCurrentByProviderId(providerId: UUID, statuses: Set<BookingStatus>, page: Int, size: Int): PageSlice<Booking>
-    fun existsBlockingConflict(providerId: UUID, start: Instant, end: Instant): Boolean
+    fun existsBlockingConflict(providerId: UUID, start: Instant, end: Instant, excludingBookingId: UUID? = null): Boolean
 }
 
 interface BookingStatusHistoryStore {
@@ -141,4 +143,5 @@ class BookingNotOwnedException : BookingException("BOOKING_NOT_OWNED", "Booking 
 class BookingInvalidTransitionException(from: BookingStatus, to: BookingStatus) :
     BookingException("BOOKING_INVALID_TRANSITION", "Booking cannot transition from $from to $to")
 class BookingActorInactiveException : BookingException("BOOKING_ACTOR_INACTIVE", "The account cannot perform Booking lifecycle actions")
-class BookingCancellationReasonInvalidException : BookingException("BOOKING_CANCELLATION_REASON_INVALID", "Cancellation reason must contain at most 500 characters")
+class BookingCancellationReasonInvalidException(message: String = "Cancellation reason must contain at most 500 characters") :
+    BookingException("BOOKING_CANCELLATION_REASON_INVALID", message)
