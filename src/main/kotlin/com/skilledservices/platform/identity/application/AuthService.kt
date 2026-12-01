@@ -11,6 +11,7 @@ import com.skilledservices.platform.identity.domain.InvalidRefreshTokenException
 import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.identity.domain.PasswordHashPort
 import com.skilledservices.platform.identity.domain.PasswordPolicy
+import com.skilledservices.platform.identity.domain.MarketplaceModeContactReadOnlyException
 import com.skilledservices.platform.identity.domain.RefreshSession
 import com.skilledservices.platform.identity.domain.RefreshSessionStore
 import com.skilledservices.platform.identity.domain.SessionPolicy
@@ -129,8 +130,11 @@ class AuthService(
 
     @Transactional
     fun linkGoogle(accountId: UUID, idToken: String): GoogleLinkResult {
-        val account = accountStore.findById(accountId) ?: throw AccountNotFoundException()
+        val account = accountStore.findByIdForUpdate(accountId) ?: throw AccountNotFoundException()
         ensureActive(account)
+        if (account.marketplaceMode == AccountRole.CUSTOMER && account.email == null) {
+            throw MarketplaceModeContactReadOnlyException()
+        }
         val verified = googleIdentityVerifier.verifyIdToken(idToken)
         val verifiedEmail = normalizeEmail(verified.email)
         if (account.email != null && !account.email.equals(verifiedEmail, ignoreCase = true)) {
@@ -246,7 +250,7 @@ class AuthService(
         return createAuthenticatedSession(account, context)
     }
 
-    private fun createAuthenticatedSession(account: Account, context: ClientContext): AuthResult {
+    internal fun createAuthenticatedSession(account: Account, context: ClientContext): AuthResult {
         val now = clock.instant()
         val sessionId = UUID.randomUUID()
         val rawRefreshToken = "$sessionId.${randomSecret()}"

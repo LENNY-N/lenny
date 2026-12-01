@@ -57,4 +57,8 @@ class AccountEntity(
 
     @Column(name = "updated_at", nullable = false)
     var updatedAt: Instant,
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "marketplace_mode", length = 32)
+    var marketplaceMode: AccountRole? = null,
 )

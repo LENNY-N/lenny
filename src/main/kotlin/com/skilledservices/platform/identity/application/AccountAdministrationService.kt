@@ -18,7 +18,7 @@ class AccountAdministrationService(
     @Transactional
     fun changeStatus(adminId: UUID, accountId: UUID, status: AccountStatus): Account {
         if (adminId == accountId) throw AccountStatusChangeInvalidException("Administrators cannot change their own status through this operation")
-        val account = accounts.findById(accountId) ?: throw AccountNotFoundException()
+        val account = accounts.findByIdForUpdate(accountId) ?: throw AccountNotFoundException()
         if (account.status == status) return account
         val now = clock.instant()
         sessions.revokeAllForAccount(accountId, now)

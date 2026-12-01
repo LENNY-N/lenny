@@ -50,7 +50,9 @@ class ProviderWorkPhotoController(
         @PathVariable providerId: UUID,
         @PathVariable photoId: UUID,
     ): ResponseEntity<ByteArray> {
-        if (jwt?.accountId() != providerId) discovery.get(providerId)
+        val ownerPreview = jwt != null && jwt.accountId() == providerId &&
+            "SERVICE_PROVIDER" in jwt.getClaimAsStringList("roles").orEmpty()
+        if (!ownerPreview) discovery.get(providerId, jwt?.accountId())
         return profilePhotoResponse(work.download(providerId, photoId), publicCache = false)
     }
 }

@@ -43,3 +43,23 @@ class AccountDeletionForbiddenException : IdentityException(
     "Only active customer and service provider accounts can use self-service deletion",
     "identity.account_deletion_forbidden",
 )
+
+class MarketplaceModeForbiddenException : IdentityException(
+    "Only accounts registered as providers can switch marketplace modes",
+    "identity.marketplace_mode_forbidden",
+)
+
+class MarketplaceModeInvalidException : IdentityException(
+    "Choose CUSTOMER or SERVICE_PROVIDER",
+    "identity.marketplace_mode_invalid",
+)
+
+class MarketplaceModeSessionExpiredException : IdentityException(
+    "Sign in again using the current marketplace mode",
+    "identity.marketplace_mode_session_expired",
+)
+
+class MarketplaceModeContactReadOnlyException : IdentityException(
+    "Switch to provider mode to change shared account contact details",
+    "identity.marketplace_mode_contact_read_only",
+)

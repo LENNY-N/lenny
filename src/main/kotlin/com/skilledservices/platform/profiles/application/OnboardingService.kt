@@ -77,7 +77,7 @@ class OnboardingService(
         val accountStatus = identityAccountQuery.accountStatus(accountId) ?: throw ProfileRoleRequiredException()
         val contact = identityAccountQuery.accountContact(accountId) ?: throw ProfileRoleRequiredException()
         val profile = customerProfileStore.findByAccountId(accountId)
-        val verification = verificationStore.findByAccountIdAndSubjectType(accountId, MarketplaceSubjectType.CUSTOMER)
+        val verification = verificationStore.customerVerification(accountId)
             ?: throw com.skilledservices.platform.profiles.domain.VerificationNotFoundException()
         val requirements = CustomerSetupRequirements(
             fullNameProvided = !profile?.fullName.isNullOrBlank(),

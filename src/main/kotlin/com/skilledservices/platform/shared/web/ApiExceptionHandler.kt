@@ -95,7 +95,8 @@ class ApiExceptionHandler {
     fun identity(exception: IdentityException, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
         val status = when (exception) {
             is DuplicateContactException -> HttpStatus.CONFLICT
-            is AccountDeletionForbiddenException -> HttpStatus.FORBIDDEN
+            is AccountDeletionForbiddenException, is MarketplaceModeForbiddenException,
+            is MarketplaceModeContactReadOnlyException -> HttpStatus.FORBIDDEN
             is GoogleAuthUnavailableException -> HttpStatus.SERVICE_UNAVAILABLE
             is EmailVerificationDeliveryUnavailableException -> HttpStatus.BAD_GATEWAY
             is EmailVerificationRateLimitException, is PasswordOtpBusyException -> HttpStatus.TOO_MANY_REQUESTS
@@ -103,11 +104,12 @@ class ApiExceptionHandler {
             is EmailVerificationUsedException -> HttpStatus.CONFLICT
             is GoogleAccountLinkRequiredException, is GoogleIdentityAlreadyLinkedException -> HttpStatus.CONFLICT
             is GoogleRegistrationRoleRequiredException, is GoogleIdentityEmailMismatchException,
-            is AccountStatusChangeInvalidException, is ContactEmailMismatchException -> HttpStatus.BAD_REQUEST
+            is AccountStatusChangeInvalidException, is ContactEmailMismatchException,
+            is MarketplaceModeInvalidException -> HttpStatus.BAD_REQUEST
             is GoogleTokenInvalidException, is GoogleTokenExpiredException, is GoogleAudienceInvalidException,
             is GoogleEmailNotVerifiedException -> HttpStatus.UNAUTHORIZED
             is InvalidCredentialsException, is InvalidRefreshTokenException, is InactiveAccountException,
-            is EmailNotVerifiedException -> HttpStatus.UNAUTHORIZED
+            is EmailNotVerifiedException, is MarketplaceModeSessionExpiredException -> HttpStatus.UNAUTHORIZED
             is EmailVerificationInvalidException, is PasswordOtpInvalidException, is PasswordOtpInputException,
             is PasswordPolicyException -> HttpStatus.BAD_REQUEST
             else -> HttpStatus.NOT_FOUND
@@ -201,6 +203,7 @@ class ApiExceptionHandler {
     @ExceptionHandler(CommunicationException::class)
     fun communication(exception: CommunicationException, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
         val status = when (exception) {
+            is SelfInteractionException -> HttpStatus.FORBIDDEN
             is ConversationNotFoundException, is ReportNotFoundException, is SupportCaseNotFoundException,
             is NotificationNotFoundException, is BlockNotFoundException -> HttpStatus.NOT_FOUND
             is ConversationAccessDeniedException, is SupportCaseAccessDeniedException,

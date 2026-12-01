@@ -195,6 +195,7 @@ class BlockingService(
 ) : MarketplaceInteractionPolicy {
     @Transactional(readOnly = true)
     override fun requireAllowed(firstAccountId: UUID, secondAccountId: UUID) {
+        if (firstAccountId == secondAccountId) throw SelfInteractionException()
         if (blocks.existsEitherDirection(firstAccountId, secondAccountId)) throw InteractionBlockedException()
     }
 

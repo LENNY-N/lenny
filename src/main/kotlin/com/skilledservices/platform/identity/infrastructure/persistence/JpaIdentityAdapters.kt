@@ -71,6 +71,7 @@ private fun AccountEntity.toDomain() = Account(
     credentialVersion = credentialVersion,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    marketplaceMode = marketplaceMode,
 )
 
 private fun Account.toEntity() = AccountEntity(
@@ -86,6 +87,7 @@ private fun Account.toEntity() = AccountEntity(
     credentialVersion = credentialVersion,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    marketplaceMode = marketplaceMode,
 )
 
 private fun ExternalIdentityEntity.toDomain() = ExternalIdentity(id, accountId, provider, providerSubject, verifiedEmail, createdAt, lastLoginAt)

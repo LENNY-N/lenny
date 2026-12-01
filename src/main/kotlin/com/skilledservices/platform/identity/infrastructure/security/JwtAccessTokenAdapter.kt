@@ -25,7 +25,7 @@ class JwtAccessTokenAdapter(
             .issuedAt(issuedAt)
             .expiresAt(expiresAt)
             .claim("sid", sessionId.toString())
-            .claim("roles", account.roles.map { it.name }.sorted())
+            .claim("roles", account.activeRoles.map { it.name }.sorted())
             .claim("accountStatus", account.status.name)
             .claim("credentialVersion", account.credentialVersion)
             .build()

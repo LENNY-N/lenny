@@ -157,7 +157,7 @@ class ProviderDiscoveryService(
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
-    fun search(filter: ProviderDiscoveryFilter): PageResponse<PublicProvider> {
+    fun search(filter: ProviderDiscoveryFilter, excludedProviderId: UUID? = null): PageResponse<PublicProvider> {
         if (filter.page < 0 || filter.size !in 1..100) throw CategoryInvalidException("page must be non-negative and size must be between 1 and 100")
         if (filter.minExperience != null && filter.minExperience !in 0..80) throw CategoryInvalidException("minExperience must be between 0 and 80")
         if (filter.minRating != null && filter.minRating !in 1.0..5.0) throw CategoryInvalidException("minRating must be between 1 and 5")
@@ -166,7 +166,7 @@ class ProviderDiscoveryService(
         if (recommend) validateRecommendation(filter)
         val allowedCategories = filter.categoryId?.let(::categoryAndChildren)
         val search = TextSearch(filter.query)
-        val allProfiles = profiles.findAll()
+        val allProfiles = profiles.findAll().filterNot { it.providerId == excludedProviderId }
         val providerIds = allProfiles.map { it.providerId }.toSet()
         val activeAccounts = identity.accountStatuses(providerIds).filterValues { it == AccountStatus.ACTIVE }.keys
         val eligibleProviders = eligibility.eligibleProviderIds(providerIds)
@@ -207,7 +207,10 @@ class ProviderDiscoveryService(
     }
 
     @Transactional(readOnly = true)
-    fun get(providerId: UUID): PublicProvider = withReliability(listOf(getPublicProvider(providerId))).single()
+    fun get(providerId: UUID, excludedProviderId: UUID? = null): PublicProvider {
+        if (providerId == excludedProviderId) throw ProviderNotPublicException()
+        return withReliability(listOf(getPublicProvider(providerId))).single()
+    }
 
     private fun getPublicProvider(providerId: UUID): PublicProvider = profiles.findByProviderId(providerId)
         ?.let { publicProvider(it, ratings.aggregates(setOf(providerId))[providerId]) } ?: throw ProviderNotPublicException()
@@ -217,8 +220,9 @@ class ProviderDiscoveryService(
         profiles.findByProviderId(providerId)?.let { publicProvider(it, null) } != null
 
     @Transactional(readOnly = true)
-    fun compare(ids: List<UUID>): List<PublicProvider> {
+    fun compare(ids: List<UUID>, excludedProviderId: UUID? = null): List<PublicProvider> {
         if (ids.distinct().size !in 2..5) throw CategoryInvalidException("Comparison requires 2 to 5 distinct provider IDs")
+        if (excludedProviderId in ids) throw ProviderNotPublicException()
         return withReliability(ids.distinct().map(::getPublicProvider))
     }
 

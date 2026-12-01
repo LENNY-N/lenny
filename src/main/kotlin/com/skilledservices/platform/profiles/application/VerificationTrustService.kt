@@ -112,14 +112,21 @@ class VerificationTrustService(
     )
 
     @Transactional(readOnly = true)
-    override fun findByAccountId(accountId: UUID): List<MarketplaceVerification> = verificationStore.findByAccountId(accountId)
+    override fun findByAccountId(accountId: UUID): List<MarketplaceVerification> {
+        val entries = verificationStore.findByAccountId(accountId)
+        return entries.map { verification ->
+            verification.withProviderApproval { entries.find { it.subjectType == MarketplaceSubjectType.PROVIDER } }
+        }
+    }
 
     @Transactional(readOnly = true)
     fun getForCurrent(accountId: UUID, subjectType: MarketplaceSubjectType): VerificationDetailsResult {
         requireSubjectRole(accountId, subjectType)
         val verification = verificationStore.findByAccountIdAndSubjectType(accountId, subjectType)
             ?: throw VerificationNotFoundException()
-        return details(verification)
+        return details(verification.withProviderApproval {
+            verificationStore.findByAccountIdAndSubjectType(accountId, MarketplaceSubjectType.PROVIDER)
+        })
     }
 
     fun submit(accountId: UUID, subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>): VerificationDetailsResult {
@@ -128,7 +135,9 @@ class VerificationTrustService(
         validateUploadMetadata(subjectType, uploads, maxBytes)
         val existing = verificationStore.findByAccountIdAndSubjectType(accountId, subjectType)
             ?: throw VerificationNotFoundException()
-        requireSubmittable(existing)
+        requireSubmittable(existing.withProviderApproval {
+            verificationStore.findByAccountIdAndSubjectType(accountId, MarketplaceSubjectType.PROVIDER)
+        })
         val objects = uploadRecovery.reserve(existing.id, uploads.size)
         var rolledBack = false
         val uncertainObjectIds = mutableSetOf<UUID>()
@@ -141,7 +150,9 @@ class VerificationTrustService(
                 })
                 val verification = verificationStore.findByAccountIdAndSubjectTypeForUpdate(accountId, subjectType)
                     ?.takeIf { it.id == existing.id } ?: throw VerificationNotFoundException()
-                requireSubmittable(verification)
+                requireSubmittable(verification.withProviderApproval {
+                    verificationStore.findByAccountIdAndSubjectType(accountId, MarketplaceSubjectType.PROVIDER)
+                })
                 uploadRecovery.lockForUpload(objects)
                 val updated = saveSubmission(verification, uploads, objects, maxBytes) { uncertainObjectIds.add(it) }
                 uploadRecovery.completeUpload(objects)
@@ -339,7 +350,7 @@ class VerificationTrustService(
             MarketplaceSubjectType.CUSTOMER -> AccountRole.CUSTOMER
             MarketplaceSubjectType.PROVIDER -> AccountRole.SERVICE_PROVIDER
         }
-        if (!identityAccountQuery.hasRole(accountId, role)) throw ProfileRoleRequiredException()
+        if (!identityAccountQuery.hasActiveRole(accountId, role)) throw ProfileRoleRequiredException()
     }
 
     private fun requireAdmin(accountId: UUID) {

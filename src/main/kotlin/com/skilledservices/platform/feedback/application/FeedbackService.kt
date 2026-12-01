@@ -49,13 +49,16 @@ class FeedbackService(
 
     @Transactional(readOnly = true)
     fun publicProviderReviews(providerId: UUID, page: Int, size: Int, viewerId: UUID?): PageResponse<FeedbackWithReviewer> {
+        if (viewerId == providerId && identity.hasActiveRole(viewerId, AccountRole.CUSTOMER)) {
+            throw FeedbackNotAllowedException()
+        }
         val reviews = store.findVisibleFeedback(providerId, FeedbackDirection.CUSTOMER_TO_PROVIDER, validPage(page), validSize(size))
         val browsableProvider = if (reviews.items.isEmpty()) null else providerForCustomerBrowsing(viewerId, providerId)
         return reviews.withReviewers(viewerId, browsableProvider).toPage(page, size)
     }
 
     private fun providerForCustomerBrowsing(viewerId: UUID?, providerId: UUID): UUID? {
-        if (viewerId == null || viewerId == providerId || !identity.hasRole(viewerId, AccountRole.CUSTOMER)) return null
+        if (viewerId == null || viewerId == providerId || !identity.hasActiveRole(viewerId, AccountRole.CUSTOMER)) return null
         return providerId.takeIf(discovery::isDiscoverable)
     }
 
@@ -64,8 +67,10 @@ class FeedbackService(
         if (!identity.hasRole(customerId, AccountRole.CUSTOMER) || identity.accountStatus(customerId) != AccountStatus.ACTIVE) {
             throw CustomerReviewsAccessDeniedException()
         }
-        if (viewerId != customerId) {
-            if (!identity.hasRole(viewerId, AccountRole.SERVICE_PROVIDER) || !relationships.hasRelationship(viewerId, customerId)) {
+        if (viewerId == customerId) {
+            if (!identity.hasActiveRole(viewerId, AccountRole.CUSTOMER)) throw CustomerReviewsAccessDeniedException()
+        } else {
+            if (!identity.hasActiveRole(viewerId, AccountRole.SERVICE_PROVIDER) || !relationships.hasRelationship(viewerId, customerId)) {
                 throw CustomerReviewsAccessDeniedException()
             }
             interactions.requireAllowed(viewerId, customerId)
@@ -141,6 +146,7 @@ class FeedbackService(
             }
         }
         if (booking.participantDeleted) throw BookingUnavailableException()
+        if (actorId == ratee) throw FeedbackNotAllowedException()
         if (booking.status != BookingStatus.COMPLETED) throw FeedbackNotAllowedException()
         store.findByBookingAndDirection(bookingId, direction)?.let { throw FeedbackAlreadyExistsException() }
         val feedback = try {

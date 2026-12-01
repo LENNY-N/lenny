@@ -72,6 +72,7 @@ class BookingService(
         if (identity.accountStatus(customerId) != AccountStatus.ACTIVE || !customers.canCreateMarketplaceRequest(customerId)) throw BookingNotOwnedException()
         bookings.findByProposalId(proposalId)?.takeIf { it.customerId == customerId }?.let(::ensureAvailable)
         val selection = selections.lockForAcceptance(customerId, proposalId)
+        if (selection.providerId == customerId) throw BookingNotOwnedException()
         val occurrences = selection.weeklyOccurrences
         if (command.weeklyOccurrences != null && command.weeklyOccurrences != occurrences) {
             throw BookingRecurrenceInvalidException("weeklyOccurrences must match the accepted proposal")

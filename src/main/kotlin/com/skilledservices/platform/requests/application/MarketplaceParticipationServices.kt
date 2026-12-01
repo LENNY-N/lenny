@@ -40,7 +40,7 @@ class ProviderRequestEligibility(
     }
 
     fun isEligibleFor(providerId: UUID, request: ServiceRequest): Boolean {
-        if (!isMarketplaceEligible(providerId)) return false
+        if (providerId == request.customerId || !isMarketplaceEligible(providerId)) return false
         val providerArea = profiles.findByProviderId(providerId)?.serviceArea ?: return false
         if (!serviceAreas.covers(providerArea, request.generalArea)) return false
         val requested = categories.findById(request.categoryId)?.takeIf { it.active } ?: return false
@@ -59,6 +59,7 @@ class ProviderRequestEligibility(
         val categoryMap = categories.findAll().filter { it.active }.associateBy { it.id }
         val offered = assignments.findByProviderId(providerId).mapNotNull { categoryMap[it.categoryId] }
         return requests.filter { request ->
+            if (request.customerId == providerId) return@filter false
             val requested = categoryMap[request.categoryId] ?: return@filter false
             offered.any { offersCategory(it, requested) } && serviceAreas.covers(providerArea, request.generalArea) &&
                 request.matchesSearch(search, serviceAreas, categoryMap)
@@ -118,6 +119,7 @@ class ProviderJobService(
         providerEligibility.requireMarketplace(providerId)
         val request = requests.findById(requestId) ?: throw JobNotOpenException()
         if (request.type != ServiceRequestType.JOB_POSTING) throw JobNotOpenException()
+        if (request.customerId == providerId) throw JobNotEligibleException()
         if (includeSelected && request.status == ServiceRequestStatus.PROVIDER_SELECTED && request.providerId == providerId) return request
         if (request.status != ServiceRequestStatus.OPEN) throw JobNotOpenException()
         if (!providerEligibility.isEligibleFor(providerId, request)) throw JobNotEligibleException()

@@ -3,6 +3,10 @@ package com.skilledservices.platform.identity.api
 import com.skilledservices.platform.identity.application.CurrentAccountDeletionService
 import com.skilledservices.platform.identity.application.CurrentAccountService
 import com.skilledservices.platform.identity.application.AuthService
+import com.skilledservices.platform.identity.application.ClientContext
+import com.skilledservices.platform.identity.application.ProviderMarketplaceModeService
+import com.skilledservices.platform.identity.domain.AccountRole
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -27,6 +31,7 @@ class MeController(
     private val currentAccountService: CurrentAccountService,
     private val authService: AuthService,
     private val deletion: CurrentAccountDeletionService,
+    private val marketplaceMode: ProviderMarketplaceModeService,
 ) {
     @GetMapping
     @Operation(summary = "Get the authenticated account", security = [SecurityRequirement(name = "bearerAuth")])
@@ -34,6 +39,14 @@ class MeController(
     @ApiResponse(responseCode = "401", description = "Authentication is absent or no longer valid")
     fun me(@AuthenticationPrincipal jwt: Jwt): AccountResponse =
         currentAccountService.get(UUID.fromString(jwt.subject)).toResponse()
+
+    @PostMapping("/marketplace-mode")
+    @Operation(summary = "Switch a provider account between CUSTOMER and SERVICE_PROVIDER",
+        security = [SecurityRequirement(name = "bearerAuth")])
+    fun switchMode(@AuthenticationPrincipal jwt: Jwt, @RequestBody request: SwitchMarketplaceModeRequest,
+        http: HttpServletRequest): AuthResponse =
+        marketplaceMode.switch(UUID.fromString(jwt.subject), jwt.getClaim<Number>("credentialVersion")?.toInt(),
+            request.mode, ClientContext(http.getHeader("User-Agent"), http.remoteAddr)).toResponse()
 
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -52,3 +65,5 @@ class MeController(
         @Valid @RequestBody request: GoogleLinkRequest,
     ): ExternalIdentityResponse = authService.linkGoogle(UUID.fromString(jwt.subject), request.idToken).identity.toResponse()
 }
+
+data class SwitchMarketplaceModeRequest(val mode: AccountRole)

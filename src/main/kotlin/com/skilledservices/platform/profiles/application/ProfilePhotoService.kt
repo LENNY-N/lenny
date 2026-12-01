@@ -1,6 +1,7 @@
 package com.skilledservices.platform.profiles.application
 
 import com.skilledservices.platform.identity.domain.AccountStore
+import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.profiles.domain.CustomerProfile
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
 import com.skilledservices.platform.profiles.domain.ProfileNotFoundException
@@ -38,10 +39,17 @@ object ProfilePhotoUrls {
 class ProfilePhotoObjectCleanupService(
     private val protectedObjects: ProtectedObjectStore,
     private val storage: ProtectedObjectStorage,
+    private val accounts: AccountStore,
+    private val customers: CustomerProfileStore,
+    private val providers: ProviderProfileStore,
 ) {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun delete(objectId: UUID) {
         val protectedObject = protectedObjects.findById(objectId) ?: return
+        val accountId = protectedObject.createdBy
+        if (accounts.findByIdForUpdate(accountId) == null) return
+        if (customers.findByAccountId(accountId)?.profilePhotoObjectId == objectId ||
+            providers.findByAccountId(accountId)?.profilePhotoObjectId == objectId) return
         storage.delete(protectedObject.storageKey)
         protectedObjects.deleteById(objectId)
     }
@@ -163,8 +171,13 @@ class ProfilePhotoService(
     }
 
     private fun target(accountId: UUID): ProfileTarget {
-        customerProfiles.findByAccountId(accountId)?.let { return CustomerTarget(it, customerProfiles) }
-        providerProfiles.findByAccountId(accountId)?.let { return ProviderTarget(it, providerProfiles) }
+        val roles = accounts.findById(accountId)?.activeRoles.orEmpty()
+        if (AccountRole.CUSTOMER in roles) {
+            customerProfiles.findByAccountId(accountId)?.let { return CustomerTarget(it, customerProfiles) }
+        }
+        if (AccountRole.SERVICE_PROVIDER in roles) {
+            providerProfiles.findByAccountId(accountId)?.let { return ProviderTarget(it, providerProfiles) }
+        }
         throw ProfileNotFoundException()
     }
 

@@ -16,6 +16,10 @@ class IdentityAccountQuery(
         accountStore.findById(accountId)?.roles?.contains(role) == true
 
     @Transactional(readOnly = true)
+    fun hasActiveRole(accountId: UUID, role: AccountRole): Boolean =
+        accountStore.findById(accountId)?.activeRoles?.contains(role) == true
+
+    @Transactional(readOnly = true)
     fun accountStatus(accountId: UUID): AccountStatus? = accountStore.findById(accountId)?.status
 
     @Transactional(readOnly = true)

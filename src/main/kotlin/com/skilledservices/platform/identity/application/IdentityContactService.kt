@@ -4,6 +4,7 @@ import com.skilledservices.platform.identity.domain.AccountNotFoundException
 import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.identity.domain.ContactEmailMismatchException
 import com.skilledservices.platform.identity.domain.DuplicateContactException
+import com.skilledservices.platform.identity.domain.MarketplaceModeContactReadOnlyException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -30,7 +31,13 @@ class IdentityContactService(
 ) {
     @Transactional
     fun updateCustomerContact(accountId: UUID, expectedEmail: String?, requestedPhone: String?): AccountContactSnapshot {
-        val account = accountStore.findById(accountId) ?: throw AccountNotFoundException()
+        val account = accountStore.findByIdForUpdate(accountId) ?: throw AccountNotFoundException()
+        if (account.canSwitchMarketplaceMode) {
+            if ((expectedEmail != null && expectedEmail.trim().lowercase() != account.email) ||
+                (requestedPhone != null && requestedPhone.trim() != account.phone)
+            ) throw MarketplaceModeContactReadOnlyException()
+            return account.toContactSnapshot()
+        }
         val email = expectedEmail?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         if (email != account.email) throw ContactEmailMismatchException()
 

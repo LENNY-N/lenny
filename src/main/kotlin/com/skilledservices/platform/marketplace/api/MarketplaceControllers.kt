@@ -78,6 +78,7 @@ class ProviderDiscoveryController(
     @GetMapping
     @Operation(summary = "Search marketplace-eligible providers", description = "Use sort=recommended with categoryId and serviceArea. Optionally pass budgetMax in ETB or a full requested date and time window. Availability is a discovery hint, not a reservation.")
     fun search(
+        @AuthenticationPrincipal jwt: Jwt?,
         @RequestParam(required = false) categoryId: UUID?,
         @RequestParam(required = false) serviceArea: String?,
         @RequestParam(required = false) available: Boolean?,
@@ -93,27 +94,35 @@ class ProviderDiscoveryController(
         @RequestParam(defaultValue = "20") size: Int,
         @RequestParam(required = false) budgetMax: BigDecimal?,
     ): PageResponse<PublicProviderResponse> {
-        val result = service.search(ProviderDiscoveryFilter(categoryId, serviceArea, available, minExperience, requestedDate, startTime, endTime, pricingText, minRating, sort, page, size, q, budgetMax))
+        val result = service.search(
+            ProviderDiscoveryFilter(categoryId, serviceArea, available, minExperience, requestedDate, startTime, endTime, pricingText, minRating, sort, page, size, q, budgetMax),
+            jwt.customerViewerId(),
+        )
         return PageResponse(result.items.map { it.toResponse() }, result.page, result.size, result.totalItems, result.totalPages, result.hasNext)
     }
 
     @GetMapping("/compare")
     @Operation(summary = "Compare 2 to 5 approved providers without ranking them")
-    fun compare(@RequestParam ids: List<UUID>) = service.compare(ids).map { it.toResponse() }
+    fun compare(@AuthenticationPrincipal jwt: Jwt?, @RequestParam ids: List<UUID>) =
+        service.compare(ids, jwt.customerViewerId()).map { it.toResponse() }
 
     @GetMapping("/{providerId}")
     @Operation(summary = "Get an approved provider's public profile, qualifications, and previous work")
-    fun get(@PathVariable providerId: UUID) = service.get(providerId).toResponse(includeDetails = true)
+    fun get(@AuthenticationPrincipal jwt: Jwt?, @PathVariable providerId: UUID) =
+        service.get(providerId, jwt.customerViewerId()).toResponse(includeDetails = true)
 
     @GetMapping("/{providerId}/profile-photo")
     @Operation(summary = "Download the profile photo of a publicly discoverable provider")
     fun profilePhoto(
+        @AuthenticationPrincipal jwt: Jwt?,
         @PathVariable providerId: UUID,
         @RequestParam(name = "v", required = false) version: UUID?,
     ): ResponseEntity<ByteArray> {
-        service.get(providerId)
+        service.get(providerId, jwt.customerViewerId())
         return profilePhotoResponse(profilePhotos.downloadPublicProvider(providerId, version), publicCache = true)
     }
 }
 
 internal fun Jwt.accountId(): UUID = UUID.fromString(subject)
+internal fun Jwt?.customerViewerId(): UUID? =
+    this?.takeIf { "CUSTOMER" in it.getClaimAsStringList("roles").orEmpty() }?.accountId()

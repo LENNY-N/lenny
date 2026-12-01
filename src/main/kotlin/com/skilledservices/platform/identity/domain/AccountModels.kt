@@ -28,7 +28,14 @@ data class Account(
     val createdAt: Instant,
     val updatedAt: Instant,
     val emailLoginVerificationRequired: Boolean = false,
-)
+    val marketplaceMode: AccountRole? = null,
+) {
+    val canSwitchMarketplaceMode: Boolean
+        get() = AccountRole.SERVICE_PROVIDER in roles && AccountRole.ADMIN !in roles
+
+    val activeRoles: Set<AccountRole>
+        get() = marketplaceMode?.let(::setOf) ?: roles
+}
 
 enum class ExternalIdentityProvider { GOOGLE }
 

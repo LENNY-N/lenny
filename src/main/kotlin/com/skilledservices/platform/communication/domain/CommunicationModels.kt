@@ -164,6 +164,7 @@ class ConversationRelationshipRequiredException : CommunicationException("CONVER
 class ConversationClosedException : CommunicationException("CONVERSATION_CLOSED", "Conversation is closed")
 class MessageInvalidException : CommunicationException("MESSAGE_INVALID", "Message body must contain 1 to 4000 characters")
 class InteractionBlockedException : CommunicationException("INTERACTION_BLOCKED", "This interaction is blocked")
+class SelfInteractionException : CommunicationException("SELF_INTERACTION_NOT_ALLOWED", "You cannot interact with your own marketplace profile")
 class BlockRelationshipRequiredException : CommunicationException("BLOCK_RELATIONSHIP_REQUIRED", "A prior marketplace interaction is required")
 class DuplicateBlockException : CommunicationException("BLOCK_ALREADY_EXISTS", "This account is already blocked")
 class BlockNotFoundException : CommunicationException("BLOCK_NOT_FOUND", "Block was not found")

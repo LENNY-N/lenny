@@ -37,10 +37,15 @@ Protected calls use `Authorization: Bearer <access-token>`. `C` means `CUSTOMER`
 | `POST /api/v1/auth/refresh` | Refresh token | `refreshToken`; atomically rotates session and returns a new token pair. | Token is one-use; 401 `identity.invalid_refresh_token` for expired/revoked/reused tokens. |
 | `POST /api/v1/auth/logout` | Bearer, any role | Revokes the refresh session identified by the JWT; no body, 204 response. | A revoked refresh token cannot rotate again. |
 | `GET /api/v1/me` | Bearer, any role | Returns authenticated account identity, contact verification, roles and marketplace-verification state. | Subject always comes from JWT; never returns password/token hashes. |
+| `POST /api/v1/me/marketplace-mode` | Bearer, registered provider in either mode | Send `{"mode":"CUSTOMER"}` or `{"mode":"SERVICE_PROVIDER"}`. | 200 with the usual auth response and a replacement access and refresh token. 403 for accounts registered as customers. |
 | `DELETE /api/v1/me` | Bearer, customer or provider | Permanently delete the signed-in account. | 204. Invalidates sessions, removes private data and credentials, and retains shared history under an anonymous participant. Protected file removal is queued. |
 | `POST /api/v1/me/auth-identities/google` | Bearer, any role | Link a verified matching-email Google identity to the current account. | 400 email mismatch; 409 identity already linked. |
 | `POST /api/v1/me/contact-verification/phone/otp` | Bearer, any role | Submit one six-digit OTP to the account's current E.164 phone; returns challenge/expiry/cooldown metadata only. | 202 means gateway queue acceptance only; 429 cooldown/rate limit; 502 gateway failure. |
 | `POST /api/v1/me/contact-verification/phone/otp/verify` | Bearer, any role | Verify `{challengeId, code}` for the owning account/current phone. | Five-minute expiry, five attempts, one-time use; only success sets `phoneVerified=true`. |
+
+Changing marketplace mode invalidates earlier tokens for the account. Replace both stored tokens using the switch response. The mode persists across login and refresh. `user.roles` contains the active role, `user.marketplaceMode` identifies the selected mode, and `user.canSwitchMarketplaceMode` identifies eligible provider accounts.
+
+The first customer switch copies the provider's name and photo. A known district is copied when available, and customer onboarding collects it otherwise. An approved provider can reuse that approval unless they have submitted their own customer verification for review. Customer profile changes apply to that profile, and shared contact details are read-only in customer mode for these accounts. Send the customer bearer token on provider discovery requests so the backend can exclude the account's own provider profile.
 
 Password codes are for active accounts with an existing Lenny password and a verified delivery contact.
 Reset and settings codes are separate. Each code expires in five minutes, allows five attempts and

@@ -6,6 +6,7 @@ import com.skilledservices.platform.identity.domain.Account
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.ExternalIdentity
 import com.skilledservices.platform.profiles.domain.MarketplaceVerification
+import com.skilledservices.platform.profiles.domain.MarketplaceSubjectType
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
@@ -94,6 +95,8 @@ data class AccountResponse(
     val marketplaceVerifications: List<MarketplaceVerificationResponse>,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val marketplaceMode: AccountRole?,
+    val canSwitchMarketplaceMode: Boolean,
 )
 
 data class PhoneVerificationTokenRequest(
@@ -128,14 +131,18 @@ private fun Account.toResponse(verifications: List<MarketplaceVerification>) = A
     email = email,
     phone = phone,
     status = status.name,
-    roles = roles.map { it.name }.toSortedSet(),
+    roles = activeRoles.map { it.name }.toSortedSet(),
     contactVerification = ContactVerificationResponse(
         emailVerified = emailVerified,
         phoneVerified = phoneVerified,
     ),
-    marketplaceVerifications = verifications.map {
+    marketplaceVerifications = verifications.sortedByDescending {
+        (if (it.subjectType == MarketplaceSubjectType.PROVIDER) AccountRole.SERVICE_PROVIDER else AccountRole.CUSTOMER) in activeRoles
+    }.map {
         MarketplaceVerificationResponse(role = it.subjectType.name, status = it.status.name)
     },
     createdAt = createdAt,
     updatedAt = updatedAt,
+    marketplaceMode = activeRoles.singleOrNull()?.takeUnless { it == AccountRole.ADMIN },
+    canSwitchMarketplaceMode = canSwitchMarketplaceMode,
 )

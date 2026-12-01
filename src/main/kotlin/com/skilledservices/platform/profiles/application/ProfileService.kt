@@ -189,7 +189,7 @@ class ProfileService(
     }
 
     private fun requireRole(accountId: UUID, role: AccountRole) {
-        if (!identityAccountQuery.hasRole(accountId, role)) throw ProfileRoleRequiredException()
+        if (!identityAccountQuery.hasActiveRole(accountId, role)) throw ProfileRoleRequiredException()
     }
 
     private fun cleanWorkImageUrl(value: String, existingWork: List<ProviderWorkSample>): String {

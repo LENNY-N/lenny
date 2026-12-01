@@ -22,7 +22,7 @@ class VerificationBackedCustomerEligibilityService(
 ) : CustomerEligibilityService {
     @Transactional(readOnly = true)
     override fun canCreateMarketplaceRequest(userId: UUID): Boolean =
-        store.findByAccountIdAndSubjectType(userId, MarketplaceSubjectType.CUSTOMER)?.status ==
+        store.customerVerification(userId)?.status ==
             MarketplaceVerificationStatus.APPROVED
 }
 
