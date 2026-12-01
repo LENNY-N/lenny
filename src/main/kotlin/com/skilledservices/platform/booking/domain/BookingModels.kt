@@ -38,6 +38,7 @@ data class Booking(
     val cancelledAt: Instant? = null,
     val cancellationActorId: UUID? = null,
     val cancellationReason: String? = null,
+    val participantDeleted: Boolean = false,
 ) {
     fun start(now: Instant) = transition(BookingAction.START) { copy(status = it, startedAt = now) }
 
@@ -88,6 +89,7 @@ interface BookingStore {
     fun findById(id: UUID): Booking?
     fun findByIdForUpdate(id: UUID): Booking?
     fun findByRequestId(requestId: UUID): Booking?
+    fun findByProposalId(proposalId: UUID): Booking?
     fun findByCustomerId(customerId: UUID, status: BookingStatus?, page: Int, size: Int): PageSlice<Booking>
     fun findByProviderId(providerId: UUID, status: BookingStatus?, page: Int, size: Int): PageSlice<Booking>
     fun findCurrentByProviderId(providerId: UUID, statuses: Set<BookingStatus>, page: Int, size: Int): PageSlice<Booking>
@@ -134,6 +136,7 @@ class BookingRecurrenceInvalidException(message: String) : BookingException("BOO
 class ProviderNotAvailableException : BookingException("PROVIDER_NOT_AVAILABLE", "Provider is not available for the requested interval")
 class BookingScheduleConflictException : BookingException("BOOKING_SCHEDULE_CONFLICT", "Provider already has a blocking Booking in this interval")
 class BookingNotFoundException : BookingException("BOOKING_NOT_FOUND", "Booking was not found")
+class BookingUnavailableException : BookingException("BOOKING_UNAVAILABLE", "Booking no longer available")
 class BookingNotOwnedException : BookingException("BOOKING_NOT_OWNED", "Booking is not accessible to this account")
 class BookingInvalidTransitionException(from: BookingStatus, to: BookingStatus) :
     BookingException("BOOKING_INVALID_TRANSITION", "Booking cannot transition from $from to $to")

@@ -36,6 +36,7 @@ data class BookingFeedbackContext(
     val customerId: UUID,
     val providerId: UUID,
     val status: BookingStatus,
+    val participantDeleted: Boolean,
 )
 
 interface BookingFeedbackQuery {
@@ -62,6 +63,7 @@ class BookingService(
         val end = command.scheduledEnd?.toInstant() ?: start.plus(defaultReservationDuration)
         if (!start.isBefore(end)) throw BookingScheduleInvalidException()
         if (identity.accountStatus(customerId) != AccountStatus.ACTIVE || !customers.canCreateMarketplaceRequest(customerId)) throw BookingNotOwnedException()
+        bookings.findByProposalId(proposalId)?.takeIf { it.customerId == customerId }?.let(::ensureAvailable)
         val selection = selections.lockForAcceptance(customerId, proposalId)
         val occurrences = selection.weeklyOccurrences
         if (command.weeklyOccurrences != null && command.weeklyOccurrences != occurrences) {
@@ -187,7 +189,7 @@ class BookingService(
 
     @Transactional(readOnly = true)
     override fun context(bookingId: UUID) = bookings.findById(bookingId)?.let {
-        BookingFeedbackContext(it.id, it.customerId, it.providerId, it.status)
+        BookingFeedbackContext(it.id, it.customerId, it.providerId, it.status, it.participantDeleted)
     }
 
     @Transactional
@@ -199,6 +201,7 @@ class BookingService(
             booking.providerId -> BookingActorContext.PROVIDER
             else -> throw BookingNotOwnedException()
         }
+        ensureAvailable(booking)
         val transition = booking.openReview()
         persistTransition(transition, actorId, context, "Support case $supportCaseId")
         val recipient = if (actorId == booking.customerId) booking.providerId else booking.customerId
@@ -206,10 +209,17 @@ class BookingService(
             "A dispute moved this Booking under review.", "BOOKING", booking.id))
     }
 
-    private fun details(booking: Booking) = BookingDetails(
-        booking, selections.requestSnapshot(booking.requestId), identity.accountPhone(booking.customerId), history.findByBookingId(booking.id),
-        listOf(BookingSession(booking.scheduledStart, booking.scheduledEnd)) + bookings.findAdditionalSessions(booking.id),
-    )
+    private fun details(booking: Booking): BookingDetails {
+        ensureAvailable(booking)
+        return BookingDetails(
+            booking, selections.requestSnapshot(booking.requestId), identity.accountPhone(booking.customerId), history.findByBookingId(booking.id),
+            listOf(BookingSession(booking.scheduledStart, booking.scheduledEnd)) + bookings.findAdditionalSessions(booking.id),
+        )
+    }
+
+    private fun ensureAvailable(booking: Booking) {
+        if (booking.participantDeleted) throw BookingUnavailableException()
+    }
 
 
     private fun BookingDetails.withProviderCard(): BookingDetails {
@@ -224,12 +234,14 @@ class BookingService(
     private fun lockedProviderBooking(providerId: UUID, bookingId: UUID): Booking {
         val booking = bookings.findByIdForUpdate(bookingId) ?: throw BookingNotFoundException()
         if (booking.providerId != providerId) throw BookingNotOwnedException()
+        ensureAvailable(booking)
         return booking
     }
 
     private fun lockedCustomerBooking(customerId: UUID, bookingId: UUID): Booking {
         val booking = bookings.findByIdForUpdate(bookingId) ?: throw BookingNotFoundException()
         if (booking.customerId != customerId) throw BookingNotOwnedException()
+        ensureAvailable(booking)
         return booking
     }
 

@@ -1,6 +1,7 @@
 package com.skilledservices.platform.feedback.application
 
 import com.skilledservices.platform.booking.application.BookingFeedbackQuery
+import com.skilledservices.platform.booking.domain.BookingUnavailableException
 import com.skilledservices.platform.booking.domain.BookingStatus
 import com.skilledservices.platform.feedback.domain.*
 import com.skilledservices.platform.communication.application.MarketplaceRelationshipQuery
@@ -129,7 +130,6 @@ class FeedbackService(
         val comment = command.comment?.trim()?.takeIf { it.isNotEmpty() }
         if (comment != null && comment.length > 2000) throw FeedbackInvalidException("Comment must not exceed 2000 characters")
         val booking = bookings.context(bookingId) ?: throw FeedbackBookingNotFoundException()
-        if (booking.status != BookingStatus.COMPLETED) throw FeedbackNotAllowedException()
         val ratee = when (direction) {
             FeedbackDirection.CUSTOMER_TO_PROVIDER -> {
                 if (actorId != booking.customerId) throw FeedbackNotAllowedException()
@@ -140,6 +140,8 @@ class FeedbackService(
                 booking.customerId
             }
         }
+        if (booking.participantDeleted) throw BookingUnavailableException()
+        if (booking.status != BookingStatus.COMPLETED) throw FeedbackNotAllowedException()
         store.findByBookingAndDirection(bookingId, direction)?.let { throw FeedbackAlreadyExistsException() }
         val feedback = try {
             store.save(BookingFeedback(UUID.randomUUID(), bookingId, actorId, ratee, direction, command.rating,

@@ -3,6 +3,7 @@ package com.skilledservices.platform.booking.infrastructure.persistence
 import com.skilledservices.platform.booking.domain.*
 import com.skilledservices.platform.shared.pagination.PageSlice
 import jakarta.persistence.*
+import org.hibernate.annotations.Formula
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.jpa.repository.JpaRepository
@@ -37,6 +38,8 @@ class BookingEntity(
     @Column(name = "cancelled_at") var cancelledAt: Instant?,
     @Column(name = "cancellation_actor_id") var cancellationActorId: UUID?,
     @Column(name = "cancellation_reason", length = 500) var cancellationReason: String?,
+    @Formula("exists (select 1 from accounts a where a.id in (customer_id, provider_id) and a.history_only)")
+    var participantDeleted: Boolean = false,
 )
 
 @Entity
@@ -57,14 +60,19 @@ interface BookingJpaRepository : JpaRepository<BookingEntity, UUID> {
     @Query("select b from BookingEntity b where b.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): BookingEntity?
     fun findByRequestId(requestId: UUID): BookingEntity?
-    fun findAllByCustomerIdOrderByConfirmedAtDescIdDesc(customerId: UUID, pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
-    fun findAllByCustomerIdAndStatusOrderByConfirmedAtDescIdDesc(customerId: UUID, status: BookingStatus, pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
-    fun findAllByProviderIdOrderByConfirmedAtDescIdDesc(providerId: UUID, pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
-    fun findAllByProviderIdAndStatusOrderByConfirmedAtDescIdDesc(providerId: UUID, status: BookingStatus, pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
-    fun findAllByProviderIdAndStatusInOrderByScheduledStartAscIdAsc(
-        providerId: UUID, statuses: Set<BookingStatus>, pageable: org.springframework.data.domain.Pageable,
-    ): Page<BookingEntity>
-    @Query("select (count(b) > 0) from BookingEntity b where b.providerId = :providerId and b.status <> com.skilledservices.platform.booking.domain.BookingStatus.CANCELLED and b.scheduledStart < :end and b.scheduledEnd > :start")
+    fun findByProposalId(proposalId: UUID): BookingEntity?
+    @Query("select b from BookingEntity b where b.customerId = :customerId and b.status in :statuses and b.participantDeleted = false order by b.confirmedAt desc, b.id desc")
+    fun findCustomerBookings(@Param("customerId") customerId: UUID, @Param("statuses") statuses: Set<BookingStatus>,
+        pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
+
+    @Query("select b from BookingEntity b where b.providerId = :providerId and b.status in :statuses and b.participantDeleted = false order by b.confirmedAt desc, b.id desc")
+    fun findProviderBookings(@Param("providerId") providerId: UUID, @Param("statuses") statuses: Set<BookingStatus>,
+        pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
+
+    @Query("select b from BookingEntity b where b.providerId = :providerId and b.status in :statuses and b.participantDeleted = false order by b.scheduledStart asc, b.id asc")
+    fun findCurrentProviderBookings(@Param("providerId") providerId: UUID, @Param("statuses") statuses: Set<BookingStatus>,
+        pageable: org.springframework.data.domain.Pageable): Page<BookingEntity>
+    @Query("select (count(b) > 0) from BookingEntity b where b.providerId = :providerId and b.participantDeleted = false and b.status <> com.skilledservices.platform.booking.domain.BookingStatus.CANCELLED and b.scheduledStart < :end and b.scheduledEnd > :start")
     fun existsConflict(@Param("providerId") providerId: UUID, @Param("start") start: Instant, @Param("end") end: Instant): Boolean
 }
 
@@ -74,6 +82,7 @@ interface BookingStatusHistoryJpaRepository : JpaRepository<BookingStatusHistory
 
 @Repository
 class JpaBookingStore(private val repository: BookingJpaRepository, private val jdbc: JdbcTemplate) : BookingStore {
+    private val allStatuses = BookingStatus.entries.toSet()
     override fun save(booking: Booking) = repository.saveAndFlush(booking.toEntity()).toDomain()
     override fun saveAdditionalSessions(bookingId: UUID, sessions: List<BookingSession>) {
         if (sessions.isEmpty()) return
@@ -88,28 +97,28 @@ class JpaBookingStore(private val repository: BookingJpaRepository, private val 
     override fun findById(id: UUID) = repository.findById(id).orElse(null)?.toDomain()
     override fun findByIdForUpdate(id: UUID) = repository.findByIdForUpdate(id)?.toDomain()
     override fun findByRequestId(requestId: UUID) = repository.findByRequestId(requestId)?.toDomain()
+    override fun findByProposalId(proposalId: UUID) = repository.findByProposalId(proposalId)?.toDomain()
     override fun findByCustomerId(customerId: UUID, status: BookingStatus?, page: Int, size: Int): PageSlice<Booking> {
         val pageable = PageRequest.of(page, size)
-        val result = status?.let { repository.findAllByCustomerIdAndStatusOrderByConfirmedAtDescIdDesc(customerId, it, pageable) }
-            ?: repository.findAllByCustomerIdOrderByConfirmedAtDescIdDesc(customerId, pageable)
+        val result = repository.findCustomerBookings(customerId, status?.let(::setOf) ?: allStatuses, pageable)
         return PageSlice(result.content.map { it.toDomain() }, result.totalElements)
     }
     override fun findByProviderId(providerId: UUID, status: BookingStatus?, page: Int, size: Int): PageSlice<Booking> {
         val pageable = PageRequest.of(page, size)
-        val result = status?.let { repository.findAllByProviderIdAndStatusOrderByConfirmedAtDescIdDesc(providerId, it, pageable) }
-            ?: repository.findAllByProviderIdOrderByConfirmedAtDescIdDesc(providerId, pageable)
+        val result = repository.findProviderBookings(providerId, status?.let(::setOf) ?: allStatuses, pageable)
         return PageSlice(result.content.map { it.toDomain() }, result.totalElements)
     }
     override fun existsBlockingConflict(providerId: UUID, start: Instant, end: Instant): Boolean =
         repository.existsConflict(providerId, start, end) || jdbc.queryForObject(
             """select exists(select 1 from booking_sessions s join bookings b on b.id = s.booking_id
-               where b.provider_id = ? and b.status <> 'CANCELLED' and s.scheduled_start < ? and s.scheduled_end > ?)""".trimIndent(),
+               where b.provider_id = ? and b.status <> 'CANCELLED' and s.scheduled_start < ? and s.scheduled_end > ?
+                 and not exists (select 1 from accounts a where a.id in (b.customer_id, b.provider_id) and a.history_only))""".trimIndent(),
             Boolean::class.java, providerId, end.atOffset(ZoneOffset.UTC), start.atOffset(ZoneOffset.UTC),
         ) == true
 
     override fun findCurrentByProviderId(providerId: UUID, statuses: Set<BookingStatus>, page: Int, size: Int): PageSlice<Booking> {
         if (statuses.isEmpty()) return PageSlice(emptyList(), 0)
-        val result = repository.findAllByProviderIdAndStatusInOrderByScheduledStartAscIdAsc(providerId, statuses, PageRequest.of(page, size))
+        val result = repository.findCurrentProviderBookings(providerId, statuses, PageRequest.of(page, size))
         return PageSlice(result.content.map { it.toDomain() }, result.totalElements)
     }
 }
@@ -121,7 +130,7 @@ class JpaBookingStatusHistoryStore(private val repository: BookingStatusHistoryJ
 }
 
 private fun BookingEntity.toDomain() = Booking(id, requestId, proposalId, customerId, providerId, scheduledStart, scheduledEnd, agreedPrice, currency, status,
-    confirmedAt, startedAt, providerReportedCompleteAt, completedAt, cancelledAt, cancellationActorId, cancellationReason)
+    confirmedAt, startedAt, providerReportedCompleteAt, completedAt, cancelledAt, cancellationActorId, cancellationReason, participantDeleted)
 private fun Booking.toEntity() = BookingEntity(id, requestId, proposalId, customerId, providerId, scheduledStart, scheduledEnd, agreedPrice, currency, status,
     confirmedAt, startedAt, providerReportedCompleteAt, completedAt, cancelledAt, cancellationActorId, cancellationReason)
 private fun BookingStatusHistoryEntity.toDomain() = BookingStatusHistory(id, bookingId, fromStatus, toStatus, actorAccountId, actorContext, occurredAt, reason)

@@ -186,6 +186,7 @@ class ApiExceptionHandler {
     fun booking(exception: BookingException, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
         val status = when (exception) {
             is BookingNotFoundException -> HttpStatus.NOT_FOUND
+            is BookingUnavailableException -> HttpStatus.GONE
             is BookingNotOwnedException, is BookingActorInactiveException -> HttpStatus.FORBIDDEN
             is BookingScheduleInvalidException, is BookingRecurrenceInvalidException, is BookingCancellationReasonInvalidException -> HttpStatus.BAD_REQUEST
             is ProviderNotAvailableException, is BookingScheduleConflictException,

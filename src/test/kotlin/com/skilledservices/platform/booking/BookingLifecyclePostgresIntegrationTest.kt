@@ -10,6 +10,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.testcontainers.junit.jupiter.Container
@@ -188,6 +189,84 @@ class BookingLifecyclePostgresIntegrationTest {
         cancel(f).andExpect { status { isConflict() }; jsonPath("$.code") { value("BOOKING_INVALID_TRANSITION") } }
         assertEquals("IN_PROGRESS", jdbc.queryForObject("select status from bookings where id=?", String::class.java, f.booking))
         assertEquals(2L, historyCount(f.booking))
+    }
+
+    @Test
+    fun `deleting a customer hides the booking and releases each provider reservation`() {
+        val f = fixture(9, 10)
+        val bookings = "/api/v1/providers/me/bookings"
+        val path = "$bookings/${f.booking}"
+        val providerToken = access(f.provider)
+        val dates = listOf(f.date, f.date.plusWeeks(1))
+        val recurring = f.date.plusWeeks(1).atTime(9, 0).atZone(ADDIS).toOffsetDateTime()
+        jdbc.update("insert into booking_sessions (booking_id, scheduled_start, scheduled_end) values (?, ?, ?)",
+            f.booking, recurring, recurring.plusHours(1))
+        dates.forEach { date ->
+            mockMvc.get("/api/v1/providers?categoryId=${f.category}&requestedDate=$date&startTime=09:00&endTime=10:00")
+                .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(0) } }
+        }
+        mockMvc.get(path) { bearer(providerToken) }.andExpect {
+            status { isOk() }; jsonPath("$.exactLocation") { value("Lifecycle address 12") }
+        }
+
+        deleteAccount(f.customer)
+        listOf(bookings, "$bookings?current=true", "$bookings?status=CONFIRMED").forEach { listPath ->
+            mockMvc.get(listPath) { bearer(providerToken) }.andExpect {
+                status { isOk() }; jsonPath("$.totalItems") { value(0) }
+            }
+        }
+        mockMvc.get(path) { bearer(providerToken) }.andExpect { unavailableBooking() }
+        mockMvc.post("$path/start") { bearer(providerToken) }.andExpect { unavailableBooking() }
+        mockMvc.post("$path/report-complete") { bearer(providerToken) }.andExpect { unavailableBooking() }
+        mockMvc.post("$path/customer-feedback") {
+            bearer(providerToken); contentType = MediaType.APPLICATION_JSON; content = """{"rating":5}"""
+        }.andExpect { unavailableBooking() }
+        dates.forEach { date ->
+            mockMvc.get("/api/v1/providers?categoryId=${f.category}&requestedDate=$date&startTime=09:00&endTime=10:00")
+                .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(1) } }
+        }
+        assertEquals(1L, historyCount(f.booking))
+    }
+
+    @Test
+    fun `deleting a provider hides the booking from the customer and rejects changes or acceptance replay`() {
+        val f = fixture(10, 11)
+        val bookings = "/api/v1/customers/me/bookings"
+        val path = "$bookings/${f.booking}"
+        val customerToken = access(f.customer)
+        val proposal = jdbc.queryForObject("select proposal_id from bookings where id=?", UUID::class.java, f.booking)
+        val start = f.date.atTime(10, 0).atZone(ADDIS).toOffsetDateTime()
+        mockMvc.get(bookings) { bearer(customerToken) }.andExpect {
+            status { isOk() }; jsonPath("$.totalItems") { value(1) }
+        }
+
+        deleteAccount(f.provider)
+        listOf(bookings, "$bookings?status=CONFIRMED").forEach { listPath ->
+            mockMvc.get(listPath) { bearer(customerToken) }.andExpect {
+                status { isOk() }; jsonPath("$.totalItems") { value(0) }
+            }
+        }
+        mockMvc.get(path) { bearer(customerToken) }.andExpect { unavailableBooking() }
+        mockMvc.post("$path/cancel") { bearer(customerToken) }.andExpect { unavailableBooking() }
+        mockMvc.post("$path/confirm-completion") { bearer(customerToken) }.andExpect { unavailableBooking() }
+        mockMvc.post("/api/v1/customers/me/proposals/$proposal/accept") {
+            bearer(customerToken); contentType = MediaType.APPLICATION_JSON; content = """{"scheduledStart":"$start"}"""
+        }.andExpect { unavailableBooking() }
+        val unrelated = account(AccountRole.CUSTOMER, f.admin, approved = true)
+        mockMvc.get(path) { bearer(access(unrelated)) }.andExpect { status { isForbidden() } }
+        assertEquals(1L, historyCount(f.booking))
+    }
+
+    private fun deleteAccount(accountId: UUID) {
+        val token = access(accountId)
+        mockMvc.delete("/api/v1/me") { bearer(token) }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/me") { bearer(token) }.andExpect { status { isUnauthorized() } }
+    }
+
+    private fun org.springframework.test.web.servlet.MockMvcResultMatchersDsl.unavailableBooking() {
+        status { isGone() }
+        jsonPath("$.code") { value("BOOKING_UNAVAILABLE") }
+        jsonPath("$.detail") { value("Booking no longer available") }
     }
 
     private data class Fixture(val admin: UUID, val category: UUID, val customer: UUID, val provider: UUID, val booking: UUID,

@@ -279,9 +279,11 @@ class BookingConfirmationPostgresIntegrationTest {
         mockMvc.delete("/api/v1/me") { bearer(access(customer)) }.andExpect { status { isNoContent() } }
         assertEquals(1, jdbc.queryForObject("select count(*)::int from messages where conversation_id=? and body='[Removed]' and encrypted_body is null", Int::class.java, conversation))
         mockMvc.get("/api/v1/providers/me/bookings/$bookingId") { bearer(access(provider)) }.andExpect {
-            status { isOk() }
+            status { isGone() }
+            jsonPath("$.code") { value("BOOKING_UNAVAILABLE") }
+            jsonPath("$.detail") { value("Booking no longer available") }
             jsonPath("$.locationUrl") { doesNotExist() }
-            jsonPath("$.exactLocation") { value("[Removed]") }
+            jsonPath("$.exactLocation") { doesNotExist() }
         }
     }
 
