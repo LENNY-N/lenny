@@ -38,11 +38,9 @@ jobs:
           install -m 600 ML/Dockerfile ML/.dockerignore ML/requirements.txt ML/category_model.py ML/request_boundaries.py ML/service.py "$context/"
           install -m 600 ML/artifacts/category_model.joblib "$context/artifacts/"
           docker build -t lenny-category-ml:ci "$context"
-          docker run --rm --network none --memory 256m --cpus 0.5 --entrypoint python lenny-category-ml:ci -c '
-          from category_model import CategorySuggester
-          result = CategorySuggester().suggest("ከሲንኩ በታች ባለው የውሃ ቧንቧ ላይ ውሃ ይፈሳል")
-          assert result.get("categoryId") == "10000000-0000-4000-8000-000000000001", result
-          '
+          docker run --rm --network none --memory 256m --cpus 0.5 \
+            --mount "type=bind,src=$PWD/ML/test_category_model.py,dst=/app/test_category_model.py,readonly" \
+            --entrypoint python lenny-category-ml:ci -m unittest -v test_category_model
       - name: Stage release
         if: github.event_name != 'pull_request'
         env:
@@ -165,11 +163,24 @@ jobs:
           done
           test "$ready" = true
           "${compose[@]}" ps
-          ml_result="$(in_container backend wget -qO- \
-            --header='Content-Type: application/json' \
-            --post-data='{"description":"ከሲንኩ በታች ባለው የውሃ ቧንቧ ላይ ውሃ ይፈሳል","activeCategoryIds":["10000000-0000-4000-8000-000000000001"]}' \
-            http://category-ml:8090/suggest)"
-          printf '%s\n' "$ml_result" | grep -q '"status":"suggested"'
-          printf '%s\n' "$ml_result" | grep -q '"categoryId":"10000000-0000-4000-8000-000000000001"'
-          echo 'Backend health is UP; Amharic category worker smoke check returned Plumbing.'
+          check_category() {
+            local description="$1" expected="10000000-0000-4000-8000-0000000000$2" request result
+            request="$(printf '{"description":"%s","activeCategoryIds":["10000000-0000-4000-8000-000000000001","10000000-0000-4000-8000-000000000002","10000000-0000-4000-8000-000000000003","10000000-0000-4000-8000-000000000004"]}' "$description")"
+            result="$(in_container backend wget -qO- --header='Content-Type: application/json' \
+              --post-data="$request" http://category-ml:8090/suggest)"
+            grep -qF '"status":"suggested"' <<<"$result"
+            grep -qF "\"categoryId\":\"$expected\"" <<<"$result"
+            echo "Category check passed for $3."
+          }
+          check_category "My kitchen is leaking" 01 "English plumbing"
+          check_category "My house light doesn't work" 02 "English electrical"
+          check_category "My house is so dirty" 03 "English house cleaning"
+          check_category "My door is broken and I want someone to fix the key" 04 "English door repair"
+          check_category "I need my wood table chair to stand straight and I need someone with bread wood skill to fix it" 04 "English furniture repair"
+          check_category "ኩሽናዬ ውሃ ያፈሳል" 01 "Amharic plumbing"
+          check_category "የቤቴ መብራት አይሰራም" 02 "Amharic electrical"
+          check_category "ቤቴ በጣም ቆሽሿል" 03 "Amharic house cleaning"
+          check_category "ቤት በሬ ተሰብሮ ቁልፌ አይሰራም" 04 "Amharic door repair"
+          check_category "የእንጨት ወንበሬ ይወዛወዛል" 04 "Amharic furniture repair"
+          echo 'Backend health is UP; all ten English and Amharic category checks passed.'
           REMOTE

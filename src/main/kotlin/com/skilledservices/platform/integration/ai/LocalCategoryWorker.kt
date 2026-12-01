@@ -20,6 +20,7 @@ class LocalCategoryWorker(
     private val json: ObjectMapper,
 ) : LocalCategorySuggestionPort {
     private val endpoint = baseUrl.takeIf { it.isNotBlank() }?.let { URI.create(it.trimEnd('/') + "/suggest") }
+    val isConfigured: Boolean get() = endpoint != null
     private val client = HttpClient.newBuilder()
         .connectTimeout(Duration.ofMillis(400))
         .version(HttpClient.Version.HTTP_1_1)

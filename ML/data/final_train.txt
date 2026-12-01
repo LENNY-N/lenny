@@ -20,3 +20,82 @@ none|am|በታክሲ ላይ ኤሲውን የሚጠግን የመኪና ባለሙ�
 none|mixed|የመኪና መቀመጫ ብቻ dry clean የሚያደርግ ቦታ
 none|en|Please take the wool trousers and velvet jacket away to be dry cleaned
 none|am|ሱሪዬን እና ካቦቴን በደረቅ ጽዳት የሚያጥብ ቦታ አለ
+01|en|Something in my kitchen is leaking water
+01|en|Bathroom is leaking from under the basin
+01|en|Water is running across my kitchen floor from below the sink
+01|en|There is a water leak in the kitchen
+01|en|Sink leaking again
+01|am|ኩሽናው ውሃ እያፈሰሰ ነው
+01|am|ኩሽናዬ ውስጥ ውሃ እየፈሰሰ ነው
+01|am|ከሲንኩ ውሃ ያንጠባጥባል
+01|am|የቤቴ ቧንቧ ውሃ ያፈሳል
+01|am|ከኩሽና ውሃ ይፈሳል
+02|en|The light in my house will not work
+02|en|My room light stopped working
+02|en|None of the lights in the house turn on
+02|en|The kitchen light doesn't come on
+02|en|House lights not working
+02|am|የቤቱ መብራት አይሠራም
+02|am|የሳሎኔ መብራት አይበራም
+02|am|የመኝታ ቤቴ መብራት አይበራም
+02|am|መብራታችን መሥራት አቁሟል
+02|am|የኩሽናው መብራት ተበላሽቷል
+03|en|My apartment is terribly dirty
+03|en|My house is very dirty and needs a good clean
+03|en|The whole house is filthy
+03|en|House is dirty after the party
+03|en|Our flat is really dusty
+03|en|Looking for a regular cleaner to mop and dust once a fortnight
+03|en|Dust the living room shelves and mop the rooms once a week
+03|mixed|guest bedroom እና kitchen ከእንግዶች በፊት deep clean ይደረግ
+03|mixed|vacuum እና deep cleaning ለመኝታ ክፍሌ እፈልጋለሁ
+03|am|ቤታችን በጣም ቆሽሿል
+03|am|ቤቴ ቆሻሻ ሆኗል
+03|am|ሳሎኔ በጣም ቆሽሿል
+03|am|ቤቴ በአቧራ ተሞልቷል
+03|am|የቤቴ ወለል ቆሽሾ አጥቡልኝ
+04|en|My wooden front door broke and the key no longer turns in the door
+04|en|My door is broken and I need someone to repair the door and its lock
+04|en|The door has dropped on its hinges and won't lock with the key
+04|en|I need a wood worker to make my wobbly table and chair stand straight
+04|en|My wood chair won't stand straight, someone please fix the furniture
+04|en|Fix my wooden table and straighten the legs on my wood chair
+04|en|My chair wobbles and the wooden table leg is loose
+04|am|የበሬ መቆለፊያ ተበላሽቷል በሩም ተሰብሯል
+04|am|የቤቱ በር ተሰብሮ ቁልፉ አይዞርም
+04|am|የቤቴ በር ተሰብሮ ቁልፌን ሳስገባ አይሰራም
+04|am|በሬ ተሰብሯል እና ቁልፉ ከአሁን በኋላ አይዞርም
+04|am|የቤቴ በር ተበላሽቶ መዝጋት አልቻልኩም
+04|mixed|የቤቴ door ተሰብሯል በቁልፌ መቆለፍ አልቻልኩም
+04|am|የእንጨት በሬ ተሰብሮ አይቆለፍም
+04|am|የእንጨት ወንበሬ ቀጥ ብሎ አይቆምም
+04|am|የጠረጴዛዬ እግር ላልቶ ይወዛወዛል
+04|am|የእንጨት ወንበሬን እና ጠረጴዛዬን የሚያስተካክል ሰው
+05|en|Need my bedroom repainted
+05|en|The house walls need new paint
+05|am|የቤቴን ግድግዳ ቀለም ቀቡልኝ
+05|am|የሳሎኔ ቀለም ተላጧል
+06|en|My stove stopped working
+06|en|The washer isn't spinning
+06|am|ምድጃዬ ተበላሽቷል
+06|am|ልብስ ማጠቢያዬ አይሠራም
+07|en|The fridge isn't getting cold
+07|en|AC in the house won't cool
+07|am|ፍሪጄ አያቀዘቅዝም
+07|am|የቤቴ ኤሲ ሞቃት አየር ይነፋል
+08|en|Put my mirror on the wall
+08|en|Hang a curtain pole in my room
+08|am|መስታወቴን ግድግዳ ላይ ስቀሉልኝ
+08|am|የመጋረጃዬን መስቀያ ግጠሙልኝ
+none|en|Rain is coming in through a hole in my roof
+none|en|The car underneath is leaking oil
+none|en|I lost my house keys and only need a new copy cut
+none|en|Door is fine, I only need a duplicate key
+none|en|My phone light doesn't work
+none|en|The headlights on my car don't work
+none|en|My dress is dirty and needs dry cleaning
+none|en|The car cabin is filthy and needs detailing
+none|am|ጣሪያዬ ተቀዶ ዝናብ ወደ ውስጥ ይገባል
+none|am|የቤቴን ቁልፍ አጣሁ አዲስ ቅጂ ብቻ እፈልጋለሁ
+none|am|የመኪናዬ መብራት አይበራም
+none|am|ልብሴ ቆሽሿል ደረቅ ጽዳት እፈልጋለሁ

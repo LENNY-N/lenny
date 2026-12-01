@@ -11,8 +11,17 @@ import tools.jackson.databind.ObjectMapper
 class SpringAiCategorySuggestionAdapter(
     private val chatModels: ObjectProvider<ChatModel>,
     private val objectMapper: ObjectMapper,
+    private val localWorker: LocalCategoryWorker,
 ) : CategorySuggestionPort {
     override fun suggest(description: String, candidates: List<CategorySuggestionCandidate>): RawCategorySuggestion {
+        if (localWorker.isConfigured) {
+            val activeRoots = candidates.filter { it.parentId == null }.map { it.id }
+            val result = localWorker.suggest(description, activeRoots)
+            if (result.reason == "model_unavailable" || result.reason == "model_busy") {
+                throw AiSuggestionUnavailableException()
+            }
+            return RawCategorySuggestion(result.categoryId?.toString(), null, null)
+        }
         val model = chatModels.ifAvailable ?: throw AiSuggestionUnavailableException()
         val catalog = candidates.joinToString("\n") { "${it.id}|${it.nameEn}|${it.nameAm}|parent=${it.parentId ?: "ROOT"}" }
         val prompt = """
