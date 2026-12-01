@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!category_model.py
+!request_boundaries.py
+!service.py
+!artifacts/
+artifacts/*
+!artifacts/category_model.joblib

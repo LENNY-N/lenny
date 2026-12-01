@@ -1,0 +1,41 @@
+# Additional policy selection fixture. Kept out of model fitting.
+01|en|The pipe by the outdoor tap has sprung a leak around the compression fitting
+01|am|የሻወር መውጫ ተዘግቶ ውሃው ከገንዳው ወጥቷል
+01|mixed|የtoilet ውሃ መሙያውን የሚዘጋው float ተበላሽቷል
+02|en|Connect the new sconces to a separate switch beside the bedroom door
+02|am|የቢሮው ግድግዳ ሶኬት ሲጠቀሙ ፊውዙ ይቃጠላል
+02|mixed|dimmer switch በየጊዜው ይጠፋል ሽቦውን ይመርምሩ
+03|en|A one-time cleaner is needed to remove cooking grease and wipe the backsplash
+03|am|በእንግዳ ክፍሉ ምንጣፍና ወለል ላይ የሰፈረው አቧራ ይጽዳ
+03|mixed|ከcarpentry ሥራው በኋላ floor ላይ የቀረውን አቧራ mop ያድርጉ
+04|en|My solid oak table wobbles because the apron has separated from the leg
+04|am|የእንጨት ቁም ሳጥኔ በር ሲዘጋ ማጠፊያው ይነቀላል
+04|mixed|የbedroom በሩ ከእንጨት ፍሬሙ ጋር rub ያደርጋል
+05|en|The south-facing walls have faded and need a fresh, weatherproof finish
+05|am|በውጭው ግድግዳ ያለው ቀለም ይላጣል መድረቂያው ሲጨርስ ይታደስ
+05|mixed|ክፍሉን ከdark blue ወደ ነጭ ቀለም የሚቀባ ሰው
+06|en|A small amount of water stays in the washer after the drum stops spinning
+06|am|የምድጃዬ የሙቀት መቆጣጠሪያ ጠፍቶ ምግቡን ማብሰል አልቻልኩም
+06|mixed|water heater ይሞቃል ከዚያ ራሱን ያጠፋል መጠገን ነው
+07|en|The chest freezer motor hums all night but the ice cream is soft
+07|am|የምግብ መደብሩን ማቀዝቀዣ የሙቀት መጠን ማስተካከል ነው
+07|mixed|የሱቁ freezer seal ተቀዷል እና ቅዝቃዜ ይጠፋል
+08|en|Fit an entryway key hook and refasten the little shelf to the wall
+08|am|መጋረጃውን ለመስቀል ግድግዳው ላይ የብረት መያዣ ይገጠም
+08|mixed|የstair rail መደገፊያ ላልቷል ግድግዳ ላይ አጥብቁት
+none|en|The air conditioner in my SUV blows hot air whenever I accelerate
+none|en|A garage should repaint the boot lid after matching the factory color
+none|en|The side button on my gaming controller will not respond after a spill
+none|en|The clothes need steam pressing and dry cleaning before the ceremony
+none|en|Replace the bathroom faucet and put in a second set of wall sockets
+none|en|Restore the cold storage and clean up dirt in the office as two jobs
+none|am|የመኪናዬ ቀዝቃዛ አየር መውጫ አይሠራም
+none|am|የስልክ ባትሪ መሙያው መግቢያ ተቃጥሏል
+none|am|ለልጆቹ የዋና አስተማሪ እየፈለግኩ ነው
+none|am|አዲስ መብራት ይግጠሙ እና የሳሎኑን ወለል ያጽዱ
+none|am|ቤት ውስጥ ጉዳይ አለ እዚህ መጻፍ አልፈልግም
+none|mixed|የtruck AC compressor ተበላሽቶ mechanic እፈልጋለሁ
+none|mixed|phone ውስጥ charging socket አይሠራም የሚቀይር ሰው
+none|mixed|የwall paint እና የsink ፍሳሽ ለየብቻ ይጠገኑልኝ
+none|mixed|wedding gown ቅባት ስለያዘ dry cleaning እፈልጋለሁ
+none|mixed|ለቤት እንስሳዬ dog grooming ማስያዝ ይቻላል

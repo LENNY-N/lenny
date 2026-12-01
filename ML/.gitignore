@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+/audit_local/
+/artifacts/evaluation.json
+!/data/
+/data/*
+!/data/catalog.json
+!/data/train.txt
+!/data/calibration.txt
+!/data/test.txt
+!/data/refinement_train.txt
+!/data/refinement_calibration.txt
+!/data/boundary_calibration.txt
+!/data/final_train.txt

@@ -30,6 +30,14 @@ jobs:
           cache: gradle
       - name: Test and build
         run: bash gradlew clean test bootJar --no-daemon --console=plain
+      - name: Check packaged category worker
+        run: |
+          docker build -t lenny-category-ml:ci ML
+          docker run --rm --network none --memory 256m --cpus 0.5 --entrypoint python lenny-category-ml:ci -c '
+          from category_model import CategorySuggester
+          result = CategorySuggester().suggest("ከሲንኩ በታች ባለው የውሃ ቧንቧ ላይ ውሃ ይፈሳል")
+          assert result.get("categoryId") == "10000000-0000-4000-8000-000000000001", result
+          '
       - name: Stage release
         if: github.event_name != 'pull_request'
         env:
@@ -51,6 +59,9 @@ jobs:
           unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep -q '^Main-Class: org.springframework.boot.loader.launch.JarLauncher'
           cp "${jars[0]}" "$RUNNER_TEMP/lenny-release/app.jar"
           cp deploy/Dockerfile deploy/docker-compose.yml deploy/.env.server "$RUNNER_TEMP/lenny-release/"
+          mkdir -p "$RUNNER_TEMP/lenny-release/category-ml/artifacts"
+          cp ML/Dockerfile ML/.dockerignore ML/requirements.txt ML/category_model.py ML/request_boundaries.py ML/service.py "$RUNNER_TEMP/lenny-release/category-ml/"
+          cp ML/artifacts/category_model.joblib "$RUNNER_TEMP/lenny-release/category-ml/artifacts/"
           python3 - "$RUNNER_TEMP/lenny-release/.env.otp" <<'PY'
           import base64
           import binascii
@@ -126,4 +137,12 @@ jobs:
           docker compose --env-file .env.server config --quiet
           docker compose --env-file .env.server up --build --detach --wait --wait-timeout 180
           docker compose --env-file .env.server ps
+          docker compose --env-file .env.server exec -T backend wget -qO- http://127.0.0.1:10000/api/v1/health | grep -q '"status":"UP"'
+          ml_result="$(docker compose --env-file .env.server exec -T backend wget -qO- \
+            --header='Content-Type: application/json' \
+            --post-data='{"description":"ከሲንኩ በታች ባለው የውሃ ቧንቧ ላይ ውሃ ይፈሳል","activeCategoryIds":["10000000-0000-4000-8000-000000000001"]}' \
+            http://category-ml:8090/suggest)"
+          printf '%s\n' "$ml_result" | grep -q '"status":"suggested"'
+          printf '%s\n' "$ml_result" | grep -q '"categoryId":"10000000-0000-4000-8000-000000000001"'
+          echo 'Backend health is UP; Amharic category worker smoke check returned Plumbing.'
           REMOTE

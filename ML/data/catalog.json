@@ -1,0 +1,50 @@
+{
+  "01": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "nameEn": "Plumbing",
+    "nameAm": "የቧንቧ ሥራ",
+    "description": "Water supply, drainage, fixture installation, and plumbing repairs."
+  },
+  "02": {
+    "id": "10000000-0000-4000-8000-000000000002",
+    "nameEn": "Electrical",
+    "nameAm": "የኤሌክትሪክ ሥራ",
+    "description": "Residential and small-business electrical installation and repair."
+  },
+  "03": {
+    "id": "10000000-0000-4000-8000-000000000003",
+    "nameEn": "House Cleaning",
+    "nameAm": "የቤት ጽዳት",
+    "description": "Routine, deep, and move-related home cleaning."
+  },
+  "04": {
+    "id": "10000000-0000-4000-8000-000000000004",
+    "nameEn": "Carpentry",
+    "nameAm": "የእንጨት ሥራ",
+    "description": "Furniture, doors, cabinets, and custom woodwork."
+  },
+  "05": {
+    "id": "10000000-0000-4000-8000-000000000005",
+    "nameEn": "Painting",
+    "nameAm": "የቀለም ሥራ",
+    "description": "Interior and exterior surface preparation and painting."
+  },
+  "06": {
+    "id": "10000000-0000-4000-8000-000000000006",
+    "nameEn": "Appliance Repair",
+    "nameAm": "የቤት ኤሌክትሪክ ዕቃዎች ጥገና",
+    "description": "Diagnosis and repair of common household appliances."
+  },
+  "07": {
+    "id": "10000000-0000-4000-8000-000000000007",
+    "nameEn": "Air Conditioning/Refrigeration",
+    "nameAm": "የአየር ማቀዝቀዣና የማቀዝቀዣ ጥገና",
+    "description": "Air-conditioning, refrigerator, and cold-room service."
+  },
+  "08": {
+    "id": "10000000-0000-4000-8000-000000000008",
+    "nameEn": "General Maintenance",
+    "nameAm": "አጠቃላይ ጥገና",
+    "description": "Small repairs, installations, and general property maintenance."
+  }
+}

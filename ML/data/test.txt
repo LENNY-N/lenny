@@ -1,0 +1,64 @@
+01|en|There is a puddle below the washbasin whenever someone opens the tap
+01|en|The floor drain gurgles and sewage comes back through the shower
+01|am|የሽንት ቤቱ ቱቦ ተዘግቶ ቆሻሻ ውሃ ወደ ላይ ወጣ
+01|am|የግቢውን የውሃ መስመር ወደ አዲሱ ኩሽና ማራዘም ነው
+01|mixed|የሻወር pipe ከመገጣጠሚያው ላይ ውሃ ያንጠባጥባል
+01|mixed|የkitchen tap የውሃ ግፊት ቀንሷል ቱቦውን ይፈትሹ
+02|en|Three wall sockets went dead at once and resetting the breaker didn't help
+02|en|Hang a pendant light above the counter and wire it to a dimmer
+02|am|የመኝታ ክፍሉ ሶኬት ስጠቀምበት ብልጭታ ያሳያል
+02|am|አዲስ አምፖል ብገጥምም የኩሽናው መብራት አይበራም
+02|mixed|አንድ የwall outlet ብቻ ኃይል የለውም
+02|mixed|ከአዲሱ light fitting ጋር የሚሠራ ማብሪያ ያስፈልጋል
+03|en|Someone to dust shelves and mop the rooms every other Saturday
+03|en|The renters left stains on the floors and grime all over the empty apartment
+03|am|የቤቱን መስኮት እና ወለል ለበዓሉ በደንብ ያጽዱ
+03|am|ምንጣፎቹ በአቧራ ተሞልተዋል የቤት ጽዳት ያስፈልጋል
+03|mixed|guest room እና ሳሎን ለእንግዶች deep cleaning እፈልጋለሁ
+03|mixed|ተከራይ ከገባ በፊት floors እና windows የሚያጸዳ ሰው
+04|en|The timber frame of my sofa creaks and one leg has come off
+04|en|Make a fitted bookshelf out of wood for the alcove next to the door
+04|am|የእንጨት ጠረጴዛዬ አንደኛው እግር ተሰብሯል
+04|am|የካቢኔው መሳቢያ በጎኑ ተሰንጥቆ መዝጋት አልቻልኩም
+04|mixed|የቁም ሳጥኑ drawer መጋጠሚያ እንጨት ተለይቷል
+04|mixed|የwooden chair እግር ተሰብሮ አዲስ እግር ይሠራለት
+05|en|Give the outside of the building a fresh coat before the rains start
+05|en|The old paint is flaking off the nursery walls and I want them blue
+05|am|ነጭ የነበረውን የሳሎን ግድግዳ ወደ ግራጫ ቀለም መቀየር ነው
+05|am|የበረንዳው ቀለም በጸሐይ ደብዝዟል ሌላ ቀለም ይቀባ
+05|mixed|ከውጭ ያለው wall ቀለም ተላጧል repainting ያስፈልጋል
+05|mixed|የጣሪያውን ስንጥቅ fill አድርጎ ቀለም የሚቀባ ሰው
+06|en|My clothes come out soaking because the washer won't finish its spin
+06|en|The cooker only heats from the top and never bakes the bottom
+06|am|የውሃ ማሞቂያውን ስከፍት ቀዝቃዛ ውሃ ብቻ ነው የሚመጣው
+06|am|ምድጃው ላይ ከአራቱ ማብሰያዎች ሁለቱ አይሠሩም
+06|mixed|የwasher ማሽን የማጠብ cycle መሃል ላይ ይቆማል
+06|mixed|የሻወሩ water heater ሲበራ ይጠፋል ሙቅ ውሃ የለም
+07|en|The drinks in our display fridge are warm even at the coldest setting
+07|en|The air conditioner is blowing at full speed but barely cools
+07|am|ፍሪዘሩ በረዶ ማድረግ አቁሞ ምግቡ እየቀለጠ ነው
+07|am|የአየር ማቀዝቀዣዬ ክፍሉን ማቀዝቀዝ አቁሟል
+07|mixed|የሱቁ display fridge መጠጦቹን አያቀዘቅዝም
+07|mixed|AC unit ማስገጠም እፈልጋለሁ በላይኛው ክፍል
+08|en|Could someone drill into brick and fit a mirror and a curtain pole
+08|en|The stair handrail has come loose and our blinds need putting up
+08|am|የፎጣ መስቀያ እና የቴሌቪዥን መደገፊያ ይገጠሙልኝ
+08|am|ከበሩ ጀርባ የልብስ መስቀያ እና መስታወት ማስገጠም እፈልጋለሁ
+08|mixed|የግድግዳ hooks ላልተዋል መጋረጃም ይሰቀልልኝ
+08|mixed|metal shelf ሰብስቦ ግድግዳ ላይ mount የሚያደርግ ሰው
+none|en|Something is wrong in the house and I need a visit
+none|en|I need a professional to fix a cracked tablet display
+none|en|The office printer has jammed and won't print
+none|en|Find someone to paint portraits for a party
+none|en|The washing machine will not spin and the bedroom needs a fresh coat of paint
+none|en|Our car's AC stopped cooling when driving uphill
+none|am|እባክዎ ዛሬ ሊመጣ የሚችል ሰው አለ
+none|am|የልጄን የልደት ድግስ የሚያዘጋጅ ሰው እፈልጋለሁ
+none|am|የስልኬ ባትሪ ቶሎ ያልቃል
+none|am|መኪናዬን በአዲስ ቀለም የሚቀባ ሰው እፈልጋለሁ
+none|am|ኤሌክትሪክ ሽቦ እና የውሃ ቱቦ ሁለቱንም አስተካክሉልኝ
+none|am|የጫማዬን አንድ ጎን መስፋት ነው
+none|mixed|laptop ማብሪያ ቢጫንም screen አይበራም
+none|mixed|ለልጄ English tutor በሳምንት ሁለት ጊዜ ያስፈልጋል
+none|mixed|washing machine እና የቤቱ painting ሁለቱም ሥራ ይፈልጋሉ
+none|mixed|የመኪናዬ AC ሞቃት አየር ብቻ ይነፋል

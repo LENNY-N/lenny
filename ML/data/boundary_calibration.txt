@@ -1,0 +1,25 @@
+# Calibration only. Short and long clauses, valid conjunctions, and near-domain negatives.
+none|en|Repair the leaking toilet cistern and replace the entrance light switch
+none|en|The chest freezer won't cool; separately, build a wooden shoe cabinet
+none|en|Hang the hallway mirror. Also repaint the nursery walls
+none|en|Wash and press my suit jacket for graduation
+none|en|The passenger-side air conditioner in the minibus only blows warm air
+none|am|የምድጃው ማሞቂያ ይቀየር። በተጨማሪ የሳሎኑን ምንጣፍ ያጽዱ
+none|am|የመኝታ ቤቱን መብራት አስተካክሉ እንዲሁም የኩሽናውን ውሃ ቧንቧ ይቀይሩ
+none|am|የታክሲዬ ኤሲ ሞቃት አየር ያወጣል
+none|am|የሕፃኑን ቀሚስ ደረቅ ጽዳት ማድረግ እፈልጋለሁ
+none|mixed|የሻወሩን water heater ይጠግኑ እና living room ግድግዳ ቀለም ይቀቡ
+none|mixed|freezer thermostat ይቀየር plus install a new wall outlet
+none|mixed|የminibus aircon የሚሠራ ጋራዥ ልፈልግ
+03|en|Scrub the bathroom tiles and clean all the windows before the tenants arrive
+03|en|Vacuum the sofa and wash the stained living room carpet
+05|en|Sand the outdoor wall and repaint it with waterproof paint
+06|en|My washing machine won't wash my clothes and the control panel shows an error
+07|en|The AC in the house is blowing warm air and the indoor fan is rattling
+04|am|የእንጨት ጠረጴዛውን እና የወንበሩን እግሮች አጥብቁ
+02|am|የወጥ ቤቱን መብራት እና የግድግዳውን ማብሪያ ይግጠሙ
+03|am|ምንጣፉን አጽዱ እና ወለሉን በውሃ እጠቡ
+06|am|የልብስ ማጠቢያ ማሽኔ ውሃ ሲሞላ ድምፅ ያሰማል
+01|mixed|bathroom drain ፍሳሽ ተደፍኗል እና የሲንኩን pipe ይፈትሹ
+08|mixed|የentrance mirror ይሰቀልልኝ and put up the coat rack
+07|mixed|የoffice AC አየር አያቀዘቅዝም እና compressor ድምፅ አለው

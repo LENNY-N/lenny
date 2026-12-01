@@ -1,0 +1,39 @@
+01|en|The main water shutoff valve is dripping into my utility closet
+01|am|የሲንኩ ፍሳሽ ተደፍኖ ከታች ያለው ቱቦ ውሃ ያፈሳል
+01|mixed|የውሃ ቧንቧ leak አለበት በግቢው ውሃ ይሰበስባል
+02|en|Check why the breaker cuts power when I use the hallway switch
+02|am|መብራቱን ስከፍት የሶኬቱ ኤሌክትሪክ ይጠፋል
+02|mixed|በኮሪደሩ አዲስ light switch እና ሶኬት ይገጠምልኝ
+03|en|Please mop and vacuum my flat now that the movers have gone
+03|am|ወለሉ በጣም ቆሽሿል ቤቱን የሚያጸዳ ሰው እፈልጋለሁ
+03|mixed|በረንዳውን scrub እና መስታወቶቹን የሚያጸዳ ሰው
+04|en|I need a carpenter to rebuild the damaged frame of my wardrobe
+04|am|የአልጋውን የእንጨት ፍሬም እና የመሳቢያውን ጎን አስተካክሉ
+04|mixed|wooden cabinet በሩ ተሰብሮ ከማጠፊያው ወጥቷል
+05|en|The paint on the stairwell is peeling and I want it repainted before Friday
+05|am|የአጥሩን የቆየ ቀለም አስወግዶ እንደገና መቀባት ነው
+05|mixed|የሳሎኑን ግድግዳ sand አድርጎ አዲስ ቀለም የሚቀባ ሰው
+06|en|The washing machine does not drain at the end of a wash
+06|am|የኤሌክትሪክ ምድጃዬ ምግብ ለማብሰል በቂ ሙቀት አይሰጥም
+06|mixed|የwashing machine ከበሮ አይሽከረከርም መታየት አለበት
+07|en|I need someone to diagnose why the refrigeration unit is not cooling overnight
+07|am|ማቀዝቀዣው ውስጥ ያስቀመጥኩት በረዶ ቀልጧል
+07|mixed|የAC compressor ሲሠራ ከባድ ድምፅ ያሰማል
+08|en|Mount two towel hooks and secure the loose metal handrail
+08|am|የመጋረጃው መስቀያ ወድቋል የፎቶ ፍሬሙም ይሰቀል
+08|mixed|የበረንዳው railing ላልቷል እና TV bracket ይገጠምልኝ
+none|en|Can you send someone tomorrow morning please
+none|en|We are looking for someone to photograph a wedding
+none|en|I need a new battery for an electric bicycle
+none|en|Can you paint the car hood after the collision
+none|en|Both the fridge and my kitchen faucet need separate repairs
+none|en|I would like my shoes cleaned and polished
+none|am|ቶሎ ቤት መጥቶ ሊያየው የሚችል ሰው አለ
+none|am|ለሰርግ ፎቶ የሚያነሳ ሰው እየፈለግኩ ነው
+none|am|የጫማዬን ሶል የሚቀይር ሰው እፈልጋለሁ
+none|am|ብስክሌቴ አዲስ ጎማ ይፈልጋል
+none|am|ፍሪጁ እና የሻወር ቧንቧው ሁለቱም ጥገና ይፈልጋሉ
+none|mixed|ለሰርጉ photographer ቅዳሜ ጠዋት ይፈለጋል
+none|mixed|የlaptop screen ጠቆረ ማስጠገን እፈልጋለሁ
+none|mixed|ምን ያህል ነው booking fee በዚህ ፕላትፎርም
+none|mixed|ቤቱን deep clean አድርጉ በተጨማሪ stove repair ያስፈልገኛል

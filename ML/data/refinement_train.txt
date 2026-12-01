@@ -1,0 +1,99 @@
+# Additional labeled mock requests for the refinement. Training only.
+01|en|There is a slow drip at the meter coupling where the supply enters the building
+01|en|The cistern overflow won't stop, maybe the ballcock is stuck
+01|en|Gurgling waste water comes up in the bath when I drain the washing basin
+01|en|The trap under my basin smells like sewage and the water takes hours to empty
+01|am|የመጸዳጃ ቤቱ ማጠራቀሚያ ሞልቶ ውሃ አያቆምም
+01|am|ከመሬት በታች የሚሄደውን የውሃ ቱቦ አገናኙልኝ
+01|am|ከውሃ ሜትሩ አጠገብ ያለው ቧንቧ ቀን ሙሉ ያንጠባጥባል
+01|mixed|የwater tank መዝጊያው ተበላሽቶ ውሃ ከoverflow ይወጣል
+01|mixed|sink ውስጥ የቀረው ውሃ ወደ drain አይገባም
+02|en|I want to control one outside light from switches on both floors
+02|en|The screw-in bulb is fine but the lamp holder has stopped working
+02|en|Install a wall dimmer and run a cable to the new pendant fitting
+02|en|The switchboard crackles and the power cuts out whenever I use the outlet
+02|am|ሶኬቱ ወዲያው ብልጭ አለ እና የግድግዳው ማብሪያ ተቃጠለ
+02|am|ወደ አዲሱ ሳሎን ሽቦ ዘርግተው መብራት ያስገቡልኝ
+02|am|ከሁለት ቦታዎች መብራቱን ማብራት እንድችል ማብሪያ ይገጠም
+02|mixed|hanging lamp ከdimmer ጋር አያይዘው የሚገጥሙ ኤሌክትሪሺያን
+02|mixed|የጣሪያ fan ሽቦ ወደ new switch ይገናኝ
+03|en|Wipe the skirting boards and cabinet doors, then mop and vacuum the whole rental
+03|en|There are crumbs under every table and muddy footprints in both rooms after the party
+03|en|We have to return the keys by noon and the empty flat needs a full clean
+03|en|Kitchen tiles still have thick cooking grease and need a proper scrub
+03|am|ከድግሱ በኋላ የሳሎኑ ምንጣፍ ቆሽሿል ወለሉም ይታጠብ
+03|am|ቤቱን ለባለቤቱ ስናስረክብ መስኮቶቹና ወለሉ ንጹህ መሆን አለባቸው
+03|am|ምግብ የፈሰሰበትን ምንጣፍ እና ጠረጴዛ በደንብ አጽዱ
+03|mixed|ከrenovation በኋላ የሰፈረውን dust ከሳሎን አስወግዱ
+03|mixed|end of tenancy ነው ኩሽናውን እና bathroom በደንብ ማጽዳት ነው
+04|en|Build a plywood bench with a hinged lid so we can use the space for storage
+04|en|Both hinge screws have ripped out of the wooden panel on a fitted cupboard
+04|en|I want a made-to-measure chest of drawers to fit beneath the window
+04|en|The wooden headboard has come apart where the mortise joint meets the post
+04|am|በወንበር መቀመጫው ስር ያለው እንጨት ተሰብሯል
+04|am|ከመስኮቱ ስር የሚገባ የእንጨት ሳጥን በመጠን ይሠራልኝ
+04|am|የቤቱ በር ከእንጨት ፍሬሙ ጋር ሲዘጋ ይጋጫል
+04|mixed|የplywood ቁም ሳጥን በሩ መጋጠሚያ ላይ ፈርሷል
+04|mixed|custom window bench ከእንጨት ተሠርቶ ሣጥን ይኑረው
+05|en|A painter needs to match the eggshell finish where the wall patch dried
+05|en|Put a new colour on the spare room walls, in something that can be wiped clean
+05|en|Please roll an undercoat and two layers of white over the old blue walls
+05|en|Patch the nail holes and skim the rough wall before putting on the finish
+05|am|የሳሎኑን ግድግዳ ከብጫ ወደ ነጭ ቀለም መቀየር ነው
+05|am|አዲስ ፕላስተር ከደረቀ በኋላ የመሠረት ቀለም ይቀቡ
+05|am|ቀለሙ ከተፋቀ በኋላ የግድግዳው ስንጥቅ ተሞልቶ ይቀባ
+05|mixed|የልጆቹ room ግድግዳ በwashable paint ይቀባ
+05|mixed|plaster ላይ ስንጥቅ ተሞልቶ የሳሎኑ ቀለም ይታደስ
+06|en|At the end of the cycle the drum is full of water and the laundry is dripping
+06|en|Only the small burner lights on the cooker and the ignition keeps clicking
+06|en|The immersion heater has power but the bath tap only gives cold water
+06|en|The drying machine has stopped tumbling even though the control panel lights up
+06|am|በከበሮው ውስጥ ውሃ ይቀራል እና ልብሶቹ ጠብ ጠብ ይላሉ
+06|am|ምድጃውን ሳበራ ድምፅ ብቻ እሰማለሁ እሳት አይነሳም
+06|am|ቦይለሩ በርቷል ግን ከሻወሩ ሙቅ ውሃ አይመጣም
+06|mixed|washer drum ቆሟል ልብሶቹ በውሃ ውስጥ ቀሩ
+06|mixed|gas hob ላይ burner ቢጫጫንም እሳት አይነሳም
+07|en|The display cooler goes above its set point overnight and an alarm sounds
+07|en|The wall-mounted aircon runs all afternoon but the office stays hot
+07|en|My cold cabinet is spoiling dairy even when the temperature dial is set all the way down
+07|en|The walk-in chiller controller reads too warm and keeps tripping an alarm
+07|am|የሱቃችን ማቀዝቀዣ ወተቱን ቀዝቃዛ ማድረግ አልቻለም
+07|am|የቀዝቃዛው ማከማቻ የሙቀት ማሳያ ከፍ ይላል
+07|am|ኤሲው ቀን ሙሉ ቢሠራም የቢሮው ሙቀት አይቀንስም
+07|mixed|በoffice AC unit ላይ እጅግ ሞቅ ያለ አየር ይወጣል
+07|mixed|የwalk-in chiller ውስጥ temperature ከፍ ብሏል
+08|en|Secure a tall steel rack to the brickwork with wall anchors
+08|en|Drill holes for a row of hooks and screw a mirror to the masonry
+08|en|Retighten the screws holding the stair rail and put up a new coat hanger
+08|en|Need someone who can anchor a wobbly metal storage frame and install window shades
+08|am|የብረት መደርደሪያውን ከግድግዳው ጋር በብሎን ያስያዙ
+08|am|የፎቶ ፍሬሞቹንና መስታወቱን ለመስቀል ግድግዳውን ይብሱ
+08|am|የልብስ መስቀያ ወድቋል የመጋረጃ መያዣውም ላልቷል
+08|mixed|entrance coatrack ግድግዳ ላይ screw ይገጠም
+08|mixed|metal rack ይወዛወዛል wall anchor አስፈልጎታል
+none|en|The AC in my automobile is blowing hot and I need an auto mechanic
+none|en|A body shop should match the paint on a truck door after a dent repair
+none|en|Replace the air conditioning compressor in my minivan
+none|en|The game console has a faulty electrical connector and cannot charge
+none|en|The charging socket on my notebook computer wiggles and makes sparks
+none|en|My digital watch has cracked glass and needs a screen repair
+none|en|Please replace the windshield after a rock cracked the glass on the highway
+none|en|I need dry cleaning for an evening gown with oil stains
+none|en|Can I hire a barber to come to the office today
+none|en|The moped paint is scratched and needs a new finish
+none|am|የመኪናውን ኤሲ የሚያስተካክል መካኒክ እፈልጋለሁ
+none|am|የተሽከርካሪው የፊት መስታወት ተሰንጥቋል
+none|am|የሞተር ሳይክሌ ቀለሙ ተላጧል ማስቀባት እፈልጋለሁ
+none|am|ላፕቶፑ ቻርጅ አያደርግም የባትሪው ማገናኛ ተበላሽቷል
+none|am|የጡባዊ ኮምፒውተሬ ስክሪን ጠቁሯል አይበራም
+none|am|ለሰርግ የለበስኩትን ቀሚስ ደረቅ ጽዳት የሚያደርግ
+none|am|ቀለሙን ቀይሮ የመኪናዬን ጎን የሚስተካክል ሰው
+none|am|የእጅ ሰዓቱ መስታወት ተሰንጥቋል
+none|mixed|የbus air conditioner በመንገድ ላይ ሞቃት አየር ይነፋል
+none|mixed|የminivan AC ጋዝ ለመሙላት ጋራዥ እፈልጋለሁ
+none|mixed|የphone USB port ላልቶ ባትሪው charge አያደርግም
+none|mixed|laptop ተቃጥሎ screen ጠቁሯል አይበራም
+none|mixed|ለmotorcycle የተቧጨረውን paint የሚያድስ ጋራዥ
+none|mixed|የcar window glass ለመቀየር የመኪና ጥገና ያስፈልጋል
+none|mixed|suit ላይ coffee stain አለበት dry cleaning ይቻላል
+none|mixed|የcamera lens ተሰብሮ focus አያደርግም

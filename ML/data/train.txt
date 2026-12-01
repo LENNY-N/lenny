@@ -1,0 +1,281 @@
+# category ID suffix | language | fictional request
+01|en|Water drips from the kitchen faucet even when I close it
+01|en|The bathroom drain is clogged and water is backing up
+01|en|Please replace a cracked water pipe behind the sink
+01|en|The toilet tank keeps running after flushing
+01|en|Install a new water supply line for the bathroom
+01|en|A pipe joint under the basin is leaking
+01|en|The tap has very little pressure since a pipe burst
+01|en|My shower drain is blocked with hair
+01|en|Fix the valve on the water tank so it stops overflowing
+01|en|Need a plumber to fit a new kitchen sink and connect the waste line
+01|am|የኩሽናው ቧንቧ ከተዘጋም በኋላ ውሃ ያንጠባጥባል
+01|am|የመታጠቢያ ቤቱ ፍሳሽ ተደፍኖ ውሃ ወደ ላይ ይመለሳል
+01|am|ከእቃ ማጠቢያው ስር ያለው የውሃ ቱቦ ተሰንጥቋል
+01|am|የሽንት ቤቱ ውሃ ካፈሰስኩ በኋላ አይቆምም
+01|am|ወደ ሻወር አዲስ የውሃ መስመር ማስገባት እፈልጋለሁ
+01|am|ከውሃ ቧንቧዎቹ መገናኛ ላይ ውሃ ይፈሳል
+01|am|የግቢው ቧንቧ ፈንድቶ የውሃ ግፊት ቀንሷል
+01|am|የሻወሩ ፍሳሽ በፀጉር ተዘግቷል
+01|am|የውሃ ታንኩ ቫልቭ ውሃውን ማቆም አልቻለም
+01|am|አዲስ ሲንክ ተክሎ የውሃ መውጫውን የሚያገናኝ ሰው እፈልጋለሁ
+01|mixed|የኩሽና sink ስር pipe ውሃ ያፈሳል
+01|mixed|shower drain ተዘግቶ ውሃ አይወርድም
+01|mixed|የtoilet tank ቫልቭ መቀየር አለበት
+02|en|The breaker trips and all the outlets in the room lose power
+02|en|I need an electrician to rewire the living room
+02|en|Fit ceiling lights and connect a new wall switch
+02|en|There is a burning smell near the electrical socket
+02|en|Replace old wiring in the fuse box
+02|en|Add grounded power outlets along the office wall
+02|en|The circuit keeps shorting even after unplugging everything
+02|en|Only half the house has electricity after the power returned
+02|en|Set up outdoor security lights with a motion sensor
+02|en|Replace the wall switch because the bulbs keep flickering
+02|am|ብሬከሩ ደጋግሞ ይወድቃል ሶኬቶቹም ኃይል ያጣሉ
+02|am|የሳሎኑን የኤሌክትሪክ ሽቦ በአዲስ መቀየር እፈልጋለሁ
+02|am|የጣሪያ መብራት እና ማብሪያ ማስገጠም እፈልጋለሁ
+02|am|ከሶኬቱ አካባቢ የተቃጠለ ሽታ ይመጣል
+02|am|በፊውዝ ሳጥን ውስጥ ያለው ሽቦ አርጅቷል
+02|am|በቢሮው ግድግዳ ላይ ተጨማሪ ሶኬት እፈልጋለሁ
+02|am|ዕቃዎቹን ከሶኬት ላወጣ እንኳ ኤሌክትሪኩ ይቋረጣል
+02|am|የቤቱ አንድ ክፍል ብቻ መብራት የለውም
+02|am|በግቢው መግቢያ የውጭ መብራቶችን መትከል ይኖርብኛል
+02|am|የግድግዳው ማብሪያ ሲነካ አምፖሉ ይብለጨለጫል
+02|mixed|breaker ሲወድቅ የክፍሉ ሶኬት ሁሉ ይጠፋል
+02|mixed|ceiling light ከአዲስ ማብሪያ ጋር ይገጠምልኝ
+02|mixed|የቤቱ wiring አርጅቷል መቀየር እፈልጋለሁ
+03|en|I need weekly sweeping mopping and dusting in my apartment
+03|en|Deep clean the bathroom tiles and remove soap buildup
+03|en|Clean the empty flat after the previous tenants moved out
+03|en|Scrub the kitchen floor and wipe the counters
+03|en|Please dust the furniture and vacuum the carpets before guests arrive
+03|en|A cleaner is needed for windows and floors after renovations
+03|en|Move-in cleaning for a dusty two-bedroom house
+03|en|Wash the dirty balcony and mop the living room
+03|en|I would like regular home housekeeping twice a month
+03|en|Remove the grease and dirt from the kitchen surfaces
+03|am|ቤቴን በየሳምንቱ የሚጠርግና ወለሉን የሚያጥብ ሰው እፈልጋለሁ
+03|am|የመታጠቢያ ቤቱን ሰድር ፈግፍጎ የሳሙና ቆሻሻ ማስወገድ ነው
+03|am|ተከራዮቹ ከወጡ በኋላ ባዶውን ቤት ማጽዳት እፈልጋለሁ
+03|am|የኩሽናውን ወለል በደንብ አጥቦ ጠረጴዛውን ማበስ ነው
+03|am|እንግዶች ሳይመጡ ምንጣፉን እና የቤት ዕቃውን አቧራ አስወግዱ
+03|am|ከእድሳት በኋላ መስኮቶቹንና ወለሉን የሚያጸዳ ሰው
+03|am|አዲስ ወደ ቤት ከመግባቴ በፊት ክፍሎቹ ጽዳት ይፈልጋሉ
+03|am|የሳሎኑንና የበረንዳውን ወለል ማጠብ እፈልጋለሁ
+03|am|በወር ሁለት ጊዜ መደበኛ የቤት ጽዳት ያስፈልገኛል
+03|am|የኩሽናው ቅባትና ቆሻሻ በደንብ ይጽዳ
+03|mixed|apartment ወለሉን mop አድርጎ አቧራ የሚያስወግድ ሰው
+03|mixed|move-out cleaning ከመውጣቴ በፊት ቤቱ በደንብ ይጽዳ
+03|mixed|carpet በvacuum አጽዱ የመስኮት መስታወቱንም እጠቡ
+04|en|Repair a loose wooden dining chair and reinforce its legs
+04|en|Build a custom wardrobe from plywood to fit this corner
+04|en|The cabinet hinges have pulled out of the wood
+04|en|My bedroom door sticks and needs to be planed down
+04|en|The drawer joints are separating on my old dresser
+04|en|Make me a solid timber desk with two drawers
+04|en|Replace a cracked section of wooden door frame
+04|en|The cupboard door hangs crooked and will not close
+04|en|I want fitted wooden kitchen cabinets with shelves
+04|en|The wooden bed frame is splitting at the joints
+04|am|የእንጨት ወንበሬ እግሩ ተላልቶ ይወዛወዛል
+04|am|ከግድግዳው ጥግ ጋር የሚስማማ የልብስ ቁም ሳጥን ይሠራልኝ
+04|am|የኩሽናው ካቢኔ ማጠፊያ ከእንጨቱ ተነቅሏል
+04|am|የመኝታ ቤቱ በር በፍሬሙ ላይ ይፋቃል እና መላግ ያስፈልጋል
+04|am|የጠረጴዛው መሳቢያ መጋጠሚያ ተለያይቷል
+04|am|ሁለት መሳቢያ ያለው የእንጨት ዴስክ የሚሠራ ሰው
+04|am|የበሩ የእንጨት ፍሬም ተሰንጥቆ መቀየር አለበት
+04|am|የቁም ሳጥኑ በር ዘንበል ብሎ አይዘጋም
+04|am|ከእንጨት የተሠሩ የኩሽና ካቢኔዎችና መደርደሪያዎች እፈልጋለሁ
+04|am|የእንጨት አልጋው መጋጠሚያ ላይ ተሰንጥቋል
+04|mixed|wooden cupboard በሩ አይዘጋም hinge ተነቅሏል
+04|mixed|custom የእንጨት bookshelf ለክፍሉ ይሠራልኝ
+04|mixed|የመኝታ ቤቱ door frame እንጨት ተሰንጥቋል
+05|en|Repaint the bedroom walls a lighter shade
+05|en|Scrape peeling paint off the outside wall and prime it
+05|en|Apply two coats of weatherproof paint to the exterior
+05|en|Sand the flaky surface before repainting the ceiling
+05|en|Need a painter for the hallway and living room walls
+05|en|Fill surface cracks and smooth the plaster before applying paint
+05|en|Refresh the faded color on the front of our house
+05|en|Whitewash the boundary wall and touch up the corners
+05|en|Paint has bubbled near the window and needs stripping and recoating
+05|en|Put a fresh coat of emulsion on the kitchen ceiling
+05|am|የመኝታ ቤቱን ግድግዳ ደማቅ ቀለም መቀባት እፈልጋለሁ
+05|am|ከውጭ ግድግዳ የተላጠውን ቀለም ፍቆ የመሠረት ቀለም ይቀባ
+05|am|የቤቱን ውጫዊ ገጽታ ዝናብ በሚቋቋም ቀለም መቀባት ነው
+05|am|ጣሪያው እንደገና ከመቀባቱ በፊት የተላጠው ክፍል ይፋቅ
+05|am|የሳሎኑን እና የኮሪደሩን ግድግዳ የሚቀባ ሰው እፈልጋለሁ
+05|am|ቀለም ከመቀባቱ በፊት የግድግዳው ስንጥቅ ተሞልቶ ይለስልስ
+05|am|የቤቱ ፊት ለፊት ቀለም ደብዝዞ እንዲታደስ እፈልጋለሁ
+05|am|የግቢውን አጥር በነጭ ቀለም ማስቀባት እፈልጋለሁ
+05|am|በመስኮት አጠገብ ቀለሙ ተላጦ አዲስ ቀለም ይፈልጋል
+05|am|የኩሽናው ጣሪያ በአዲስ ቀለም ይቀባልኝ
+05|mixed|exterior wall አሮጌ ቀለሙን ፍቆ repaint ያድርግ
+05|mixed|bedroom walls በአዲስ ቀለም መቀባት እፈልጋለሁ
+05|mixed|ceiling መቀባት ከመጀመር በፊት primer ይቀባበት
+06|en|The washing machine fills but won't spin the clothes
+06|en|My electric oven turns on but never heats up
+06|en|The stove burner refuses to ignite
+06|en|Our water heater no longer produces hot water
+06|en|The washer is stuck in the rinse cycle and shows an error
+06|en|Replace the burnt heating element inside the cooker
+06|en|The geyser heats briefly then cuts out
+06|en|The washing machine drum rattles loudly and gets stuck
+06|en|The cooktop has one dead hotplate even though the socket works
+06|en|The dishwasher pump runs but the dishes come out dry
+06|am|የልብስ ማጠቢያ ማሽኑ ውሃ ይሞላል ግን አይሽከረከርም
+06|am|የኤሌክትሪክ ምድጃው ይበራል ግን አይሞቅም
+06|am|የጋዝ ምድጃዬ እሳት አይይዝም
+06|am|የውሃ ማሞቂያው ሙቅ ውሃ መስጠት አቁሟል
+06|am|የልብስ ማጠቢያው ሳይጨርስ ይቆማል እና የስህተት ምልክት ያሳያል
+06|am|በምድጃው ውስጥ ያለው የማሞቂያ ክፍል ተቃጥሏል
+06|am|የሻወር ውሃ ማሞቂያው ለጥቂት ጊዜ ካሞቀ በኋላ ይጠፋል
+06|am|የልብስ ማጠቢያው ከበሮ ከባድ ድምፅ አውጥቶ ይቆማል
+06|am|ሶኬቱ ይሠራል ግን የምድጃው አንዱ ማብሰያ አይሞቅም
+06|am|የዕቃ ማጠቢያ ማሽኑ ውሃ አይረጭም
+06|mixed|washing machine ውሃ ይሞላል ግን spin አያደርግም
+06|mixed|oven ይበራል ግን የምድጃው element አይሞቅም
+06|mixed|የwater heater ሙቅ ውሃ አያወጣም
+07|en|The fridge is running but the food inside is warm
+07|en|Install a split air conditioner in the bedroom
+07|en|The freezer lost cooling and the ice is melting
+07|en|The restaurant cold room cannot hold its temperature
+07|en|My AC fan blows air but the room is still hot
+07|en|A refrigerator technician should check the noisy compressor
+07|en|The mini split air conditioner has started leaking refrigerant
+07|en|The freezer door seal is torn and frost builds up
+07|en|Service the cold storage unit before we restock it
+07|en|Replace the thermostat in the fridge because vegetables keep freezing
+07|am|ፍሪጁ ይሠራል ግን ውስጡ ያለው ምግብ አይቀዘቅዝም
+07|am|ለመኝታ ክፍሉ አዲስ የአየር ማቀዝቀዣ ይገጠምልኝ
+07|am|ፍሪዘሩ ቅዝቃዜ አጥቶ በረዶው እየቀለጠ ነው
+07|am|የምግብ ቤቱ የቀዝቃዛ ክፍል ሙቀቱ ከፍ ብሏል
+07|am|ኤሲው አየር ይነፋል ግን ክፍሉን አያቀዘቅዝም
+07|am|የፍሪጁ ኮምፕሬሰር ከፍተኛ ድምፅ ያሰማል
+07|am|ከአየር ማቀዝቀዣው የማቀዝቀዣ ጋዝ ይወጣል
+07|am|የፍሪዘሩ በር ላስቲክ ተቀዶ በረዶ ይከማቻል
+07|am|የቀዝቃዛ ማከማቻውን ዕቃ ሳንጨምር ማስጠገን ነው
+07|am|አትክልቱ በፍሪጁ ውስጥ ይበርዳል ቴርሞስታቱ ይታይ
+07|mixed|ፍሪጁ compressor ድምፅ አለው ግን ምግቡ አይቀዘቅዝም
+07|mixed|የክፍሉ AC ሞቃት አየር ብቻ ይነፋል
+07|mixed|cold room ቅዝቃዜውን አይጠብቅም
+08|en|Mount a television bracket securely on the wall
+08|en|Install a curtain rod and hang two picture frames
+08|en|I need a handyman for several minor jobs around the property
+08|en|Fix the loose towel rail and install a bathroom mirror
+08|en|Assemble a flat-pack metal shelving unit and anchor it to the wall
+08|en|Reattach a loose bathroom tile and secure the doormat trim
+08|en|Mount a coat rack and tighten the railing screws
+08|en|Install a set of blinds and put up a wall hook
+08|en|Adjust a squeaky metal gate latch and tighten the handrail
+08|en|Reattach the house number plaque and replace a loose doorstop
+08|am|የቴሌቪዥን መደገፊያ ግድግዳ ላይ ይገጠምልኝ
+08|am|የመጋረጃ መስቀያና ሁለት የፎቶ ፍሬሞች ማስገጠም እፈልጋለሁ
+08|am|በቤቴ ዙሪያ አነስተኛ ጥገናዎችን የሚሠራ ባለሙያ እፈልጋለሁ
+08|am|የፎጣ መስቀያው ላልቷል መስታወትም ይገጠም
+08|am|የብረት መደርደሪያውን ሰብስቦ ግድግዳ ላይ ማስገጠም ያስፈልጋል
+08|am|የመታጠቢያ ሰድሩ ተነስቷል እና መልሶ መጣበቅ አለበት
+08|am|የልብስ መስቀያውን ግጠሙ የደረጃውንም መደገፊያ አጥብቁ
+08|am|የመስኮት መጋረጃና የግድግዳ መንጠቆ እንዲገጠም
+08|am|የብረት በር መዝጊያ ተላልቷል የደረጃ መደገፊያውም ይጠበቅ
+08|am|የቤት ቁጥር ሰሌዳውንና የበር ማቆሚያውን ማስገጠም
+08|mixed|TV bracket ግድግዳ ላይ እንዲገጠም እፈልጋለሁ
+08|mixed|curtain rod እና towel rail የሚገጥም ሰው
+08|mixed|bathroom mirror እና photo frame ግድግዳ ላይ ተሰቀሉ
+none|en|Can someone fix this for me soon
+none|en|Need a person who can help with something at home
+none|en|How much does a visit cost
+none|en|Please schedule something this weekend
+none|en|Need a math tutor for grade eight
+none|en|My phone screen is broken
+none|en|I need to book a haircut for Friday
+none|en|The car will not start after being parked
+none|en|Deliver a birthday cake to my office
+none|en|I need a bus ticket to Hawassa
+none|en|Need both the pipes repaired and all the walls repainted
+none|en|I want the house deep cleaned and new electrical outlets installed in one visit
+none|am|ይህን ማስተካከል የሚችል ሰው አለ
+none|am|ነገ ቤት መጥቶ ሊረዳኝ የሚችል ሰው እፈልጋለሁ
+none|am|የአገልግሎት ዋጋው ስንት ነው
+none|am|ለዓርብ ቀጠሮ መያዝ እፈልጋለሁ
+none|am|ለአሥረኛ ክፍል የሂሳብ አስጠኚ እፈልጋለሁ
+none|am|የስልኬ ስክሪን ተሰብሯል
+none|am|ፀጉር የሚቆርጥ ሰው እፈልጋለሁ
+none|am|መኪናዬ ሞተሩ አይነሳም
+none|am|የልደት ኬክ እንዲደርሰኝ እፈልጋለሁ
+none|am|ወደ ሐዋሳ የአውቶቡስ ትኬት እፈልጋለሁ
+none|am|ግድግዳውን ቀለም መቀባት እና የቧንቧውን ፍሳሽ መጠገን እፈልጋለሁ
+none|am|ቤቴን የሚያጸዳ እና የኤሌክትሪክ ሽቦ የሚገጥም ሰው
+none|mixed|ለልጄ math tutor የሚሆን ሰው እፈልጋለሁ
+none|mixed|phone screen ተሰብሮ touch አይሠራም
+none|mixed|paint እና leaking pipe ሁለቱም ሥራዎች ያስፈልጉኛል
+01|en|Standing water in the shower tray won't go down at all
+01|en|Water is bubbling out of the inspection drain by the courtyard
+01|en|Extend the supply line from the meter to a new tap on the roof
+01|am|የመታጠቢያ ገንዳው የውሃ መውጫ ተደፍኖ ውሃ አቁሯል
+01|am|የሽንት ቤቱ ፍሳሽ ተዘጋ ቧንቧ ሠራተኛ ይፈለጋል
+01|mixed|bathroom basin ውሃ አያስወርድም ፍሳሹ ይከፈት
+02|en|A wall receptacle in the hall crackles when a plug goes in
+02|en|Add a dimmer to the light circuit in the dining area
+02|en|The lights went out in two rooms but none of the appliances are affected
+02|am|የወጥ ቤቱ ማብሪያ ብልጭ ይላል ኤሌክትሪኩን ይፈትሹ
+02|am|አዲስ አምፖል ሞከርኩ ግን የጣሪያው መብራት አይበራም
+02|mixed|የfuse box ፊውዝ በየቀኑ ይቃጠላል
+03|en|Get the built-up grime out of the grout and clean the shower glass
+03|en|I'd like a one-off house clean before handing back the keys
+03|en|Dust has settled everywhere after builders finished; all rooms need cleaning
+03|am|ሳሎኑ አቧራማ ሆኗል ምንጣፉንና ወለሉን ያጽዱ
+03|am|የቤት ጽዳት እፈልጋለሁ ክፍሎቹ በጣም ቆሽሸዋል
+03|am|ከማስረከቤ በፊት የተከራየሁትን ቤት በመላው ማጽዳት አለብኝ
+03|mixed|ፎቆቹን የሚጠርግ እና kitchen counters የሚያብስ cleaner እፈልጋለሁ
+04|en|A wooden bench has a wobbly leg and the joints need reinforcing
+04|en|Fit a built-in bookcase with adjustable wooden shelves
+04|en|The timber window frame is warped and the sash won't close
+04|am|የጠረጴዛውን የተሰበረ እግር በአዲስ እንጨት ተኩልኝ
+04|am|የመጻሕፍት መደርደሪያ ከእንጨት ማሠራት እፈልጋለሁ
+04|mixed|carpenter ያስፈልጋል የወንበሩ መቀመጫ እንጨት ተሰንጥቋል
+05|en|Roll a fresh coat onto the facade before the weather turns
+05|en|Change the walls from cream to pale gray and touch up the trim
+05|en|Prime newly finished plaster and apply a washable topcoat
+05|am|የውጭ ግድግዳው ከዝናብ በፊት በአዲስ ቀለም መቀባት አለበት
+05|am|በተላጠው ጣሪያ ላይ የመሠረት ቀለም ቀብቶ እንደገና ማስቀባት ነው
+05|mixed|የkitchen walls ቀለም ደብዟል አዲስ coat ይቀቡ
+06|en|The tumble dryer drum turns, but the clothes still come out wet
+06|en|The oven warms on grill mode only and won't reach baking temperature
+06|en|The hot water cylinder trips as soon as its heating element turns on
+06|am|ምድጃው እሳት ቢይዝም ምግቡን ለማብሰል አይሞቅም
+06|am|የልብስ ማጠቢያ ማሽኔ ውሃውን ሳያስወጣ መሃል ላይ ቆመ
+06|mixed|የወጥ ቤቱ electric cooker ማሞቂያ አይሠራም
+07|en|The refrigeration cabinet never gets down to its set temperature
+07|en|The compressor starts and stops every minute and the frozen goods soften
+07|en|Please replace a failed thermostat in a walk-in chiller
+07|am|ወተቱ በፍሪጁ ውስጥ እያለ ይሞቃል፤ ማቀዝቀዣው ይታይ
+07|am|የአየር ማቀዝቀዣው አየር ይነፋል ነገር ግን ቤቱ አይቀዘቅዝም
+07|mixed|አዲስ split AC የሚገጥም ቴክኒሺያን ያስፈልገኛል
+08|en|Drill holes into the masonry to hang a heavy hallway mirror
+08|en|Put up roller shades on three windows and fit the doorstop
+08|en|Secure a freestanding metal bookcase and replace a bent stair bracket
+08|am|መስታወት ለመስቀል ግድግዳውን መብሳት አስፈልጎኛል
+08|am|የመጋረጃ ሮድ እና የልብስ መስቀያ የሚገጥም ሰው ያስፈልጋል
+08|mixed|wall anchors ለመደርደሪያው ያስገቡ ከዚያ መስታወቱን hang ያድርጉ
+none|en|My van's air conditioner blows hot air while I drive
+none|en|I want the scratches on a motorcycle tank painted over
+none|en|I'm looking for an artist to paint my family's portrait
+none|en|Please collect and clean three pairs of suede shoes
+none|en|The paper tray on my printer keeps getting jammed
+none|en|I need a light switch replaced and the sink unblocked as two jobs
+none|en|Take care of the drain blockage and repaint the hall while you are here
+none|en|Both repainting the bedrooms and fixing the broken cooker are needed
+none|en|My fridge needs service, and separately someone should fix the sink
+none|am|የመኪናዬ ኤሲ ቀዝቃዛ አየር አያወጣም
+none|am|ለብስክሌቴ አዲስ ቀለም የሚቀባ ሰው እፈልጋለሁ
+none|am|ፎቶዬን በዘይት ቀለም የሚስል ሠዓሊ እፈልጋለሁ
+none|am|አታሚው ወረቀቱን ይይዛል ማተም አልቻልንም
+none|am|የቧንቧ ቱቦ እንዲቀየር እና አዲስ የኤሌክትሪክ ሶኬት እንዲገጠም ነው
+none|am|ምድጃውን ማስጠገን እና ሳሎኑን በአዲስ ቀለም መቀባት እፈልጋለሁ
+none|mixed|የመኪናው radiator ውሃ ያፈሳል mechanic እፈልጋለሁ
+none|mixed|car bumper ተላጥቶ ቀለም paint ማስቀባት ነው
+none|mixed|ቤቱን የሚጠርግ cleaner እና የoven repair ባለሙያ ያስፈልጋሉ
+none|mixed|የkitchen sink leak እና የሳሎን light switch ሁለቱም ይስተካከሉ
+none|mixed|የሳሎኑን ቀለም repaint አድርጎ የwasher motor የሚቀይር ሰው

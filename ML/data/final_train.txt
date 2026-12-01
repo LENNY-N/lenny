@@ -1,0 +1,22 @@
+# Additional supervised examples for underrepresented catalog boundaries.
+06|am|የውሃ ማሞቂያው በርቶ እያለ የሻወሩ ውሃ ቀዝቃዛ ነው
+06|am|የውሃ ማሞቂያዬን ሳበራው የማሞቂያው መብራት ይበራል ውሃው ግን አይሞቅም
+06|am|ቦይለሩ ተበላሽቶ ለመታጠብ የሚሆን ሙቅ ውሃ አጥተናል
+06|am|የሻወሩ ማሞቂያ ውሃውን በቂ ስለማያሞቅ የሚፈትሽ ሰው
+06|am|ውሃው ይፈሳል ግን ከማሞቂያው ቀዝቃዛ ሆኖ ይወጣል
+06|mixed|የwater heater ቴርሞስታት ተበላሽቷል የሻወሩ ውሃ አይሞቅም
+06|en|There is decent pressure at the hot tap, but the electric heater won't warm the water
+01|am|ማሞቂያው ውሃ ያሞቃል ከሻወር የውሃ ቱቦው መገናኛ ግን ያንጠባጥባል
+01|am|ቦይለሩ ይሠራል ከጎኑ ያለው የውሃ ቧንቧ ቫልቭ ላይ ፍሳሽ አለ
+01|mixed|የwater heater መግቢያ supply pipe ተሰንጥቋል ቱቦው ይቀየር
+01|en|The hot water works fine, but a joint in the pipe feeding the heater is dripping
+03|am|ከቡና ላይ የቀረውን እድፍ ከምንጣፉ የሚያጸዳ ሰው እፈልጋለሁ
+03|mixed|ከcouch እና living room carpet ላይ ያለውን የመጠጥ stain ያጽዱ
+03|en|Please wash the stained hallway rug and remove the dirt from the upholstery
+05|am|የውጭው በረንዳ ቀለሙ እየተላጠ ነው እንደገና ይቀባ
+05|en|The paint was scratched around the door casing; sand and give the casing a fresh coat
+05|mixed|plaster ላይ ስንጥቅ ታይቷል ሙሉት ከዚያ ግድግዳውን repaint ያድርጉ
+none|am|በታክሲ ላይ ኤሲውን የሚጠግን የመኪና ባለሙያ
+none|mixed|የመኪና መቀመጫ ብቻ dry clean የሚያደርግ ቦታ
+none|en|Please take the wool trousers and velvet jacket away to be dry cleaned
+none|am|ሱሪዬን እና ካቦቴን በደረቅ ጽዳት የሚያጥብ ቦታ አለ

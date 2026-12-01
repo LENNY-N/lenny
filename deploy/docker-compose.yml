@@ -1,5 +1,19 @@
 name: lenny-server
 services:
+  category-ml:
+    image: lenny-category-ml:${RELEASE_SHA:-manual}
+    build: ./category-ml
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - category-internal
+
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -22,6 +36,9 @@ services:
     image: lenny-backend:${RELEASE_SHA:-manual}
     build: .
     restart: unless-stopped
+    networks:
+      - default
+      - category-internal
     depends_on:
       postgres:
         condition: service_healthy
@@ -30,6 +47,7 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       PORT: "10000"
       SERVER_ADDRESS: 0.0.0.0
+      PLATFORM_AI_LOCAL_CATEGORY_URL: http://category-ml:8090
       DB_URL: ${DB_URL:?Set DB_URL in .env.server}
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env.server}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.server}
@@ -53,3 +71,7 @@ services:
 
 volumes:
   postgres_data:
+
+networks:
+  category-internal:
+    internal: true
