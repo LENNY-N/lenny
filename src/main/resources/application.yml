@@ -88,6 +88,7 @@ platform:
     provider: ${POSTING_FEE_PROVIDER:unavailable}
     cbe-receiver-account: ${CBE_RECEIVER_ACCOUNT:}
     cbe-receiver-name: ${CBE_RECEIVER_NAME:}
+    cbe-enforce-receipt-time-window: ${CBE_ENFORCE_RECEIPT_TIME_WINDOW:true}
     local-test-webhook-secret: ${LOCAL_TEST_PAYMENT_WEBHOOK_SECRET:}
   dev-admin:
     enabled: ${DEV_ADMIN_ENABLED:false}

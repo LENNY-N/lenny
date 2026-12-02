@@ -24,6 +24,7 @@ data class PostingFeeProperties(
     val localTestWebhookSecret: String = "",
     val cbeReceiverAccount: String = "",
     val cbeReceiverName: String = "",
+    val cbeEnforceReceiptTimeWindow: Boolean = true,
 ) : PostingFeePolicy
 
 @Configuration

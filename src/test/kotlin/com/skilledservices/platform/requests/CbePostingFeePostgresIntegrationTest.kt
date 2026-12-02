@@ -12,6 +12,7 @@ import com.skilledservices.platform.requests.application.CbePostingFeeVerificati
 import com.skilledservices.platform.requests.application.CbePostingFeeWorker
 import com.skilledservices.platform.requests.infrastructure.payment.CbeReceipt
 import com.skilledservices.platform.requests.infrastructure.payment.CbeVerificationQueue
+import com.skilledservices.platform.requests.infrastructure.payment.PostingFeeProperties
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -64,6 +65,7 @@ class CbePostingFeePostgresIntegrationTest {
     @Autowired lateinit var worker: CbePostingFeeWorker
     @Autowired lateinit var verification: CbePostingFeeVerification
     @MockitoSpyBean lateinit var client: com.skilledservices.platform.requests.infrastructure.payment.CbeReceiptClient
+    @MockitoSpyBean lateinit var postingFeeProperties: PostingFeeProperties
 
     @BeforeEach
     fun resetTime() {
@@ -173,6 +175,7 @@ class CbePostingFeePostgresIntegrationTest {
             { it.copy(payerAccount = "10000") },
             { it.copy(reference = "FTMISMATCH123") },
             { it.copy(transferredAt = clock.instant().minusSeconds(300)) },
+            { it.copy(transferredAt = clock.instant().plusSeconds(121)) },
         ).forEach { mismatch ->
             clock.advance(1)
             val reference = newReference()
@@ -189,6 +192,35 @@ class CbePostingFeePostgresIntegrationTest {
         worker.verifyDuePayment()
         checkStatus(customer, job, "SUCCESSFUL", true)
         assertEquals(1, notificationCount(customer))
+    }
+
+    @Test
+    fun `relaxed receipt timing accepts transfers outside the window and still rejects mismatches and reuse`() {
+        Mockito.doReturn(false).`when`(postingFeeProperties).cbeEnforceReceiptTimeWindow
+        val customer = approvedCustomer()
+        val oldTransfer = clock.instant().minusSeconds(86_400)
+        val wrongAmountJob = newJob(customer)
+        val wrongAmountReference = newReference()
+        Mockito.doReturn(receipt(wrongAmountReference).copy(transferredAt = oldTransfer, amount = "149.99".toBigDecimal()))
+            .`when`(client).fetch(wrongAmountReference)
+        submit(customer, wrongAmountJob, wrongAmountReference).andExpect { status { isOk() } }
+        worker.verifyDuePayment()
+        checkStatus(customer, wrongAmountJob, "FAILED", false, "CBE_RECEIPT_MISMATCH")
+
+        listOf(oldTransfer, clock.instant().plusSeconds(300)).forEach { transferTime ->
+            val job = newJob(customer)
+            val reference = newReference()
+            Mockito.doReturn(receipt(reference).copy(transferredAt = transferTime)).`when`(client).fetch(reference)
+            submit(customer, job, reference).andExpect { status { isOk() } }
+            worker.verifyDuePayment()
+            checkStatus(customer, job, "SUCCESSFUL", true)
+
+            val replayJob = newJob(customer)
+            submit(customer, replayJob, reference).andExpect { status { isOk() } }
+            worker.verifyDuePayment()
+            checkStatus(customer, replayJob, "FAILED", false, "CBE_RECEIPT_MISMATCH")
+        }
+        assertEquals(2, notificationCount(customer))
     }
 
     @Test

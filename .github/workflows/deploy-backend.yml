@@ -55,6 +55,7 @@ jobs:
           MESSAGE_ENCRYPTION_KEY_BASE64: ${{ secrets.MESSAGE_ENCRYPTION_KEY_BASE64 }}
           CBE_RECEIVER_ACCOUNT: ${{ secrets.CBE_RECEIVER_ACCOUNT }}
           CBE_RECEIVER_NAME: ${{ secrets.CBE_RECEIVER_NAME }}
+          CBE_ENFORCE_RECEIPT_TIME_WINDOW: ${{ vars.CBE_ENFORCE_RECEIPT_TIME_WINDOW || 'false' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -97,6 +98,10 @@ jobs:
                   raise SystemExit("CBE verification requires a 13-digit CBE_RECEIVER_ACCOUNT and CBE_RECEIVER_NAME")
               for name, value in (("POSTING_FEE_PROVIDER", "cbe"), ("CBE_RECEIVER_ACCOUNT", receiver), ("CBE_RECEIVER_NAME", receiver_name)):
                   settings.append(f"{name}={shlex.quote(value)}\n")
+              time_window = os.environ["CBE_ENFORCE_RECEIPT_TIME_WINDOW"].strip().lower()
+              if time_window not in ("true", "false"):
+                  raise SystemExit("CBE_ENFORCE_RECEIPT_TIME_WINDOW must be true or false")
+              settings.append(f"CBE_ENFORCE_RECEIPT_TIME_WINDOW={time_window}\n")
           Path(sys.argv[1]).write_text("".join(settings), encoding="utf-8", newline="\n")
           PY
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/lenny-release/release.txt"

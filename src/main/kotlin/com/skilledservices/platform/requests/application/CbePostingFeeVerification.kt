@@ -23,6 +23,7 @@ class CbePostingFeeVerification(
     private val queue: CbeVerificationQueue,
     private val lookup: CbeReceiptLookup,
     private val clock: Clock,
+    private val properties: PostingFeeProperties,
 ) {
     @Transactional
     fun submit(customerId: UUID, requestId: UUID, payerAccount: String, reference: String): PostingFeePaymentResult {
@@ -73,8 +74,9 @@ class CbePostingFeeVerification(
             accountHint(receipt.payerAccount) == claim.payerAccountHint &&
             lookup.matchesReceiver(receipt) &&
             receipt.amount.compareTo(payment.amount) == 0 && receipt.currency == payment.currency &&
-            !receipt.transferredAt.isBefore(request.createdAt.truncatedTo(ChronoUnit.SECONDS)) &&
-            !receipt.transferredAt.isAfter(payment.createdAt.plusSeconds(120))
+            (!properties.cbeEnforceReceiptTimeWindow ||
+                (!receipt.transferredAt.isBefore(request.createdAt.truncatedTo(ChronoUnit.SECONDS)) &&
+                    !receipt.transferredAt.isAfter(payment.createdAt.plusSeconds(120))))
 
     private fun applyReceipt(payment: PostingFeeTransaction, reference: String, receipt: CbeReceipt): String? {
         val digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(reference.toByteArray(Charsets.US_ASCII)))

@@ -234,6 +234,8 @@ CBE account) and `transactionReference` (FT number) to `posting-fee/payments`.
 Poll `posting-fee` for the pending status and `verificationRetryAt`. Temporary failures
 retry after 45 seconds, then 90 seconds, then 15 minutes, each measured after the
 previous check. The job is published and the customer notified when the receipt verifies.
+The Hetzner workflow temporarily skips CBE receipt timestamp comparisons. Set the GitHub
+Actions variable `CBE_ENFORCE_RECEIPT_TIME_WINDOW` to `true` and redeploy to restore them.
 | `POST /api/v1/payment-webhooks/{provider}` | Provider-signed | Raw JSON plus provider signature headers; returns processing/idempotency result. | Adapter verifies signature, amount, currency and reference; 401 invalid callback. Not a user JWT endpoint. |
 
 Successful verified callbacks atomically mark payment paid and publish the job `OPEN`. Callback replay is idempotent. The `local-test` adapter is non-production only; no production payment provider is bundled.
