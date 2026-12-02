@@ -28,10 +28,15 @@ CLAUSE_BREAK = re.compile(
     re.IGNORECASE,
 )
 NEGATED = re.compile(r"^(?:not|no need|don't need|do not need|skip|አያስፈልግም)(?:\s|$)")
+ROOF = re.compile(r"\b(?:roof|ceiling|skylight)\b|ጣሪያ")
+RAIN = re.compile(r"\b(?:rain\w*|storm\w*)\b|ዝናብ")
+WATER_FIXTURE = re.compile(r"\b(?:pipe\w*|tap\w*|valve\w*|faucet\w*|tank\w*|drain\w*)\b|ቧንቧ|ቱቦ|ቫልቭ|ታንክ|ፍሳሽ")
 
 
 def explicitly_outside(text, label):
     # Require the out-of-domain object and a related service cue.
+    if label == "01" and ROOF.search(text) and RAIN.search(text) and not WATER_FIXTURE.search(text):
+        return True
     if label == "07" and VEHICLE.search(text) and COOLING.search(text):
         return True
     if label in ("03", "06") and GARMENT.search(text):

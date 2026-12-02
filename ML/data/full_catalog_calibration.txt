@@ -1,0 +1,47 @@
+# intent ID | English | Amharic | mixed
+01|There's water coming out beneath the kitchen faucet|ከቧንቧ መገናኛው ጠብታ ይወርዳል|የsink tap ጠብ ጠብ ይላል
+02|Bring a water line to a second sink|ለሁለተኛው ማጠቢያ አዲስ ቱቦ ይዘርጉ|new water pipe ለማጠቢያ ያስገቡ
+03|Dishwater is pooling because the waste outlet is blocked|የኩሽናው ፍሳሽ አያስወርድም|washbasin drain ውሃ አያስወርድም
+04|Run a dedicated circuit from the breaker to the garage|ወደ ጋራዥ አዲስ የኤሌክትሪክ ሽቦ ይግባ|new socket wiring በጋራዥ ያስገቡ
+05|Add recessed ceiling lights in the hallway|በኮሪደሩ ላይ እንዲበራ አምፖል ይግጠሙ|የporch light አዲስ ማብሪያ ይገጠም
+06|My house lights flicker after I touch the switch|ማብሪያው ሲነካ የቤቴ መብራት ይብለጨለጫል|የwall switch ተቃጥሎ መብራቱ ጠፋ
+07|Come every other week to vacuum and mop the flat|መደበኛ ጽዳት በወር ሁለቴ ለሳሎኔ|mop እና vacuum በየሳምንቱ
+08|Scrub off the buildup in the bathroom and clean the rugs|ከምንጣፉ እድፍ እና አቧራ ያጽዱ|kitchen tiles ላይ ቅባት ይጽዳ
+09|I need someone to clean the rental before the move-in date|ተከራይ ከመግባቱ በፊት ቤቱን ያጽዱ|new flat ከመግባቴ በፊት ይጽዳ
+10|The wooden dining bench is unstable after a leg broke off|የእንጨት ወንበሩ እግር ተሰብሮ ይንቀጠቀጣል|የwood table እግር ተፈቷል
+11|Build a wooden desk that fits under my stairs|በደረጃው ሥር የሚገባ የእንጨት ዴስክ ይሠሩ|made to measure desk ከእንጨት
+12|The cupboard door sticks because its hinge split the wood|የእንጨት በሬ ተሰንጥቆ አይቆለፍም|cabinet hinge እንጨቱን ሰንጥቆታል
+13|Paint the inside walls of the study in green|የመጻሕፍት ክፍሉን ግድግዳ ቀለም ይቀቡ|study room wall ላይ አዲስ ቀለም
+14|Refresh the paint on the outside of the building|የሕንፃውን የውጭ ቀለም ያድሱ|building facade ቀለም ይቀቡ
+15|I need someone to sand and prime a wall patch|የተጠገነውን ግድግዳ ፍቀው የመሠረት ቀለም ይቀቡ|primer ከመቀባት በፊት plaster ይፋቅ
+16|My washer leaves laundry soaking wet after every spin|የልብስ ማጠቢያው ሳያሽከረክር ይቆማል|washing machine drum አይሽከረከርም
+17|Gas stove clicks but the burner never lights|የምድጃው ማብሪያ ድምፅ ብቻ ያሰማል እሳት አይይዝም|oven element አይሞቅም
+18|The hot tap runs cold and the geyser light is off|የውሃ ማሞቂያው ሙቅ ውሃ አያወጣም|electric water heater መሥራት አቁሟል
+19|Our upstairs AC fan runs but the room stays hot|የሳሎኑ ኤሲ ክፍሉን ማቀዝቀዝ አቁሟል|home aircon ሞቃት አየር ብቻ
+20|The refrigerator has stopped running and food is warming up|ፍሪጁ አይሠራም እና ወተቱ ሞቋል|fridge motor ቆሟል ምግቡ አይቀዘቅዝም
+21|The walk-in chiller at our café keeps losing temperature|የካፌው ቀዝቃዛ ማከማቻ ሙቀት እየጨመረ ነው|commercial cold room alarm ያሰማል
+22|Need someone for a few odd jobs, including fitting two hooks|በቤቴ ላይ ትንንሽ የመስቀል ሥራዎች የሚሠራ ሰው|handyman ለደረጃው መስታወት
+23|Hang a bathroom mirror using wall anchors|የመታጠቢያ ቤቱን መስታወት ግድግዳ ላይ ይግጠሙ|የtowel holder በብሎን ይገጠም
+24|Tighten the brackets on my wobbly curtain rail|ላልቶ የሚወዛወዘውን መጋረጃ መያዣ ያጥብቁ|የwall hooks ብሎን ላላ
+25|Can a teacher help my son with his maths homework|የሂሳብ የቤት ሥራዋን የሚያስረዳ ሰው ለልጄ|የschool math homework መምህር ያስፈልጋል
+26|Looking for conversational French lessons at my place|ፈረንሳይኛ መናገር ለመለማመድ መምህር|English conversation tutor እፈልጋለሁ
+27|Need one-to-one lessons to revise for the school entrance test|ለመግቢያ ፈተናዬ የሚያዘጋጅ አስጠኚ|entrance exam revision መምህር
+28|Help me move my apartment furniture to another neighborhood|የቤት ዕቃዎቼን ከዚህ ቤት ወደ አዲስ ቤት አዛውሩ|sofa እና boxes ወደ አዲስ ቤት ይዛወሩ
+29|Find movers to relocate our office PCs and desks this weekend|የቢሮ ዴስኮችና ኮምፒውተሮች ወደ ሌላ ቢሮ ይዛወሩ|office relocation ለፋይሎችና ጠረጴዛዎች
+30|Help sort my belongings into boxes for transport|እቃዎቼን ለመጓጓዝ በካርቶን አሽጉልኝ|pack my belongings ለጉዞ ነው
+31|Weld a new hinge onto my broken iron gate|የብረት በሩ ማጠፊያ በብየዳ እንዲገጠም|iron gate hinge ብየዳ ይደረግ
+32|Install a welded iron grille on the street-facing window|ለመስኮቱ የብረት ፍርግርግ በብየዳ ይሠራ|window grille ከብረት ይሠራ
+33|Join a cracked steel frame using welding|የብረት ፍሬሙን ከተሰነጠቀበት ይበይዱ|steel bracket የሚበይድ ሰው
+34|Lay porcelain floor tiles in the entrance hall|በመግቢያው ወለል ላይ ሰድር ያንጥፉ|porcelain tiles ወለሉን ይሸፍኑ
+35|Put wall tile behind the kitchen stove|ከምድጃው ኋላ ግድግዳ ላይ ሰድር ይገጠም|የkitchen wall backsplash መግጠም
+36|Regrout the loose tiles around the shower tray|የሻወሩ ሰድሮች መካከል መገጣጠሚያውን ይሙሉ|በshower tile መካከል grout ይጨመር
+37|Configure a replacement router so all rooms have internet|አዲስ ራውተር ገጥመው ዋይፋይ ያገናኙ|home router ለሁሉም ክፍሎች configure ይደረግ
+38|Our satellite receiver lost its channels after the dish moved|የሳተላይት ዲሹ ቦታውን ለቆ ቻናሎቹ ጠፍተዋል|dish alignment እና channel scan
+39|Fit a security camera and configure mobile viewing|የጥበቃ ካሜራ ገጥመው ስልኬ ላይ ማየት እፈልጋለሁ|security camera ከmobile app ጋር ይገናኝ
+40|Put flowering plants in our front beds and pull the weeds|በአበባው ቦታ ያለውን አረም አስወግደው ችግኝ ይትከሉ|flower bed አዳዲስ ችግኞች
+41|Trim the bushes away from the walkway and mow the lawn|የመንገዱን ቁጥቋጦ ይከርክሙ ሣሩንም ይጭዱ|lawn mowing ለጓሮው
+42|Rake and bag dry leaves under the trees in our yard|በግቢ የወደቁ ቅጠሎች ተሰብስበው ይወገዱ|dry leaves ከጓሮ ይሰብሰቡ
+43|I keep finding roaches in the food cupboard|በምግብ ሳጥኑ ውስጥ በረሮዎች በዝተዋል|cockroaches በጓዳው ውስጥ አሉ
+44|Several bedbugs were found beneath the mattress|ከፍራሹ በታች ትኋን ተገኝቷል|bed bugs በፍራሹ ጥግ ታዩ
+45|Something is gnawing our groceries and we found mouse droppings|አይጥ በማከማቻው ያለውን ምግብ እየበላ ነው|mouse droppings በጓዳ አገኘን
+none|Change my departure to Monday and find cheaper plane tickets~Can someone copy the key to my apartment~I need a wardrobe repaired and a plumber for the toilet~The desktop motherboard has a burnt chip~The car air conditioner blows warm at traffic lights~My child needs someone to look after him on Saturday~I'm trying to move my doctor's appointment~I need help but can't tell what broke|የበረራዬን ቀን እና ሆቴሌን ቀይሩልኝ~የተሰበረውን የስልክ መስታወት ይቀይሩልኝ~የብረት በር ይሠራ እና የሳሎኑ ወለል ይታጠብ~የቀጠሮዬን ጊዜ ለማዛወር እፈልጋለሁ~የመኪናዬን መስታወት ቀይሩ~ምን እንደሆነ ሳላውቅ እርዳታ እፈልጋለሁ|የphone camera መስታወት ተሰበረ~የhotel reservation ለጉዞ እፈልጋለሁ~freezer ይጠገን እና kitchen floor ሰድር ይነጠፍ

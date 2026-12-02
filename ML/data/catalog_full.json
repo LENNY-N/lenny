@@ -1,0 +1,362 @@
+{
+  "01": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "nameEn": "Plumbing",
+    "nameAm": "የቧንቧ ሥራ",
+    "description": "Water supply, drainage, fixture installation, and plumbing repairs.",
+    "descriptionAm": "የውሃ አቅርቦት፣ የፍሳሽ ማስወገጃ፣ የቧንቧ ዕቃዎች ተከላ እና ጥገና።",
+    "subcategories": {
+      "01": {
+        "id": "11000000-0000-4000-8000-000000000001",
+        "nameEn": "Leak Repair",
+        "nameAm": "የውሃ ፍሳሽ ጥገና"
+      },
+      "02": {
+        "id": "11000000-0000-4000-8000-000000000002",
+        "nameEn": "Pipe Installation",
+        "nameAm": "የቧንቧ ዝርጋታ"
+      },
+      "03": {
+        "id": "11000000-0000-4000-8000-000000000003",
+        "nameEn": "Drain Unclogging",
+        "nameAm": "የፍሳሽ መስመር ማጽዳት"
+      }
+    }
+  },
+  "02": {
+    "id": "10000000-0000-4000-8000-000000000002",
+    "nameEn": "Electrical",
+    "nameAm": "የኤሌክትሪክ ሥራ",
+    "description": "Residential and small-business electrical installation and repair.",
+    "descriptionAm": "የቤት እና የአነስተኛ ንግድ ቦታዎች የኤሌክትሪክ ተከላ እና ጥገና።",
+    "subcategories": {
+      "04": {
+        "id": "11000000-0000-4000-8000-000000000004",
+        "nameEn": "Wiring and Rewiring",
+        "nameAm": "የኤሌክትሪክ ሽቦ ዝርጋታ"
+      },
+      "05": {
+        "id": "11000000-0000-4000-8000-000000000005",
+        "nameEn": "Lighting Installation",
+        "nameAm": "የመብራት ተከላ"
+      },
+      "06": {
+        "id": "11000000-0000-4000-8000-000000000006",
+        "nameEn": "Electrical Fault Repair",
+        "nameAm": "የኤሌክትሪክ ብልሽት ጥገና"
+      }
+    }
+  },
+  "03": {
+    "id": "10000000-0000-4000-8000-000000000003",
+    "nameEn": "House Cleaning",
+    "nameAm": "የቤት ጽዳት",
+    "description": "Routine, deep, and move-related home cleaning.",
+    "descriptionAm": "መደበኛ፣ ጥልቅ እና ከቤት ዝውውር ጋር የተያያዘ ጽዳት።",
+    "subcategories": {
+      "07": {
+        "id": "11000000-0000-4000-8000-000000000007",
+        "nameEn": "Regular Cleaning",
+        "nameAm": "መደበኛ የቤት ጽዳት"
+      },
+      "08": {
+        "id": "11000000-0000-4000-8000-000000000008",
+        "nameEn": "Deep Cleaning",
+        "nameAm": "ጥልቅ የቤት ጽዳት"
+      },
+      "09": {
+        "id": "11000000-0000-4000-8000-000000000009",
+        "nameEn": "Move-in/Move-out Cleaning",
+        "nameAm": "የመግቢያና መውጫ ጽዳት"
+      }
+    }
+  },
+  "04": {
+    "id": "10000000-0000-4000-8000-000000000004",
+    "nameEn": "Carpentry",
+    "nameAm": "የእንጨት ሥራ",
+    "description": "Furniture, doors, cabinets, and custom woodwork.",
+    "descriptionAm": "የቤት ዕቃዎች፣ በሮች፣ ቁምሳጥኖች እና ብጁ የእንጨት ሥራ።",
+    "subcategories": {
+      "10": {
+        "id": "11000000-0000-4000-8000-000000000010",
+        "nameEn": "Furniture Repair",
+        "nameAm": "የቤት ዕቃ ጥገና"
+      },
+      "11": {
+        "id": "11000000-0000-4000-8000-000000000011",
+        "nameEn": "Custom Furniture",
+        "nameAm": "ብጁ የእንጨት ዕቃ"
+      },
+      "12": {
+        "id": "11000000-0000-4000-8000-000000000012",
+        "nameEn": "Door and Cabinet Repair",
+        "nameAm": "የበርና ካቢኔ ጥገና"
+      }
+    }
+  },
+  "05": {
+    "id": "10000000-0000-4000-8000-000000000005",
+    "nameEn": "Painting",
+    "nameAm": "የቀለም ሥራ",
+    "description": "Interior and exterior surface preparation and painting.",
+    "descriptionAm": "የውስጥ እና የውጭ ቦታ ማዘጋጀት እና ቀለም መቀባት።",
+    "subcategories": {
+      "13": {
+        "id": "11000000-0000-4000-8000-000000000013",
+        "nameEn": "Interior Painting",
+        "nameAm": "የውስጥ ቀለም ሥራ"
+      },
+      "14": {
+        "id": "11000000-0000-4000-8000-000000000014",
+        "nameEn": "Exterior Painting",
+        "nameAm": "የውጭ ቀለም ሥራ"
+      },
+      "15": {
+        "id": "11000000-0000-4000-8000-000000000015",
+        "nameEn": "Surface Preparation",
+        "nameAm": "የቀለም ቦታ ዝግጅት"
+      }
+    }
+  },
+  "06": {
+    "id": "10000000-0000-4000-8000-000000000006",
+    "nameEn": "Appliance Repair",
+    "nameAm": "የቤት ኤሌክትሪክ ዕቃዎች ጥገና",
+    "description": "Diagnosis and repair of common household appliances.",
+    "descriptionAm": "የተለመዱ የቤት ኤሌክትሪክ ዕቃዎች ብልሽት ምርመራ እና ጥገና።",
+    "subcategories": {
+      "16": {
+        "id": "11000000-0000-4000-8000-000000000016",
+        "nameEn": "Washing Machine Repair",
+        "nameAm": "የልብስ ማጠቢያ ማሽን ጥገና"
+      },
+      "17": {
+        "id": "11000000-0000-4000-8000-000000000017",
+        "nameEn": "Oven and Stove Repair",
+        "nameAm": "የምድጃ ጥገና"
+      },
+      "18": {
+        "id": "11000000-0000-4000-8000-000000000018",
+        "nameEn": "Water Heater Repair",
+        "nameAm": "የውሃ ማሞቂያ ጥገና"
+      }
+    }
+  },
+  "07": {
+    "id": "10000000-0000-4000-8000-000000000007",
+    "nameEn": "Air Conditioning/Refrigeration",
+    "nameAm": "የአየር ማቀዝቀዣና የማቀዝቀዣ ጥገና",
+    "description": "Air-conditioning, refrigerator, and cold-room service.",
+    "descriptionAm": "የአየር ማቀዝቀዣ፣ የፍሪጅ እና የቀዝቃዛ ማከማቻ ክፍል አገልግሎት።",
+    "subcategories": {
+      "19": {
+        "id": "11000000-0000-4000-8000-000000000019",
+        "nameEn": "AC Installation and Repair",
+        "nameAm": "የአየር ማቀዝቀዣ ተከላና ጥገና"
+      },
+      "20": {
+        "id": "11000000-0000-4000-8000-000000000020",
+        "nameEn": "Refrigerator Repair",
+        "nameAm": "የማቀዝቀዣ ጥገና"
+      },
+      "21": {
+        "id": "11000000-0000-4000-8000-000000000021",
+        "nameEn": "Cold Room Service",
+        "nameAm": "የቀዝቃዛ ክፍል ጥገና"
+      }
+    }
+  },
+  "08": {
+    "id": "10000000-0000-4000-8000-000000000008",
+    "nameEn": "General Maintenance",
+    "nameAm": "አጠቃላይ ጥገና",
+    "description": "Small repairs, installations, and general property maintenance.",
+    "descriptionAm": "አነስተኛ ጥገናዎች፣ ተከላዎች እና አጠቃላይ የሕንፃ ጥገና።",
+    "subcategories": {
+      "22": {
+        "id": "11000000-0000-4000-8000-000000000022",
+        "nameEn": "Handyman Service",
+        "nameAm": "አጠቃላይ የቤት ጥገና"
+      },
+      "23": {
+        "id": "11000000-0000-4000-8000-000000000023",
+        "nameEn": "Fixture Installation",
+        "nameAm": "የቤት ቋሚ ዕቃዎች ተከላ"
+      },
+      "24": {
+        "id": "11000000-0000-4000-8000-000000000024",
+        "nameEn": "Minor Repairs",
+        "nameAm": "አነስተኛ ጥገናዎች"
+      }
+    }
+  },
+  "09": {
+    "id": "10000000-0000-4000-8000-000000000009",
+    "nameEn": "Tutoring",
+    "nameAm": "የግል ትምህርት",
+    "description": "Individual or recurring tutoring sessions.",
+    "descriptionAm": "ነጠላ ወይም ተደጋጋሚ የግል ትምህርት።",
+    "subcategories": {
+      "25": {
+        "id": "11000000-0000-4000-8000-000000000025",
+        "nameEn": "School Subject Tutoring",
+        "nameAm": "የትምህርት ዘርፎች የግል ትምህርት"
+      },
+      "26": {
+        "id": "11000000-0000-4000-8000-000000000026",
+        "nameEn": "Language Tutoring",
+        "nameAm": "የቋንቋ ትምህርት"
+      },
+      "27": {
+        "id": "11000000-0000-4000-8000-000000000027",
+        "nameEn": "Exam Preparation",
+        "nameAm": "የፈተና ዝግጅት"
+      }
+    }
+  },
+  "10": {
+    "id": "10000000-0000-4000-8000-000000000010",
+    "nameEn": "Moving and Packing",
+    "nameAm": "የቤት ዕቃ ማጓጓዝና ማሸግ",
+    "description": "Packing, loading, and local moves for homes and small offices.",
+    "descriptionAm": "ለቤትና ለአነስተኛ ቢሮዎች ዕቃ ማሸግ፣ መጫን እና ማጓጓዝ።",
+    "subcategories": {
+      "28": {
+        "id": "11000000-0000-4000-8000-000000000028",
+        "nameEn": "Home Moving",
+        "nameAm": "የቤት ዕቃ ዝውውር"
+      },
+      "29": {
+        "id": "11000000-0000-4000-8000-000000000029",
+        "nameEn": "Office Moving",
+        "nameAm": "የቢሮ ዕቃ ዝውውር"
+      },
+      "30": {
+        "id": "11000000-0000-4000-8000-000000000030",
+        "nameEn": "Packing and Unpacking",
+        "nameAm": "ዕቃ ማሸግና መፍታት"
+      }
+    }
+  },
+  "11": {
+    "id": "10000000-0000-4000-8000-000000000011",
+    "nameEn": "Metalwork and Welding",
+    "nameAm": "የብረት ሥራና ብየዳ",
+    "description": "Fabrication and repair of metal gates, grilles, and railings.",
+    "descriptionAm": "የብረት በሮች፣ የመስኮት መከላከያዎች እና አጥሮች ማምረትና መጠገን።",
+    "subcategories": {
+      "31": {
+        "id": "11000000-0000-4000-8000-000000000031",
+        "nameEn": "Metal Gate Fabrication and Repair",
+        "nameAm": "የብረት በር ማምረትና ጥገና"
+      },
+      "32": {
+        "id": "11000000-0000-4000-8000-000000000032",
+        "nameEn": "Metal Railings and Grilles",
+        "nameAm": "የብረት አጥርና የመስኮት መከላከያ"
+      },
+      "33": {
+        "id": "11000000-0000-4000-8000-000000000033",
+        "nameEn": "Welding Repairs",
+        "nameAm": "የብየዳ ጥገና"
+      }
+    }
+  },
+  "12": {
+    "id": "10000000-0000-4000-8000-000000000012",
+    "nameEn": "Tile Installation and Repair",
+    "nameAm": "የሰድር ንጣፍና ጥገና",
+    "description": "Floor and wall tile installation, replacement, and grout repair.",
+    "descriptionAm": "የወለልና የግድግዳ ሰድር ማንጠፍ፣ መቀየር እና የሰድር መገጣጠሚያ ጥገና።",
+    "subcategories": {
+      "34": {
+        "id": "11000000-0000-4000-8000-000000000034",
+        "nameEn": "Floor Tiling",
+        "nameAm": "የወለል ሰድር ንጣፍ"
+      },
+      "35": {
+        "id": "11000000-0000-4000-8000-000000000035",
+        "nameEn": "Wall Tiling",
+        "nameAm": "የግድግዳ ሰድር ንጣፍ"
+      },
+      "36": {
+        "id": "11000000-0000-4000-8000-000000000036",
+        "nameEn": "Tile and Grout Repair",
+        "nameAm": "የሰድርና የመገጣጠሚያ ጥገና"
+      }
+    }
+  },
+  "13": {
+    "id": "10000000-0000-4000-8000-000000000013",
+    "nameEn": "Home Technology",
+    "nameAm": "የቤት ቴክኖሎጂ",
+    "description": "Setup of home Wi-Fi, televisions, satellite dishes, and security cameras.",
+    "descriptionAm": "የቤት ዋይፋይ፣ ቴሌቪዥን፣ የሳተላይት ዲሽ እና የደኅንነት ካሜራዎች መግጠምና ማዋቀር።",
+    "subcategories": {
+      "37": {
+        "id": "11000000-0000-4000-8000-000000000037",
+        "nameEn": "Home Wi-Fi Setup",
+        "nameAm": "የቤት ዋይፋይ ማዋቀር"
+      },
+      "38": {
+        "id": "11000000-0000-4000-8000-000000000038",
+        "nameEn": "TV and Satellite Dish Setup",
+        "nameAm": "ቴሌቪዥንና የሳተላይት ዲሽ መግጠም"
+      },
+      "39": {
+        "id": "11000000-0000-4000-8000-000000000039",
+        "nameEn": "Security Camera Installation",
+        "nameAm": "የደኅንነት ካሜራ ተከላ"
+      }
+    }
+  },
+  "14": {
+    "id": "10000000-0000-4000-8000-000000000014",
+    "nameEn": "Gardening and Yard Care",
+    "nameAm": "የአትክልትና የግቢ እንክብካቤ",
+    "description": "Planting, lawn and hedge maintenance, and yard cleanup.",
+    "descriptionAm": "ተክል መትከል፣ የሣርና የአጥር ተክሎች እንክብካቤ እና ግቢ ማጽዳት።",
+    "subcategories": {
+      "40": {
+        "id": "11000000-0000-4000-8000-000000000040",
+        "nameEn": "Planting and Garden Maintenance",
+        "nameAm": "ተክል መትከልና የአትክልት እንክብካቤ"
+      },
+      "41": {
+        "id": "11000000-0000-4000-8000-000000000041",
+        "nameEn": "Lawn and Hedge Trimming",
+        "nameAm": "ሣርና የአጥር ተክሎች መቁረጥ"
+      },
+      "42": {
+        "id": "11000000-0000-4000-8000-000000000042",
+        "nameEn": "Yard Cleanup",
+        "nameAm": "የግቢ ጽዳት"
+      }
+    }
+  },
+  "15": {
+    "id": "10000000-0000-4000-8000-000000000015",
+    "nameEn": "Pest Control",
+    "nameAm": "የተባይ ቁጥጥር",
+    "description": "Professional pest inspection and treatment for homes and small offices.",
+    "descriptionAm": "በቤትና በአነስተኛ ቢሮዎች የተባይ ፍተሻና ቁጥጥር አገልግሎት።",
+    "subcategories": {
+      "43": {
+        "id": "11000000-0000-4000-8000-000000000043",
+        "nameEn": "Cockroach Control",
+        "nameAm": "የበረሮ ቁጥጥር"
+      },
+      "44": {
+        "id": "11000000-0000-4000-8000-000000000044",
+        "nameEn": "Bed Bug Control",
+        "nameAm": "የትኋን ቁጥጥር"
+      },
+      "45": {
+        "id": "11000000-0000-4000-8000-000000000045",
+        "nameEn": "Rodent Control",
+        "nameAm": "የአይጥ ቁጥጥር"
+      }
+    }
+  }
+}

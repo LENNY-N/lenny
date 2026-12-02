@@ -12,3 +12,8 @@ __pycache__/
 !/data/refinement_calibration.txt
 !/data/boundary_calibration.txt
 !/data/final_train.txt
+!/data/catalog_full.json
+!/data/full_catalog_train.txt
+!/data/full_catalog_calibration.txt
+!/data/full_catalog_test.txt
+!/data/full_catalog_release.txt

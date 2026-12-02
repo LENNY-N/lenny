@@ -1,0 +1,47 @@
+# Separate release evaluation. Intent ID | English case | Amharic case | mixed case.
+01|The faucet in the laundry room keeps dribbling down the wall|የማጠቢያው ቧንቧ ከዝጋቴ በኋላም ውሃ ያንጠባጥባል|የwater valve ስር እርጥብ ሆኗል ውሃ እየወጣ ነው
+02|Extend the drinking water pipe from the meter to the yard tap|ከቆጣሪው እስከ ግቢው ቧንቧ አዲስ የውሃ ቱቦ ያስገቡ|የውሃ meter ላይ supply line ይገናኝ
+03|Can you clear the plugged bathtub outlet this afternoon|የመታጠቢያው ገንዳ ተደፍኖ ውሃውን ማውጣት አልቻለም|የbathtub outlet ፍሳሽ በፀጉር ተዘግቷል
+04|Run a fresh circuit across the study for four additional wall sockets|በዴስኩ ዙሪያ ተጨማሪ ሶኬት በአዲስ ሽቦ ይገጠም|new wiring ከmain breaker እስከ ሶኬቶቹ
+05|Fit three ceiling lamps above the dining area and wire them to one switch|በመመገቢያ ክፍሉ አዲስ የጣሪያ አምፖሎችን ከማብሪያው ጋር ያገናኙ|የDining lights ሶስቱ ወደ አንድ switch ይገናኙ
+06|The power point makes a crackling sound and keeps blowing the fuse|ሶኬቱ ሲጠቀሙበት ጭስ ይወጣል ከዚያ መብራት ጠፋ|የbedroom bulb ቢቀየርም wall switch አይሰራም
+07|Dust and vacuum the rooms on a recurring schedule|በመደበኛነት ሳሎኑን የሚጠርግና ምንጣፉን የሚያጸዳ ሰው|Friday ሁሉ ቤት vacuum እና mop እንዲደረግ
+08|Remove layers of dirt from the kitchen and scrub the shower completely|ከሳሎን ምንጣፍ እድፍ እና ከኩሽና ቅባት ያስወግዱ|ጥልቅ cleaning ለshower እና kitchen grease
+09|Give the vacated flat a full cleaning before the landlord collects the keys|ቤቱን ከለቀቅን በኋላ ከምርመራው በፊት ወለሉንና መስኮቶቹን ያጽዱ|rental handover ነው ባዶውን apartment ያጽዱ
+10|The wooden stool is tilting because one leg has split along the grain|የእንጨት ወንበሬ እግሩ ተሰንጥቆ ወደጎን ይወድቃል|የwood desk የተሰበረው እግር ይጠገን
+11|Build a made-to-order oak wardrobe for our oddly shaped hallway|በኮሪደሩ የሚገባ በመጠን የሚሠራ የእንጨት ቁም ሳጥን እፈልጋለሁ|bespoke wooden desk ከሁለት መሳቢያዎች ጋር ይሠራ
+12|Can a carpenter fix a door that was split beside the latch|የእንጨት በሬ ከመቆለፊያው አጠገብ ተሰንጥቋል|የkitchen cupboard የእንጨት በር ከhinge ወጥቷል
+13|A painter is needed to make the interior stairwell cream again|የውስጥ ደረጃ ግድግዳውን ክሬም ቀለም እንደገና ይቀቡ|bedroom ceiling እና ውስጥ wall ነጭ ቀለም ይቀባ
+14|Give the garage exterior a coat that withstands rain|የጋራዡን ውጨኛ ግድግዳ የዝናብ መከላከያ ቀለም ቀቡልኝ|የfront facade paint በዝናብ ተላጦ እንዲታደስ ነው
+15|Smooth the marks in the plaster and prime it ahead of decorating|የፕላስተሩን ምልክት አስለስሰው ግድግዳውን ለቀለም ያዘጋጁ|የplaster dents ይሞሉ ከዚያ primer ይቀባ
+16|The washer goes quiet in the spin phase and my shirts come out dripping|ልብስ ማጠቢያዬ ሲያሽከረክር ይቆማል ሸሚዞቹም እርጥብ ይወጣሉ|የwasher motor ድምፅ ያሰማል drum ግን አይዞርም
+17|Half the cooker's burners fail to ignite even with gas flowing|የጋዝ ምድጃዬ ግማሹ ማብሰያዎች እሳት አይይዙም|የstove igniter ድምፅ አለው ግን እሳት አይታይም
+18|The hot-water cylinder is cold despite switching it on last night|ማታ ባበራሁትም የውሃ ማሞቂያዬ ሙቅ ውሃ አይሰጥም|boiler አምፖሉ በርቷል የውሃ ሙቀት ግን የለም
+19|Put a wall-mounted air conditioning system into the upstairs bedroom|በላይኛው መኝታ ቤቴ አዲስ የአየር ማቀዝቀዣ ይተከል|AC በሳሎን ግድግዳ ላይ ለመግጠም technician
+20|The fridge is completely dead and my vegetables are going warm|የቤቴ ፍሪጅ አይበራም አትክልቱም አይቀዘቅዝም|refrigerator ሞተሩ ድምፅ ማሰማት አቁሟል
+21|A cold store at our grocery has lost its holding temperature|የግሮሰሪው ቀዝቃዛ ማከማቻ የሙቀት መጠኑን አይጠብቅም|የgrocery walk-in cooler thermostat ከመጠን በላይ ሙቀት ያሳያል
+22|A handyman to hang a couple of frames and tighten their wall fixings|ሁለት ፍሬሞችን ሰቅሎ ብሎኖቹን የሚያጠብቅ ሰው ፈልጋለሁ|ከdoor አጠገብ picture hooks የሚገጥም handyman
+23|Secure a hand-towel holder onto the bathroom wall|በመታጠቢያዬ ግድግዳ ላይ የእጅ ፎጣ መስቀያ ይገጠም|bathroom mirror ለመስቀል wall anchor ይገባ
+24|Retighten my window shade's brackets so it doesn't drop|መጋረጃው እንዳይወድቅ መያዣውንና ብሎኑን ያጥብቁ|የcoat peg ብሎኑ ይጠበቅ ከግድግዳ ሊወድቅ ነው
+25|My kid struggles with division and needs someone to go over the homework|ልጄ ሂሳብ ላይ ክፍፍል ተቸግራለች መምህር ይፈለጋል|ለልጄ fractions የሚያስረዳ የቤት tutor
+26|I want a private teacher to practice everyday French pronunciation|በየቀኑ የፈረንሳይኛ አነጋገር የሚያለማምደኝ ሰው|Amharic speaking practice አስተማሪ እፈልጋለሁ
+27|My daughter needs review sessions before her final school exams|ልጄ ለመልቀቂያ ፈተና የሚያስጠናት አስጠኚ ትፈልጋለች|grade twelve exam practice የሚረዳ መምህር
+28|Moving flats and need somebody to load the bed and sofa on Saturday|ቅዳሜ ቤት ስቀይር አልጋውንና ሶፋውን የሚጭንልኝ ሰው|አዲስ rental ስገባ የቤቴን furniture የሚያጓጉዝ mover
+29|Carry the office shelves and laser printers over to the new branch|የቢሮ አታሚዎቹንና መደርደሪያዎቹን ወደ አዲሱ ቅርንጫፍ ያጓጉዙ|move office shelving እና printer ወደ ሌላ ፎቅ
+30|I need someone to put my belongings in suitcases before I go abroad|ወደ ውጭ ከመሄዴ በፊት ዕቃዬን በሻንጣ ለማሸግ እርዳታ እፈልጋለሁ|suitcase ውስጥ የጉዞ ዕቃዎቼን pack የሚያደርግ ሰው
+31|The iron yard gate has torn off its hinge and needs welding|የግቢው የብረት በር ከማጠፊያው ተነቅሎ በብየዳ ይጠገን|የiron gate ማጠፊያውን weld አድርጉ
+32|Install welded bars across the basement window opening|በታችኛው መስኮት ላይ የብረት ፍርግርግ በብየዳ ይገጠም|window security bars ከብረት ይሠሩ
+33|Reweld the two pieces of the metal bench frame that snapped apart|የተለያዩትን የብረት ወንበር ፍሬም ክፍሎች መልሰው ይበይዱ|workshop steel bracket መጋጠሚያው ተሰብሮ welding ይፈልጋል
+34|I want new ceramic floor squares laid in our kitchen|በኩሽናዬ ወለል ላይ ሴራሚክ ሰድር እንዲነጠፍ ነው|kitchen floor በceramic tiles ይሸፈን
+35|Tile the vertical strip between the kitchen counter and cupboards|በኩሽና ካቢኔና ጠረጴዛ መካከል ግድግዳ ላይ ሰድር ይገጠም|vertical backsplash tile ከኩሽና counter በላይ
+36|The grout between my bathroom tiles has broken away and needs filling|ከመታጠቢያ ሰድሮቹ መሃል ሲሚንቶው ፈርሶ በአዲስ ይሙሉ|በshower tiles መሃል grout ተፈረካክሶ እንደገና ይሙሉ
+37|Help make the internet reach all bedrooms using a mesh router|በመኝታ ክፍሎቹ ዋይፋይ እንዲደርስ ራውተሩን ያዘጋጁ|mesh WiFi በቤቴ ውስጥ setup ያስፈልጋል
+38|Please realign the dish because my television receiver stopped getting channels|ቴሌቪዥኔ ቻናል አጥቷል ዲሹን መልሰው ያስተካክሉ|decoder ላይ signal የለም satellite dish ይስተካከል
+39|Fit an outdoor surveillance camera and get it recording to the app|የውጭ የጥበቃ ካሜራ ገጥመው በስልክ እንዲቀርጽ ያዘጋጁ|የgate camera feed ስልኬ ላይ live እንዲታይ
+40|Need a gardener to transplant seedlings and weed the vegetable beds|የአትክልት ችግኞቹን የሚያዛውርና አረም የሚነቅል ሰው|የraised beds ችግኝ ተከላ ለአትክልት
+41|Trim back the front hedge and cut the back garden grass|የፊት ቁጥቋጦውን ይከርክሙ የጓሮውንም ሣር ይጭዱ|hedge trimming በቤቱ መግቢያ ይደረግ
+42|Clear dead leaves and fallen branches around our outdoor flower beds|ከአበባው ዙሪያ ደረቅ ቅጠልና የወደቁ ቅርንጫፎች ይሰብሰቡ|የgarden debris ደረቅ leaves ከጓሮ አስወግዱ
+43|We have a roach problem in the food-storage cupboards|በምግብ ማከማቻ ካቢኔዎቻችን ውስጥ በረሮ በዝቷል|የpantry cabinet በcockroaches ተይዟል
+44|Need an inspection for bedbugs around the upstairs mattresses|በላይኛው ፎቅ የፍራሾቹን ትኋን የሚፈትሽ ሰው ልፈልግ|የmattress seams ላይ bedbugs በዝተዋል
+45|Rat droppings are turning up in the cupboard beneath the kitchen stairs|ከኩሽና ደረጃው ስር ባለው ሳጥን የአይጥ ፍግ አየሁ|የstorage room ምግብ ከmouse ንክሻ ተቦጭቋል
+none|Book a travel package with a hotel and sightseeing~Can someone reschedule my train ticket to Saturday~My car's heater fan is full of leaves~The wiring harness on my motorcycle needs replacing~Fix the power button on my tablet~House key duplication only please~Can a stylist trim my hair before travel~I want a gardener to trim a hedge and an electrician to fix a socket~Find me a dog walker in the mornings~Pick up a takeaway meal and bring it to the house~My ankle hurts when I move and I need medical advice~My daughter needs childcare until I finish work~Something's wrong but I prefer not to describe the issue~The roof has a hole and rainwater is coming into the loft|ከሆቴልና ጉብኝት ጋር የጉዞ ዕቅድ ያዘጋጁልኝ~የጉዞ ቀኔን ከሰኞ ወደ ረቡዕ ቀይሩ~የመኪናው የፊት አምፖል አይበራም~የስልኬን ባትሪ ብቻ ለመቀየር ነው~በሩ ይሠራል ቁልፍ ቅጂ ብቻ እፈልጋለሁ~ለሠርግ ፀጉሬን የሚሠራ ሰው~ቤታችንን ያጽዱ እና የምድጃውን ማሞቂያ ያስተካክሉ~ውሻዬን በጠዋት የሚያስወጣ ሰው~ልጄን ከትምህርት በኋላ ለሁለት ሰዓት የሚጠብቅ ሰው~ቤት ላይ ችግር አለ ግን እዚህ ለመጻፍ አልፈልግም~የመኪናዬ ኤሲ ሲነዳ ሞቃት አየር ይሰጣል~የሱፍ ኮቴን ለማጠብ ደረቅ ጽዳት እፈልጋለሁ~ጣሪያው በዝናብ ተቀዶ ቤቱ ውስጥ ውሃ ገባ|የhotel reservation ቀን ወደ Tuesday ያዛውሩ~የtablet power button አይሠራም battery ተሞልቷል~የcar AC ለማስጠገን mechanic ይፈለጋል~locksmith የሚቀዳ spare key ብቻ~dog walker ለጠዋት እፈልጋለሁ~የኩሽና sink leak ይጠገን እና ceiling light ይገጠም~ለጉዞ የhotel room ከflight ticket ጋር ይያዝ~book a taxi ወደ አየር ማረፊያ~የወላጆቼ ቀጠሮ hospital ላይ move አድርጉ

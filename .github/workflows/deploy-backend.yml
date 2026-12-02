@@ -41,6 +41,9 @@ jobs:
           docker run --rm --network none --memory 256m --cpus 0.5 \
             --mount "type=bind,src=$PWD/ML/test_category_model.py,dst=/app/test_category_model.py,readonly" \
             --entrypoint python lenny-category-ml:ci -m unittest -v test_category_model
+          docker run --rm --network none --memory 256m --cpus 0.5 \
+            --mount "type=bind,src=$PWD/ML,dst=/verification,readonly" \
+            --entrypoint python lenny-category-ml:ci /verification/train_full_catalog.py --verify /app/artifacts/category_model.joblib
       - name: Stage release
         if: github.event_name != 'pull_request'
         env:
@@ -163,9 +166,11 @@ jobs:
           done
           test "$ready" = true
           "${compose[@]}" ps
+          active_ids="$(printf '"10000000-0000-4000-8000-0000000000%s",' $(seq -w 1 15))"
+          active_ids="${active_ids%,}"
           check_category() {
             local description="$1" expected="10000000-0000-4000-8000-0000000000$2" request result
-            request="$(printf '{"description":"%s","activeCategoryIds":["10000000-0000-4000-8000-000000000001","10000000-0000-4000-8000-000000000002","10000000-0000-4000-8000-000000000003","10000000-0000-4000-8000-000000000004"]}' "$description")"
+            request="$(printf '{"description":"%s","activeCategoryIds":[%s]}' "$description" "$active_ids")"
             result="$(in_container backend wget -qO- --header='Content-Type: application/json' \
               --post-data="$request" http://category-ml:8090/suggest)"
             grep -qF '"status":"suggested"' <<<"$result"
@@ -182,5 +187,17 @@ jobs:
           check_category "ቤቴ በጣም ቆሽሿል" 03 "Amharic house cleaning"
           check_category "ቤት በሬ ተሰብሮ ቁልፌ አይሰራም" 04 "Amharic door repair"
           check_category "የእንጨት ወንበሬ ይወዛወዛል" 04 "Amharic furniture repair"
-          echo 'Backend health is UP; all ten English and Amharic category checks passed.'
+          check_category "Paint the inside walls of the study in green" 05 "Painting"
+          check_category "የውሃ ማሞቂያው ሙቅ ውሃ አያወጣም" 06 "Appliance Repair"
+          check_category "My refrigerator stopped working" 07 "Air Conditioning/Refrigeration"
+          check_category "Fit a new curtain pole in the living room" 08 "General Maintenance"
+          check_category "My baby needs someone to help her with math" 09 "Tutoring"
+          check_category "I need help to help me move" 10 "Moving and Packing"
+          check_category "I need help to help me organize my stuff for travel" 10 "Packing belongings"
+          check_category "የብረት በሩ ማጠፊያ በብየዳ እንዲገጠም" 11 "Metalwork and Welding"
+          check_category "Lay ceramic tiles on my kitchen floor" 12 "Tile Installation and Repair"
+          check_category "አዲስ ራውተር ገጥመው ዋይፋይ ያገናኙ" 13 "Home Technology"
+          check_category "Mow my overgrown lawn and trim the hedge" 14 "Gardening and Yard Care"
+          check_category "ፍራሹ ላይ ትኋን አየሁ" 15 "Pest Control"
+          echo 'Backend health is UP; the 15-category bilingual smoke check passed.'
           REMOTE
