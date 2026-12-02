@@ -70,7 +70,7 @@ platform:
     refresh-token-ttl: P30D
     jwt-secret-base64: ${JWT_SECRET_BASE64:}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://localhost:8081}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8081}
   protected-storage:
     backend: ${PROTECTED_STORAGE_BACKEND:local}
     local-root: ${PROTECTED_STORAGE_ROOT:./data/protected}
