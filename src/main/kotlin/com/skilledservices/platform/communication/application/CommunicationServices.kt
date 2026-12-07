@@ -205,6 +205,7 @@ class NotificationService(
     private val notifications: NotificationStore,
     private val preferences: AccountPreferencesStore,
     private val clock: Clock,
+    private val pushNotifications: PushNotifications,
 ) : PlatformNotificationPort {
     @Transactional
     override fun publish(notification: PlatformNotification) {
@@ -216,9 +217,10 @@ class NotificationService(
             else -> preference?.marketplaceNotificationsEnabled ?: true
         }
         if (!enabled) return
-        notifications.save(Notification(UUID.randomUUID(), notification.recipientAccountId, notification.type,
+        val saved = notifications.save(Notification(UUID.randomUUID(), notification.recipientAccountId, notification.type,
             notification.title.take(160), notification.message.take(500), notification.relatedEntityType,
             notification.relatedEntityId, clock.instant(), null))
+        pushNotifications.enqueue(saved)
     }
 
     @Transactional(readOnly = true)

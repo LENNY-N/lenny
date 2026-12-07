@@ -69,6 +69,9 @@ See [`AUTHENTICATION.md`](AUTHENTICATION.md) for examples and the full session m
 | `GET /api/v1/me/notifications` | Recipient | Page notifications; `unreadOnly=true` is supported. |
 | `POST /api/v1/me/notifications/{id}/read` | Recipient | Idempotently mark one notification read. |
 | `POST /api/v1/me/notifications/read-all` | Recipient | Mark all caller notifications read. |
+| `PUT /api/v1/me/push/device` | Any authenticated Android session | Register `{ accountId, installationId, projectId }` for this session. Returns `204`. |
+| `DELETE /api/v1/me/push/device` | Any authenticated Android session | Remove the current session’s device registration. Returns `204`. |
+| `GET /api/v1/health/push` | Public | Returns `UP`, `DOWN`, `CHECKING`, or `DISABLED` for FCM readiness. |
 | `GET`, `POST /api/v1/me/blocks` | Any authenticated marketplace participant | List own blocks or block an account with legitimate interaction history. |
 | `DELETE /api/v1/me/blocks/{accountId}` | Block owner | Remove caller-owned block; history is retained. |
 | `GET`, `POST /api/v1/me/reports` | Any authenticated marketplace participant | List own reports or submit a context-validated report. |
@@ -92,6 +95,8 @@ Connect a native WebSocket client to `wss://lenny.tera.et/api/v1/me/chat-stream`
 | `USER_BLOCKED`, `USER_UNBLOCKED` | `conversationId` | Conversation metadata. A block in the opposite direction may still apply. |
 
 Fetch current conversation metadata and messages after reconnecting. Reconnect with a fresh access token when it expires. WebSocket frames carry IDs only.
+
+Android push delivers generic alerts for new chat messages. Notification taps use `conversationId` to open the chat and use `accountId` to verify the active account. FCM readiness checks validate requests without sending a notification. Lenny skips queued alerts for revoked sessions, read notifications, and accounts that have disabled communication notifications.
 
 Blocking restricts new messages, Direct Invitations, and Proposals. It never cancels an existing Booking or erases messages/history. Persistent notifications contain concise event text and entity identifiers, never exact locations, phone numbers, report descriptions, message bodies, evidence, or provider callback payloads. Support resolution records an outcome only; it performs no refund or service-payment operation and does not guess a post-`UNDER_REVIEW` Booking state.
 

@@ -53,6 +53,9 @@ jobs:
           TERA_SMS_API_KEY: ${{ secrets.TERA_SMS_API_KEY }}
           TERA_SMS_DEVICE_ID: ${{ secrets.TERA_SMS_DEVICE_ID }}
           MESSAGE_ENCRYPTION_KEY_BASE64: ${{ secrets.MESSAGE_ENCRYPTION_KEY_BASE64 }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          FCM_ENABLED: ${{ vars.FCM_ENABLED || 'false' }}
+          FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID || 'lenny-7befb' }}
           CBE_RECEIVER_ACCOUNT: ${{ secrets.CBE_RECEIVER_ACCOUNT }}
           CBE_RECEIVER_NAME: ${{ secrets.CBE_RECEIVER_NAME }}
           CBE_ENFORCE_RECEIPT_TIME_WINDOW: ${{ vars.CBE_ENFORCE_RECEIPT_TIME_WINDOW || 'false' }}
@@ -65,13 +68,14 @@ jobs:
           test "${#jars[@]}" -eq 1
           unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep -q '^Main-Class: org.springframework.boot.loader.launch.JarLauncher'
           cp "${jars[0]}" "$RUNNER_TEMP/lenny-release/app.jar"
-          cp deploy/Dockerfile deploy/docker-compose.yml deploy/.env.server "$RUNNER_TEMP/lenny-release/"
+          cp deploy/Dockerfile deploy/.dockerignore deploy/docker-compose.yml deploy/.env.server "$RUNNER_TEMP/lenny-release/"
           mkdir -p "$RUNNER_TEMP/lenny-release/category-ml/artifacts"
           cp ML/Dockerfile ML/.dockerignore ML/requirements.txt ML/category_model.py ML/request_boundaries.py ML/service.py "$RUNNER_TEMP/lenny-release/category-ml/"
           cp ML/artifacts/category_model.joblib "$RUNNER_TEMP/lenny-release/category-ml/artifacts/"
           python3 - "$RUNNER_TEMP/lenny-release/.env.otp" <<'PY'
           import base64
           import binascii
+          import json
           import os
           import re
           import shlex
@@ -102,7 +106,30 @@ jobs:
               if time_window not in ("true", "false"):
                   raise SystemExit("CBE_ENFORCE_RECEIPT_TIME_WINDOW must be true or false")
               settings.append(f"CBE_ENFORCE_RECEIPT_TIME_WINDOW={time_window}\n")
-          Path(sys.argv[1]).write_text("".join(settings), encoding="utf-8", newline="\n")
+          enabled = os.environ["FCM_ENABLED"].strip().lower()
+          project_id = os.environ["FCM_PROJECT_ID"].strip()
+          if enabled not in ("true", "false") or not re.fullmatch(r"[a-z][a-z0-9-]{4,62}", project_id):
+              raise SystemExit("Invalid FCM_ENABLED or FCM_PROJECT_ID")
+          credentials = {}
+          if enabled == "true":
+              try:
+                  credentials = json.loads(os.environ.get("FCM_SERVICE_ACCOUNT_JSON", ""))
+              except ValueError:
+                  raise SystemExit("FCM_SERVICE_ACCOUNT_JSON must contain a service account JSON file")
+              if not isinstance(credentials, dict) or (
+                  credentials.get("type") != "service_account"
+                  or credentials.get("project_id") != project_id
+                  or not credentials.get("private_key")
+                  or not credentials.get("client_email")
+              ):
+                  raise SystemExit("FCM service account must belong to FCM_PROJECT_ID")
+          env_file = Path(sys.argv[1])
+          credential_file = env_file.parent / ".runtime" / "fcm.json"
+          credential_file.parent.mkdir(mode=0o700, exist_ok=True)
+          credential_file.write_text(json.dumps(credentials), encoding="utf-8")
+          for name, value in (("FCM_ENABLED", enabled), ("FCM_PROJECT_ID", project_id)):
+              settings.append(f"{name}={shlex.quote(value)}\n")
+          env_file.write_text("".join(settings), encoding="utf-8", newline="\n")
           PY
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/lenny-release/release.txt"
       - name: Configure SSH
@@ -141,6 +168,8 @@ jobs:
           ssh "${ssh_options[@]}" "$remote" "cd '$BACKEND_FOLDER' && bash -s" <<'REMOTE'
           set -euo pipefail
           chmod 600 .env.server .env.otp
+          chmod 700 .runtime
+          chmod 644 .runtime/fcm.json
           set -a
           . ./.env.otp
           set +a
@@ -163,7 +192,9 @@ jobs:
           ready=false
           for attempt in {1..36}; do
             if in_container category-ml python service.py health 2>/dev/null &&
-              in_container backend wget -qO- http://127.0.0.1:10000/actuator/health | grep -q '"status":"UP"'; then
+              in_container backend wget -qO- http://127.0.0.1:10000/actuator/health | grep -q '"status":"UP"' &&
+              { [[ "$FCM_ENABLED" != true ]] ||
+                in_container backend wget -qO- http://127.0.0.1:10000/api/v1/health/push | grep -q '"status":"UP"'; }; then
               ready=true
               break
             fi

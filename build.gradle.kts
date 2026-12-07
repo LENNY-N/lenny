@@ -36,6 +36,7 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.apache.pdfbox:pdfbox:3.0.8")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    implementation("com.google.firebase:firebase-admin:9.11.0")
     implementation(platform("org.springdoc:springdoc-openapi-bom:3.2.0"))
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui")
     implementation(platform("org.springframework.ai:spring-ai-bom:2.0.2"))

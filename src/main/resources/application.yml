@@ -62,6 +62,9 @@ springdoc:
   writer-with-order-by-keys: true
 
 platform:
+  push:
+    enabled: ${FCM_ENABLED:false}
+    project-id: ${FCM_PROJECT_ID:lenny-7befb}
   messaging:
     encryption-key-base64: ${MESSAGE_ENCRYPTION_KEY_BASE64:}
   security:

@@ -57,7 +57,7 @@ class SecurityConfiguration(
                     "/api/v1/auth/email/**",
                 ).permitAll()
                 it.requestMatchers(HttpMethod.GET, "/api/v1/auth/email/verify").permitAll()
-                it.requestMatchers(HttpMethod.GET, "/api/v1/health", "/actuator/health/**").permitAll()
+                it.requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/health/push", "/actuator/health/**").permitAll()
                 it.requestMatchers(HttpMethod.GET, "/api/v1/districts").permitAll()
                 it.requestMatchers(HttpMethod.POST, "/api/v1/payment-webhooks/**").permitAll()
                 it.requestMatchers(HttpMethod.GET, "/api/v1/providers/me/proposals").authenticated()

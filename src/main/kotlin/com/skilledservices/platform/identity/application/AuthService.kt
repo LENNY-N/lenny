@@ -26,6 +26,9 @@ import com.skilledservices.platform.identity.domain.AccountNotFoundException
 import com.skilledservices.platform.identity.domain.EmailNotVerifiedException
 import com.skilledservices.platform.profiles.application.VerificationRegistrationPort
 import com.skilledservices.platform.profiles.domain.MarketplaceSubjectType
+import com.skilledservices.platform.shared.events.SessionRevoked
+import com.skilledservices.platform.shared.events.SessionRotated
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.nio.charset.StandardCharsets
@@ -49,6 +52,7 @@ class AuthService(
     private val accessTokenPort: AccessTokenPort,
     private val sessionPolicy: SessionPolicy,
     private val clock: Clock,
+    private val events: ApplicationEventPublisher = ApplicationEventPublisher {},
 ) {
     private val secureRandom = SecureRandom()
 
@@ -173,7 +177,7 @@ class AuthService(
         }
 
         refreshSessionStore.save(session.copy(lastUsedAt = now, revokedAt = now))
-        return createAuthenticatedSession(account, context)
+        return createAuthenticatedSession(account, context, previousSessionId = sessionId)
     }
 
     @Transactional
@@ -182,6 +186,7 @@ class AuthService(
         val session = refreshSessionStore.findByIdForUpdate(sessionId) ?: return
         if (session.accountId == accountId && session.revokedAt == null) {
             refreshSessionStore.save(session.copy(revokedAt = now))
+            events.publishEvent(SessionRevoked(sessionId, accountId))
         }
     }
 
@@ -250,7 +255,7 @@ class AuthService(
         return createAuthenticatedSession(account, context)
     }
 
-    internal fun createAuthenticatedSession(account: Account, context: ClientContext): AuthResult {
+    internal fun createAuthenticatedSession(account: Account, context: ClientContext, previousSessionId: UUID? = null): AuthResult {
         val now = clock.instant()
         val sessionId = UUID.randomUUID()
         val rawRefreshToken = "$sessionId.${randomSecret()}"
@@ -269,6 +274,7 @@ class AuthService(
                 revokedAt = null,
             ),
         )
+        previousSessionId?.let { events.publishEvent(SessionRotated(it, sessionId)) }
         val accessToken = accessTokenPort.issue(account, sessionId, now)
         return AuthResult(
             account = account,

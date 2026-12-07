@@ -43,6 +43,8 @@ services:
       postgres:
         condition: service_healthy
     env_file: .env.server
+    volumes:
+      - ./.runtime/fcm.json:/run/secrets/fcm.json:ro
     environment:
       SPRING_PROFILES_ACTIVE: prod
       PORT: "10000"
@@ -53,6 +55,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.server}
       JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in .env.server}
       MESSAGE_ENCRYPTION_KEY_BASE64: ${MESSAGE_ENCRYPTION_KEY_BASE64:?Set the message encryption deployment secret}
+      FCM_ENABLED: "${FCM_ENABLED:-false}"
+      FCM_PROJECT_ID: "${FCM_PROJECT_ID:-lenny-7befb}"
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/fcm.json
       BREVO_API_KEY: "${BREVO_API_KEY:-}"
       BREVO_FROM_EMAIL: "${BREVO_FROM_EMAIL:-}"
       BREVO_FROM_NAME: "${BREVO_FROM_NAME:-Lenny}"
