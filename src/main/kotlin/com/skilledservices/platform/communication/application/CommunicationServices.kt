@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 data class MarketplaceRelationship(
@@ -34,8 +35,18 @@ interface MarketplaceRelationshipQuery {
 }
 
 data class CreateConversationCommand(val requestId: UUID?, val bookingId: UUID?, val counterpartAccountId: UUID?, val proposalId: UUID? = null)
-data class SendMessageCommand(val body: String)
-data class ChatMessageSaved(val conversationId: UUID, val messageId: UUID, val customerId: UUID, val providerId: UUID)
+data class SendMessageCommand(val body: String, val clientMessageId: UUID? = null)
+data class ConversationDetails(val conversation: Conversation, val isBlocked: Boolean)
+
+enum class ChatEventType { MESSAGE_CREATED, CONVERSATION_CLOSED, USER_BLOCKED, USER_UNBLOCKED }
+
+data class ChatEvent(
+    val type: ChatEventType,
+    val conversationId: UUID,
+    val firstAccountId: UUID,
+    val secondAccountId: UUID,
+    val messageId: UUID? = null,
+)
 data class CreateBlockCommand(val blockedAccountId: UUID, val reason: BlockReason?)
 data class CreateReportCommand(
     val reportedAccountId: UUID,
@@ -74,14 +85,14 @@ class ConversationService(
     private val events: ApplicationEventPublisher,
 ) : ProposalConversationPort {
     @Transactional
-    fun create(accountId: UUID, command: CreateConversationCommand): Conversation {
+    fun create(accountId: UUID, command: CreateConversationCommand): ConversationDetails {
         if (listOfNotNull(command.requestId, command.bookingId, command.proposalId).size != 1) throw ConversationRelationshipRequiredException()
         val relationship = command.proposalId?.let { relationships.forProposal(it, accountId) ?: throw ConversationNotFoundException() }
             ?: command.bookingId?.let { relationships.forBooking(it, accountId) }
             ?: command.requestId?.let { relationships.forRequest(it, accountId, command.counterpartAccountId) }
             ?: throw ConversationRelationshipRequiredException()
         if (blocks.existsEitherDirection(relationship.customerId, relationship.providerId)) throw InteractionBlockedException()
-        return open(relationship)
+        return ConversationDetails(open(relationship), isBlocked = false)
     }
 
     @Transactional
@@ -103,10 +114,26 @@ class ConversationService(
     }
 
     @Transactional(readOnly = true)
-    fun list(accountId: UUID, page: Int, size: Int) = conversations.findByParticipant(accountId, validPage(page), validSize(size)).toPage(page, size)
+    fun list(accountId: UUID, page: Int, size: Int): PageResponse<ConversationDetails> {
+        val result = conversations.findByParticipant(accountId, validPage(page), validSize(size))
+        val counterparts = result.items.map { otherParticipant(accountId, it) }.toSet()
+        val blocked = blocks.findBlockedCounterparts(accountId, counterparts)
+        val details = result.items.map { ConversationDetails(it, otherParticipant(accountId, it) in blocked) }
+        return PageSlice(details, result.totalItems).toPage(page, size)
+    }
 
     @Transactional(readOnly = true)
-    fun get(accountId: UUID, conversationId: UUID) = participantConversation(accountId, conversationId)
+    fun get(accountId: UUID, conversationId: UUID) = details(accountId, participantConversation(accountId, conversationId))
+
+    @Transactional
+    fun close(accountId: UUID, conversationId: UUID): ConversationDetails {
+        val conversation = lockedParticipantConversation(accountId, conversationId)
+        if (conversation.state == ConversationState.CLOSED) return details(accountId, conversation)
+
+        val closed = conversations.save(conversation.copy(state = ConversationState.CLOSED))
+        events.publishEvent(ChatEvent(ChatEventType.CONVERSATION_CLOSED, closed.id, closed.customerId, closed.providerId))
+        return details(accountId, closed)
+    }
 
     @Transactional(readOnly = true)
     fun messages(accountId: UUID, conversationId: UUID, page: Int, size: Int): PageResponse<Message> {
@@ -118,17 +145,27 @@ class ConversationService(
     fun send(accountId: UUID, conversationId: UUID, command: SendMessageCommand): Message {
         val body = command.body.trim()
         if (body.isEmpty() || body.length > 4000) throw MessageInvalidException()
-        val conversation = conversations.findByIdForUpdate(conversationId) ?: throw ConversationNotFoundException()
-        ensureParticipant(accountId, conversation)
+        val conversation = lockedParticipantConversation(accountId, conversationId)
+        command.clientMessageId?.let { clientId ->
+            messages.findByClientMessageId(conversationId, accountId, clientId)?.let { existing ->
+                if (existing.body != body) throw MessageIdempotencyConflictException()
+                return existing
+            }
+        }
+
         if (conversation.state != ConversationState.ACTIVE) throw ConversationClosedException()
         val recipientId = otherParticipant(accountId, conversation)
         if (blocks.existsEitherDirection(accountId, recipientId)) throw InteractionBlockedException()
-        val now = clock.instant()
-        val saved = messages.save(Message(UUID.randomUUID(), conversationId, accountId, body, now, null))
+        if (MessageContactInfo.containsContactInfo(body) && !hasConfirmedBooking(conversation)) {
+            throw MessageContactInfoNotAllowedException()
+        }
+
+        val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
+        val saved = messages.save(Message(UUID.randomUUID(), conversationId, accountId, body, now, null, command.clientMessageId))
         conversations.save(conversation.copy(lastActivityAt = now))
         notifications.publish(PlatformNotification(recipientId, "MESSAGE_RECEIVED", "New message",
             "You received a new marketplace message.", "CONVERSATION", conversationId))
-        events.publishEvent(ChatMessageSaved(conversationId, saved.id, conversation.customerId, conversation.providerId))
+        events.publishEvent(ChatEvent(ChatEventType.MESSAGE_CREATED, conversationId, conversation.customerId, conversation.providerId, saved.id))
         return saved
     }
 
@@ -136,6 +173,20 @@ class ConversationService(
     fun markRead(accountId: UUID, conversationId: UUID): Int {
         participantConversation(accountId, conversationId)
         return messages.markReceivedRead(conversationId, accountId, clock.instant())
+    }
+
+    private fun hasConfirmedBooking(conversation: Conversation): Boolean =
+        conversation.bookingId != null || conversation.requestId?.let {
+            relationships.forRequest(it, conversation.customerId, conversation.providerId)?.bookingId
+        } != null
+
+    private fun details(accountId: UUID, conversation: Conversation) =
+        ConversationDetails(conversation, blocks.existsEitherDirection(accountId, otherParticipant(accountId, conversation)))
+
+    private fun lockedParticipantConversation(accountId: UUID, conversationId: UUID): Conversation {
+        val conversation = conversations.findByIdForUpdate(conversationId) ?: throw ConversationNotFoundException()
+        ensureParticipant(accountId, conversation)
+        return conversation
     }
 
     private fun participantConversation(accountId: UUID, conversationId: UUID): Conversation {
@@ -189,6 +240,8 @@ class NotificationService(
 @Service
 class BlockingService(
     private val blocks: UserBlockStore,
+    private val conversations: ConversationStore,
+    private val events: ApplicationEventPublisher,
     private val relationships: MarketplaceRelationshipQuery,
     private val audit: PlatformAuditStore,
     private val clock: Clock,
@@ -205,6 +258,7 @@ class BlockingService(
         val block = UserBlock(accountId, command.blockedAccountId, command.reason, clock.instant())
         if (!blocks.insert(block)) throw DuplicateBlockException()
         audit.save(PlatformAuditEvent(UUID.randomUUID(), accountId, "USER_BLOCK_CREATED", "ACCOUNT", command.blockedAccountId, block.createdAt))
+        publishBlockChange(ChatEventType.USER_BLOCKED, accountId, command.blockedAccountId)
         return block
     }
 
@@ -215,6 +269,13 @@ class BlockingService(
     fun remove(accountId: UUID, blockedId: UUID) {
         if (!blocks.delete(accountId, blockedId)) throw BlockNotFoundException()
         audit.save(PlatformAuditEvent(UUID.randomUUID(), accountId, "USER_BLOCK_REMOVED", "ACCOUNT", blockedId, clock.instant()))
+        publishBlockChange(ChatEventType.USER_UNBLOCKED, accountId, blockedId)
+    }
+
+    private fun publishBlockChange(type: ChatEventType, accountId: UUID, counterpartId: UUID) {
+        for (conversationId in conversations.findIdsBetween(accountId, counterpartId)) {
+            events.publishEvent(ChatEvent(type, conversationId, accountId, counterpartId))
+        }
     }
 }
 

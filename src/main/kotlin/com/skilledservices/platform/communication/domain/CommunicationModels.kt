@@ -31,6 +31,7 @@ data class Message(
     val body: String,
     val sentAt: Instant,
     val readAt: Instant?,
+    val clientMessageId: UUID? = null,
 )
 
 data class Notification(
@@ -109,10 +110,12 @@ interface ConversationStore {
     fun findByBookingId(bookingId: UUID): Conversation?
     fun findByRequestAndParticipants(requestId: UUID, customerId: UUID, providerId: UUID): Conversation?
     fun findByParticipant(accountId: UUID, page: Int, size: Int): PageSlice<Conversation>
+    fun findIdsBetween(firstId: UUID, secondId: UUID): List<UUID>
 }
 
 interface MessageStore {
     fun save(message: Message): Message
+    fun findByClientMessageId(conversationId: UUID, senderId: UUID, clientMessageId: UUID): Message?
     fun findByConversation(conversationId: UUID, page: Int, size: Int): PageSlice<Message>
     fun markReceivedRead(conversationId: UUID, recipientId: UUID, readAt: Instant): Int
 }
@@ -127,6 +130,7 @@ interface NotificationStore {
 interface UserBlockStore {
     fun insert(block: UserBlock): Boolean
     fun existsEitherDirection(firstId: UUID, secondId: UUID): Boolean
+    fun findBlockedCounterparts(accountId: UUID, counterpartIds: Set<UUID>): Set<UUID>
     fun delete(blockerId: UUID, blockedId: UUID): Boolean
     fun findByBlocker(blockerId: UUID): List<UserBlock>
 }
@@ -163,6 +167,8 @@ class ConversationAccessDeniedException : CommunicationException("CONVERSATION_A
 class ConversationRelationshipRequiredException : CommunicationException("CONVERSATION_RELATIONSHIP_REQUIRED", "A marketplace relationship is required")
 class ConversationClosedException : CommunicationException("CONVERSATION_CLOSED", "Conversation is closed")
 class MessageInvalidException : CommunicationException("MESSAGE_INVALID", "Message body must contain 1 to 4000 characters")
+class MessageContactInfoNotAllowedException : CommunicationException("CONTACT_INFO_NOT_ALLOWED", "Phone numbers, email addresses, and links can be shared after booking confirmation")
+class MessageIdempotencyConflictException : CommunicationException("MESSAGE_IDEMPOTENCY_CONFLICT", "This clientMessageId was already used for a different message")
 class InteractionBlockedException : CommunicationException("INTERACTION_BLOCKED", "This interaction is blocked")
 class SelfInteractionException : CommunicationException("SELF_INTERACTION_NOT_ALLOWED", "You cannot interact with your own marketplace profile")
 class BlockRelationshipRequiredException : CommunicationException("BLOCK_RELATIONSHIP_REQUIRED", "A prior marketplace interaction is required")

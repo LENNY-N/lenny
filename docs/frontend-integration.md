@@ -358,7 +358,11 @@ Use `GET /me/notifications` for in-app notifications. Marketplace events include
 
 Poll `GET /me/notifications?unreadOnly=true&page=0&size=20`. Mark one with `POST /me/notifications/{id}/read` or all with `/read-all`. Notification text is a safe UI hint; use `relatedEntityType`/`relatedEntityId` to navigate and then fetch the authoritative resource.
 
-Blocking is caller-scoped under `/me/blocks`. It disables new messages, invitations, and proposals between the pair, but the UI must continue showing historical messages and Booking obligations. Never imply that blocking automatically cancels a Booking.
+Blocking is caller-scoped under `/me/blocks`. Keep historical messages and Booking obligations visible. Disable the composer when `isBlocked` is true or `state` is `CLOSED`. Either participant can close a conversation with `POST /me/conversations/{id}/close`.
+
+On `CONVERSATION_CLOSED`, `USER_BLOCKED`, or `USER_UNBLOCKED` from `/api/v1/me/chat-stream`, reload the conversation identified by `conversationId`. Use the current `isBlocked` value to determine whether either block still applies. Reload metadata on reconnect as well.
+
+For retry, generate a UUID per outgoing message and resend the same `{body, clientMessageId}` after a timeout. Use the returned message ID to reconcile the UI. Read the error `code` from the problem response. For example, `CONTACT_INFO_NOT_ALLOWED` means the message contains contact details that can be shared after booking confirmation.
 
 ## Reports, support, and preferences
 

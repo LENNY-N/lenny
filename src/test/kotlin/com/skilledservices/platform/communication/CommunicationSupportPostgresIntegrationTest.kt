@@ -70,6 +70,7 @@ class CommunicationSupportPostgresIntegrationTest {
         }.andExpect {
             status { isCreated() }; jsonPath("$.customerId") { value(fixture.customer.toString()) }
             jsonPath("$.exactLocation") { doesNotExist() }; jsonPath("$.phone") { doesNotExist() }
+            jsonPath("$.email") { doesNotExist() }; jsonPath("$.isBlocked") { value(false) }
         }.andReturn().response.contentAsString
         val conversation = UUID.fromString(JsonPath.read(created, "$.id"))
 
@@ -94,8 +95,22 @@ class CommunicationSupportPostgresIntegrationTest {
         mockMvc.post("/api/v1/me/blocks") {
             bearer(fixture.provider); json("""{"blockedAccountId":"${fixture.customer}"}""")
         }.andExpect { status { isConflict() }; jsonPath("$.code") { value("BLOCK_ALREADY_EXISTS") } }
-        mockMvc.post("/api/v1/me/conversations/$conversation/messages") {
-            bearer(fixture.customer); json("""{"body":"This must be blocked."}""")
+        for (participant in listOf(fixture.customer, fixture.provider)) {
+            mockMvc.get("/api/v1/me/conversations") { bearer(participant) }.andExpect {
+                status { isOk() }; jsonPath("$.items[0].id") { value(conversation.toString()) }
+                jsonPath("$.items[0].isBlocked") { value(true) }; jsonPath("$.items[0].state") { value("ACTIVE") }
+            }
+            mockMvc.get("/api/v1/me/conversations/$conversation") { bearer(participant) }.andExpect {
+                status { isOk() }; jsonPath("$.isBlocked") { value(true) }
+            }
+            mockMvc.get("/api/v1/me/conversations/$conversation/messages") { bearer(participant) }
+                .andExpect { status { isOk() }; jsonPath("$.totalItems") { value(1) } }
+            mockMvc.post("/api/v1/me/conversations/$conversation/messages") {
+                bearer(participant); json("""{"body":"This must be blocked."}""")
+            }.andExpect { status { isConflict() }; jsonPath("$.code") { value("INTERACTION_BLOCKED") } }
+        }
+        mockMvc.post("/api/v1/me/conversations") {
+            bearer(fixture.customer); json("""{"requestId":"${fixture.request}"}""")
         }.andExpect { status { isConflict() }; jsonPath("$.code") { value("INTERACTION_BLOCKED") } }
         mockMvc.post("/api/v1/customers/me/requests") {
             bearer(fixture.customer); json("""{"type":"DIRECT_INVITATION","categoryId":"${fixture.category}","providerId":"${fixture.provider}","description":"A second legitimate direct request that blocking must prevent","generalArea":"Bole","exactLocation":"Another private address","preferredDate":"${LocalDate.now().plusDays(5)}"}""")
@@ -104,9 +119,66 @@ class CommunicationSupportPostgresIntegrationTest {
         assertEquals(1L, jdbc.queryForObject("select count(*) from service_requests where id=?", Long::class.java, fixture.request))
 
         mockMvc.delete("/api/v1/me/blocks/${fixture.customer}") { bearer(fixture.provider) }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/me/conversations/$conversation") { bearer(fixture.customer) }
+            .andExpect { status { isOk() }; jsonPath("$.isBlocked") { value(false) } }
         mockMvc.post("/api/v1/me/conversations/$conversation/messages") {
             bearer(fixture.customer); json("""{"body":"Communication restored."}""")
         }.andExpect { status { isCreated() } }
+    }
+
+    @Test
+    fun `pre-booking contact information is rejected and confirmation unlocks the existing chat`() {
+        val fixture = directFixture()
+        val created = mockMvc.post("/api/v1/me/conversations") {
+            bearer(fixture.customer); json("""{"requestId":"${fixture.request}"}""")
+        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        val conversation = UUID.fromString(JsonPath.read(created, "$.id"))
+        val path = "/api/v1/me/conversations/$conversation/messages"
+        val contactDetails = listOf(
+            "Call me on +251 (91) 123-4567",
+            "Call 0911 234 567",
+            "Email user+work@example.test",
+            "See https://example.com/contact",
+            "Open www.example.com",
+            "Visit t.me/example",
+        )
+
+        for (participant in listOf(fixture.customer, fixture.provider)) {
+            for (body in contactDetails) {
+                mockMvc.post(path) {
+                    bearer(participant); json("""{"body":"$body"}""")
+                }.andExpect {
+                    status { isEqualTo(422) }
+                    content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
+                    jsonPath("$.code") { value("CONTACT_INFO_NOT_ALLOWED") }
+                    jsonPath("$.status") { value(422) }
+                    jsonPath("$.requestId") { isNotEmpty() }
+                }
+            }
+        }
+        assertEquals(0L, jdbc.queryForObject("select count(*) from messages where conversation_id=?", Long::class.java, conversation))
+        assertEquals(0L, jdbc.queryForObject("select count(*) from notifications where related_entity_id=?", Long::class.java, conversation))
+        mockMvc.post(path) {
+            bearer(fixture.customer); json("""{"body":"Please bring a 10 mm wrench on 2026-12-07 at 12:30."}""")
+        }.andExpect { status { isCreated() } }
+
+        bookingFixture(fixture)
+        for (body in contactDetails) {
+            mockMvc.post(path) {
+                bearer(fixture.provider); json("""{"body":"$body"}""")
+            }.andExpect { status { isCreated() }; jsonPath("$.body") { value(body) } }
+        }
+    }
+
+    @Test
+    fun `opening a conversation requires a marketplace relationship`() {
+        val unrelated = rawAccount(AccountRole.CUSTOMER)
+        val fixture = directFixture()
+        mockMvc.post("/api/v1/me/conversations") {
+            bearer(unrelated); json("""{"requestId":"${fixture.request}"}""")
+        }.andExpect {
+            status { isBadRequest() }; jsonPath("$.code") { value("CONVERSATION_RELATIONSHIP_REQUIRED") }
+        }
     }
 
     @Test
@@ -248,14 +320,25 @@ class CommunicationSupportPostgresIntegrationTest {
     }
 
     @Test
-    fun `a provider can report a shared job after the customer books another provider`() {
+    fun `a provider can report a shared job but cannot share contact information after another provider is booked`() {
         val fixture = bookingFixture()
         val previousBidder = rawAccount(AccountRole.SERVICE_PROVIDER)
         jdbc.update("update service_requests set request_type='JOB_POSTING' where id=?", fixture.request)
+        val previousProposal = UUID.randomUUID()
         jdbc.update("""
             insert into proposals(id,request_id,provider_id,proposed_price,expected_timeline,provider_message,status,created_at,updated_at,rejected_at)
             values (?,?,?,500.00,'One day','Previous proposal','REJECTED',now(),now(),now())
-            """.trimIndent(), UUID.randomUUID(), fixture.request, previousBidder)
+            """.trimIndent(), previousProposal, fixture.request, previousBidder)
+        val created = mockMvc.post("/api/v1/me/conversations") {
+            bearer(previousBidder); json("""{"proposalId":"$previousProposal"}""")
+        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        val conversation = UUID.fromString(JsonPath.read(created, "$.id"))
+        mockMvc.post("/api/v1/me/conversations/$conversation/messages") {
+            bearer(previousBidder); json("""{"body":"Email me at previous@example.test"}""")
+        }.andExpect {
+            status { isEqualTo(422) }; jsonPath("$.code") { value("CONTACT_INFO_NOT_ALLOWED") }
+        }
+
         mockMvc.post("/api/v1/me/reports") {
             bearer(previousBidder)
             json("""{"reportedAccountId":"${fixture.customer}","relatedEntityType":"REQUEST","relatedEntityId":"${fixture.request}","category":"SAFETY","description":"Please review this job interaction."}""")
@@ -282,8 +365,7 @@ class CommunicationSupportPostgresIntegrationTest {
         return Fixture(admin, customer, provider, request, category)
     }
 
-    private fun bookingFixture(): Fixture {
-        val base = directFixture()
+    private fun bookingFixture(base: Fixture = directFixture()): Fixture {
         val proposal = UUID.randomUUID()
         val booking = UUID.randomUUID()
         jdbc.update("update invitations set status='ACCEPTED' where request_id=?", base.request)

@@ -1,6 +1,6 @@
 package com.skilledservices.platform.communication.infrastructure.websocket
 
-import com.skilledservices.platform.communication.application.ChatMessageSaved
+import com.skilledservices.platform.communication.application.ChatEvent
 import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.identity.domain.AccountStore
 import org.springframework.scheduling.annotation.Async
@@ -69,13 +69,14 @@ class ChatSocketHandler(
 
     @Async("chatSocketExecutor")
     @TransactionalEventListener
-    fun onMessageSaved(event: ChatMessageSaved) {
-        val message = TextMessage(json.writeValueAsString(mapOf(
-            "type" to "MESSAGE_CREATED",
+    fun onChatEvent(event: ChatEvent) {
+        val payload = mutableMapOf<String, Any>(
+            "type" to event.type.name,
             "conversationId" to event.conversationId,
-            "messageId" to event.messageId,
-        )))
-        for (accountId in listOf(event.customerId, event.providerId)) {
+        )
+        event.messageId?.let { payload["messageId"] = it }
+        val message = TextMessage(json.writeValueAsString(payload))
+        for (accountId in listOf(event.firstAccountId, event.secondAccountId)) {
             val sessions = connections[accountId] ?: continue
             val account = accounts.findById(accountId)
             for (connection in sessions) {

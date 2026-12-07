@@ -208,7 +208,8 @@ class ApiExceptionHandler {
             is NotificationNotFoundException, is BlockNotFoundException -> HttpStatus.NOT_FOUND
             is ConversationAccessDeniedException, is SupportCaseAccessDeniedException,
             is NotificationAccessDeniedException -> HttpStatus.FORBIDDEN
-            is InteractionBlockedException, is DuplicateBlockException, is ConversationClosedException,
+            is MessageContactInfoNotAllowedException -> HttpStatus.UNPROCESSABLE_CONTENT
+            is InteractionBlockedException, is DuplicateBlockException, is ConversationClosedException, is MessageIdempotencyConflictException,
             is ActiveDisputeExistsException, is ReportInvalidTransitionException,
             is SupportCaseInvalidTransitionException -> HttpStatus.CONFLICT
             else -> HttpStatus.BAD_REQUEST

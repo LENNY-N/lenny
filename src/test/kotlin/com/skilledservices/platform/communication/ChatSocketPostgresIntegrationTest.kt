@@ -23,6 +23,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -91,6 +92,106 @@ class ChatSocketPostgresIntegrationTest {
             assertEquals(409, blocked.statusCode())
             assertNull(customerInbox.messages.poll(300, TimeUnit.MILLISECONDS))
             assertNull(providerInbox.messages.poll(300, TimeUnit.MILLISECONDS))
+        } finally {
+            sockets.forEach(WebSocket::abort)
+        }
+    }
+
+    @Test
+    fun `concurrent retries persist and publish one message`() {
+        val customer = account(AccountRole.CUSTOMER)
+        val provider = account(AccountRole.SERVICE_PROVIDER)
+        val conversation = createConversation(customer, provider)
+        val messagePath = "/api/v1/me/conversations/$conversation/messages"
+        val clientMessage = UUID.randomUUID()
+        val content = """{"body":"Please bring the parts.","clientMessageId":"$clientMessage"}"""
+        val inbox = Inbox()
+        val socket = connect(provider, inbox)
+        try {
+            val responses = List(2) {
+                CompletableFuture.supplyAsync { request("POST", messagePath, customer, content) }
+            }.map { it.get(10, TimeUnit.SECONDS) }
+            responses.forEach { assertEquals(201, it.statusCode(), it.body()) }
+            val original = json.readTree(responses[0].body())
+            assertEquals(original, json.readTree(responses[1].body()))
+
+            val event = json.readTree(inbox.messages.poll(5, TimeUnit.SECONDS) ?: error("Missing message event"))
+            assertEquals(original.path("id").stringValue(), event.path("messageId").stringValue())
+            assertEquals("MESSAGE_CREATED", event.path("type").stringValue())
+            assertNull(inbox.messages.poll(300, TimeUnit.MILLISECONDS))
+            assertEquals(1L, jdbc.queryForObject("select count(*) from messages where conversation_id=?", Long::class.java, conversation))
+            assertEquals(1L, jdbc.queryForObject("select count(*) from notifications where related_entity_id=?", Long::class.java, conversation))
+
+            val conflicting = request("POST", messagePath, customer, content.replace("the parts", "a drill"))
+            assertEquals(409, conflicting.statusCode())
+            assertEquals("MESSAGE_IDEMPOTENCY_CONFLICT", json.readTree(conflicting.body()).path("code").stringValue())
+            assertEquals(201, request("POST", messagePath, provider, content).statusCode())
+            assertEquals(200, request("POST", "/api/v1/me/conversations/$conversation/close", customer).statusCode())
+            val closedRetry = request("POST", messagePath, customer, content)
+            assertEquals(201, closedRetry.statusCode())
+            assertEquals(original, json.readTree(closedRetry.body()))
+        } finally {
+            socket.abort()
+        }
+    }
+
+    @Test
+    fun `conversation state changes notify only participants and preserve history`() {
+        val customer = account(AccountRole.CUSTOMER)
+        val provider = account(AccountRole.SERVICE_PROVIDER)
+        val unrelated = account(AccountRole.CUSTOMER)
+        val conversation = createConversation(customer, provider)
+        val path = "/api/v1/me/conversations/$conversation"
+        val messagePath = "$path/messages"
+        val customerInbox = Inbox()
+        val providerInbox = Inbox()
+        val unrelatedInbox = Inbox()
+        val sockets = mutableListOf<WebSocket>()
+        try {
+            sockets += connect(customer, customerInbox)
+            sockets += connect(provider, providerInbox)
+            sockets += connect(unrelated, unrelatedInbox)
+
+            fun assertEvent(type: String, expectedFields: Int = 2) {
+                for (inbox in listOf(customerInbox, providerInbox)) {
+                    val payload = json.readTree(inbox.messages.poll(5, TimeUnit.SECONDS) ?: error("Missing $type"))
+                    assertEquals(type, payload.path("type").stringValue())
+                    assertEquals(conversation.toString(), payload.path("conversationId").stringValue())
+                    assertEquals(expectedFields, payload.size())
+                }
+            }
+
+            assertEquals(201, request("POST", messagePath, customer, """{"body":"Please bring a drill."}""").statusCode())
+            assertEvent("MESSAGE_CREATED", expectedFields = 3)
+
+            val blocks = "/api/v1/me/blocks"
+            assertEquals(201, request("POST", blocks, provider, """{"blockedAccountId":"$customer"}""").statusCode())
+            assertEvent("USER_BLOCKED")
+            assertEquals(201, request("POST", blocks, customer, """{"blockedAccountId":"$provider"}""").statusCode())
+            assertEvent("USER_BLOCKED")
+
+            assertEquals(204, request("DELETE", "$blocks/$customer", provider).statusCode())
+            assertEvent("USER_UNBLOCKED")
+            assertEquals(true, json.readTree(request("GET", path, provider).body()).path("isBlocked").asBoolean())
+
+            assertEquals(204, request("DELETE", "$blocks/$provider", customer).statusCode())
+            assertEvent("USER_UNBLOCKED")
+            assertEquals(false, json.readTree(request("GET", path, provider).body()).path("isBlocked").asBoolean())
+
+            assertEquals(403, request("POST", "$path/close", unrelated).statusCode())
+            val closed = request("POST", "$path/close", customer)
+            assertEquals(200, closed.statusCode())
+            assertEquals("CLOSED", json.readTree(closed.body()).path("state").stringValue())
+            assertEvent("CONVERSATION_CLOSED")
+            assertEquals(200, request("POST", "$path/close", provider).statusCode())
+            assertEquals("CLOSED", json.readTree(request("GET", path, provider).body()).path("state").stringValue())
+            val denied = request("POST", messagePath, provider, """{"body":"This send should fail."}""")
+            assertEquals(409, denied.statusCode())
+            assertEquals("CONVERSATION_CLOSED", json.readTree(denied.body()).path("code").stringValue())
+            assertEquals(1, json.readTree(request("GET", messagePath, provider).body()).path("totalItems").asInt())
+            assertNull(customerInbox.messages.poll(300, TimeUnit.MILLISECONDS))
+            assertNull(providerInbox.messages.poll(300, TimeUnit.MILLISECONDS))
+            assertNull(unrelatedInbox.messages.poll(300, TimeUnit.MILLISECONDS))
         } finally {
             sockets.forEach(WebSocket::abort)
         }

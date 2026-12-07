@@ -141,6 +141,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 | `GET` | `/api/v1/me/conversations` | Bearer | Query: `page?`, `size?` | `200 Page<ConversationResponse>` |
 | `POST` | `/api/v1/me/conversations` | Bearer | `CreateConversationRequest` | `201 ConversationResponse` |
 | `GET` | `/api/v1/me/conversations/{conversationId}` | Participant | Path: `conversationId` | `200 ConversationResponse` |
+| `POST` | `/api/v1/me/conversations/{conversationId}/close` | Participant | Path: `conversationId` | `200 ConversationResponse` |
 | `GET` | `/api/v1/me/conversations/{conversationId}/messages` | Participant | Path: `conversationId`; query: `page?`, `size?` | `200 Page<MessageResponse>` |
 | `POST` | `/api/v1/me/conversations/{conversationId}/messages` | Participant | Path: `conversationId`; body: `SendMessageRequest` | `201 MessageResponse` |
 | `POST` | `/api/v1/me/conversations/{conversationId}/read` | Participant | Path: `conversationId` | `200 { updatedMessages: integer }` |
@@ -218,8 +219,8 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 
 ### Communication and moderation
 
-- `CreateConversationRequest`: `{ requestId?, bookingId?, counterpartAccountId? }`. Supply only the identifiers appropriate to the marketplace relationship.
-- `SendMessageRequest`: `{ body }`
+- `CreateConversationRequest`: `{ requestId?, bookingId?, proposalId?, counterpartAccountId? }`. Supply exactly one context ID. When needed, `counterpartAccountId` identifies the other participant in a request.
+- `SendMessageRequest`: `{ body, clientMessageId? }`. Reuse the same UUID and body when retrying a send.
 - `UpdatePreferencesRequest`: `{ preferredLanguage, marketplaceNotificationsEnabled, communicationNotificationsEnabled, supportNotificationsEnabled }`
 - `CreateBlockRequest`: `{ blockedAccountId, reasonCategory? }`
 - `CreateReportRequest`: `{ reportedAccountId, relatedEntityType?, relatedEntityId?, category, description }`
@@ -287,7 +288,7 @@ This is the concise request/response companion to [`openapi.json`](openapi.json)
 
 ### Communication, reports, and support
 
-- `ConversationResponse`: `{ id, requestId?, bookingId?, customerId, providerId, state, createdAt, lastActivityAt }`
+- `ConversationResponse`: `{ id, requestId?, bookingId?, customerId, providerId, state, createdAt, lastActivityAt, isBlocked }`
 - `MessageResponse`: `{ id, conversationId, senderAccountId, body, sentAt, readAt? }`
 - `NotificationResponse`: `{ id, type, title, message, relatedEntityType?, relatedEntityId?, createdAt, readAt? }`
 - `PreferencesResponse`: `{ preferredLanguage, marketplaceNotificationsEnabled, communicationNotificationsEnabled, supportNotificationsEnabled, updatedAt? }`

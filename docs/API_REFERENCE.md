@@ -58,21 +58,14 @@ See [`AUTHENTICATION.md`](AUTHENTICATION.md) for examples and the full session m
 
 | Method and path | Auth | Purpose and important behavior |
 | --- | --- | --- |
-| `POST /api/v1/me/conversations` | Any authenticated participant | Open/idempotently return a relationship-backed conversation using exactly one `requestId` or `bookingId`; Job Posting customers also provide `counterpartAccountId` before provider selection. |
-| `GET /api/v1/me/conversations` | Participant | Deterministic paginated participant conversations. |
-| `GET /api/v1/me/conversations/{id}` | Participant | Conversation metadata only; no phone/exact-location duplication. |
+| `POST /api/v1/me/conversations` | Any authenticated participant | Open/idempotently return a relationship-backed conversation using exactly one `requestId`, `proposalId`, or `bookingId`; Job Posting customers also provide `counterpartAccountId` before provider selection. |
+| `GET /api/v1/me/conversations` | Participant | Deterministic paginated participant conversations, including blocked and closed threads. |
+| `GET /api/v1/me/conversations/{id}` | Participant | Conversation metadata with `isBlocked` (true when either participant has blocked the other). |
+| `POST /api/v1/me/conversations/{id}/close` | Participant | Set the conversation to `CLOSED` and return its metadata. Repeating the request returns the same state. |
 | `GET /api/v1/me/conversations/{id}/messages` | Participant | Database-paginated newest-first message history. |
-| `POST /api/v1/me/conversations/{id}/messages` | Participant | Send a 1–4000 character message unless either participant has blocked the other. |
+| `POST /api/v1/me/conversations/{id}/messages` | Participant | Send `{ body, clientMessageId? }` with a 1–4000 character body and optional UUID for safe retries. |
 | `POST /api/v1/me/conversations/{id}/read` | Participant | Mark only received unread messages read. |
 
-For live chat updates, connect a native WebSocket client to
-`wss://lenny.tera.et/api/v1/me/chat-stream` with an `Authorization: Bearer <accessToken>`
-handshake header. The server sends `{"type":"CHAT_READY"}` on connection and
-`{"type":"MESSAGE_CREATED","conversationId":"<uuid>","messageId":"<uuid>"}` to both
-participants after a message commits. Fetch the message history on this event
-and after reconnecting to recover updates missed while offline. Send messages
-and mark them read with the REST endpoints above. Reconnect with a fresh access
-token when it expires. The WebSocket frames carry IDs only.
 | `GET /api/v1/me/notifications` | Recipient | Page notifications; `unreadOnly=true` is supported. |
 | `POST /api/v1/me/notifications/{id}/read` | Recipient | Idempotently mark one notification read. |
 | `POST /api/v1/me/notifications/read-all` | Recipient | Mark all caller notifications read. |
@@ -87,6 +80,18 @@ token when it expires. The WebSocket frames carry IDs only.
 | `POST /api/v1/admin/reports/{id}/review` | A | Move report to review/resolution/dismissal through the application service. |
 | `GET /api/v1/admin/support-cases[/{id}]` | A | Paginated case queue/detail including safe internal notes. |
 | `POST /api/v1/admin/support-cases/{id}/review` | A | Move case through `OPEN`, `IN_REVIEW`, `RESOLVED`, `CLOSED`. |
+
+When sending, reuse the same `clientMessageId` and body after a timeout. The ID is scoped to the sender and conversation. A matching retry returns `201` with the original message ID. Reusing the ID with a different body returns `409 MESSAGE_IDEMPOTENCY_CONFLICT`. Send returns `409 INTERACTION_BLOCKED` for blocked pairs and `409 CONVERSATION_CLOSED` for closed conversations. Before a booking is confirmed for the pair on that request, a body containing a detected phone number, email address, or link returns `422 CONTACT_INFO_NOT_ALLOWED` without saving the message. Errors use `application/problem+json` with a top-level `code`.
+
+Connect a native WebSocket client to `wss://lenny.tera.et/api/v1/me/chat-stream` with an `Authorization: Bearer <accessToken>` handshake header. The server sends `{"type":"CHAT_READY"}` on connection. After commit, both conversation participants receive these events.
+
+| Type | Additional fields | Fetch after receiving |
+| --- | --- | --- |
+| `MESSAGE_CREATED` | `conversationId`, `messageId` | Message history |
+| `CONVERSATION_CLOSED` | `conversationId` | Conversation metadata |
+| `USER_BLOCKED`, `USER_UNBLOCKED` | `conversationId` | Conversation metadata. A block in the opposite direction may still apply. |
+
+Fetch current conversation metadata and messages after reconnecting. Reconnect with a fresh access token when it expires. WebSocket frames carry IDs only.
 
 Blocking restricts new messages, Direct Invitations, and Proposals. It never cancels an existing Booking or erases messages/history. Persistent notifications contain concise event text and entity identifiers, never exact locations, phone numbers, report descriptions, message bodies, evidence, or provider callback payloads. Support resolution records an outcome only; it performs no refund or service-payment operation and does not guess a post-`UNDER_REVIEW` Booking state.
 

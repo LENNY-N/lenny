@@ -17,9 +17,12 @@ import java.time.Instant
 import java.util.UUID
 
 data class CreateConversationRequest(val requestId: UUID? = null, val bookingId: UUID? = null, val counterpartAccountId: UUID? = null, val proposalId: UUID? = null)
-data class SendMessageRequest(@field:NotBlank @field:Size(max = 4000) val body: String)
+data class SendMessageRequest(
+    @field:NotBlank @field:Size(max = 4000) val body: String,
+    val clientMessageId: UUID? = null,
+)
 data class ConversationResponse(val id: UUID, val requestId: UUID?, val bookingId: UUID?, val customerId: UUID,
-    val providerId: UUID, val state: ConversationState, val createdAt: Instant, val lastActivityAt: Instant)
+    val providerId: UUID, val state: ConversationState, val createdAt: Instant, val lastActivityAt: Instant, val isBlocked: Boolean)
 data class MessageResponse(val id: UUID, val conversationId: UUID, val senderAccountId: UUID, val body: String,
     val sentAt: Instant, val readAt: Instant?)
 data class NotificationResponse(val id: UUID, val type: String, val title: String, val message: String,
@@ -65,6 +68,11 @@ class ConversationController(private val service: ConversationService) {
     @GetMapping("/{conversationId}")
     fun get(@AuthenticationPrincipal jwt: Jwt, @PathVariable conversationId: UUID) = service.get(jwt.accountId(), conversationId).toResponse()
 
+    @PostMapping("/{conversationId}/close")
+    @Operation(summary = "Close a conversation while keeping its message history")
+    fun close(@AuthenticationPrincipal jwt: Jwt, @PathVariable conversationId: UUID) =
+        service.close(jwt.accountId(), conversationId).toResponse()
+
     @GetMapping("/{conversationId}/messages")
     fun messages(@AuthenticationPrincipal jwt: Jwt, @PathVariable conversationId: UUID,
         @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "50") size: Int) =
@@ -73,7 +81,7 @@ class ConversationController(private val service: ConversationService) {
     @PostMapping("/{conversationId}/messages")
     @ResponseStatus(HttpStatus.CREATED)
     fun send(@AuthenticationPrincipal jwt: Jwt, @PathVariable conversationId: UUID,
-        @Valid @RequestBody request: SendMessageRequest) = service.send(jwt.accountId(), conversationId, SendMessageCommand(request.body)).toResponse()
+        @Valid @RequestBody request: SendMessageRequest) = service.send(jwt.accountId(), conversationId, SendMessageCommand(request.body, request.clientMessageId)).toResponse()
 
     @PostMapping("/{conversationId}/read")
     fun read(@AuthenticationPrincipal jwt: Jwt, @PathVariable conversationId: UUID) =
@@ -165,7 +173,9 @@ class CommunicationAdminController(private val reports: ReportService, private v
 }
 
 private fun CreateReportRequest.toCommand() = CreateReportCommand(reportedAccountId, relatedEntityType, relatedEntityId, category, description)
-private fun Conversation.toResponse() = ConversationResponse(id, requestId, bookingId, customerId, providerId, state, createdAt, lastActivityAt)
+private fun ConversationDetails.toResponse() = with(conversation) {
+    ConversationResponse(id, requestId, bookingId, customerId, providerId, state, createdAt, lastActivityAt, isBlocked)
+}
 private fun Message.toResponse() = MessageResponse(id, conversationId, senderAccountId, body, sentAt, readAt)
 private fun Notification.toResponse() = NotificationResponse(id, type, title, message, relatedEntityType, relatedEntityId, createdAt, readAt)
 private fun UserBlock.toResponse() = BlockResponse(blockedAccountId, reasonCategory, createdAt)

@@ -38,6 +38,7 @@ class MessageEntity(
     @Column(name = "encrypted_body") var encryptedBody: ByteArray?,
     @Column(name = "sent_at", nullable = false) var sentAt: Instant,
     @Column(name = "read_at") var readAt: Instant?,
+    @Column(name = "client_message_id") var clientMessageId: UUID?,
 )
 
 @Entity
@@ -138,9 +139,17 @@ interface ConversationJpaRepository : JpaRepository<ConversationEntity, UUID> {
     fun findByRequestIdAndCustomerIdAndProviderId(requestId: UUID, customerId: UUID, providerId: UUID): ConversationEntity?
     @Query("select c from ConversationEntity c where c.customerId = :accountId or c.providerId = :accountId order by c.lastActivityAt desc, c.id desc")
     fun findForParticipant(@Param("accountId") accountId: UUID, pageable: Pageable): org.springframework.data.domain.Page<ConversationEntity>
+
+    @Query("""
+        select c.id from ConversationEntity c
+        where (c.customerId = :firstId and c.providerId = :secondId)
+           or (c.customerId = :secondId and c.providerId = :firstId)
+    """)
+    fun findIdsBetween(firstId: UUID, secondId: UUID): List<UUID>
 }
 
 interface MessageJpaRepository : JpaRepository<MessageEntity, UUID> {
+    fun findByConversationIdAndSenderAccountIdAndClientMessageId(conversationId: UUID, senderAccountId: UUID, clientMessageId: UUID): MessageEntity?
     fun findAllByConversationIdOrderBySentAtDescIdDesc(conversationId: UUID, pageable: Pageable): org.springframework.data.domain.Page<MessageEntity>
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update MessageEntity m set m.readAt = :readAt where m.conversationId = :conversationId and m.senderAccountId <> :recipientId and m.readAt is null")
@@ -172,6 +181,13 @@ interface UserBlockJpaRepository : JpaRepository<UserBlockEntity, UserBlockKey> 
     fun deletePair(@Param("blocker") blocker: UUID, @Param("blocked") blocked: UUID): Int
     @Query("select (count(b) > 0) from UserBlockEntity b where (b.blockerAccountId = :firstId and b.blockedAccountId = :secondId) or (b.blockerAccountId = :secondId and b.blockedAccountId = :firstId)")
     fun existsEitherDirection(@Param("firstId") firstId: UUID, @Param("secondId") secondId: UUID): Boolean
+    @Query("""
+        select case when b.blockerAccountId = :accountId then b.blockedAccountId else b.blockerAccountId end
+        from UserBlockEntity b
+        where (b.blockerAccountId = :accountId and b.blockedAccountId in :counterpartIds)
+           or (b.blockedAccountId = :accountId and b.blockerAccountId in :counterpartIds)
+    """)
+    fun findBlockedCounterparts(accountId: UUID, counterpartIds: Set<UUID>): List<UUID>
     fun findAllByBlockerAccountIdOrderByCreatedAtDesc(blockerId: UUID): List<UserBlockEntity>
 }
 
@@ -209,21 +225,32 @@ class JpaConversationStore(private val repository: ConversationJpaRepository) : 
     override fun findByBookingId(bookingId: UUID) = repository.findByBookingId(bookingId)?.toDomain()
     override fun findByRequestAndParticipants(requestId: UUID, customerId: UUID, providerId: UUID) = repository.findByRequestIdAndCustomerIdAndProviderId(requestId, customerId, providerId)?.toDomain()
     override fun findByParticipant(accountId: UUID, page: Int, size: Int) = repository.findForParticipant(accountId, PageRequest.of(page, size)).toSlice { it.toDomain() }
+    override fun findIdsBetween(firstId: UUID, secondId: UUID) = repository.findIdsBetween(firstId, secondId)
 }
 
 @Repository
 class JpaMessageStore(private val repository: MessageJpaRepository, private val encryption: MessageEncryption) : MessageStore {
     override fun save(message: Message): Message {
         val encrypted = encryption.encrypt(message.id, message.conversationId, message.body)
-        repository.saveAndFlush(MessageEntity(message.id, message.conversationId, message.senderAccountId, null, encrypted, message.sentAt, message.readAt))
+        repository.saveAndFlush(MessageEntity(
+            message.id, message.conversationId, message.senderAccountId, null, encrypted,
+            message.sentAt, message.readAt, message.clientMessageId,
+        ))
         return message
     }
+
+    override fun findByClientMessageId(conversationId: UUID, senderId: UUID, clientMessageId: UUID) =
+        repository.findByConversationIdAndSenderAccountIdAndClientMessageId(conversationId, senderId, clientMessageId)?.toDomain()
+
     override fun findByConversation(conversationId: UUID, page: Int, size: Int) =
-        repository.findAllByConversationIdOrderBySentAtDescIdDesc(conversationId, PageRequest.of(page, size)).toSlice { row ->
-            val body = row.encryptedBody?.let { encryption.decrypt(row.id, row.conversationId, it) } ?: requireNotNull(row.body)
-            Message(row.id, row.conversationId, row.senderAccountId, body, row.sentAt, row.readAt)
-        }
+        repository.findAllByConversationIdOrderBySentAtDescIdDesc(conversationId, PageRequest.of(page, size)).toSlice { it.toDomain() }
+
     override fun markReceivedRead(conversationId: UUID, recipientId: UUID, readAt: Instant) = repository.markReceivedRead(conversationId, recipientId, readAt)
+
+    private fun MessageEntity.toDomain(): Message {
+        val plaintext = encryptedBody?.let { encryption.decrypt(id, conversationId, it) } ?: requireNotNull(body)
+        return Message(id, conversationId, senderAccountId, plaintext, sentAt, readAt, clientMessageId)
+    }
 }
 
 @Repository
@@ -243,6 +270,8 @@ class JpaUserBlockStore(private val repository: UserBlockJpaRepository) : UserBl
     override fun insert(block: UserBlock) =
         repository.insert(block.blockerAccountId, block.blockedAccountId, block.reasonCategory?.name, block.createdAt) == 1
     override fun existsEitherDirection(firstId: UUID, secondId: UUID) = repository.existsEitherDirection(firstId, secondId)
+    override fun findBlockedCounterparts(accountId: UUID, counterpartIds: Set<UUID>) =
+        if (counterpartIds.isEmpty()) emptySet() else repository.findBlockedCounterparts(accountId, counterpartIds).toSet()
     override fun delete(blockerId: UUID, blockedId: UUID) = repository.deletePair(blockerId, blockedId) == 1
     override fun findByBlocker(blockerId: UUID) = repository.findAllByBlockerAccountIdOrderByCreatedAtDesc(blockerId).map { it.toDomain() }
 }
