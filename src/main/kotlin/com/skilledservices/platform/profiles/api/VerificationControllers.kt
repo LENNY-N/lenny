@@ -91,7 +91,8 @@ class ProviderVerificationController(private val service: VerificationTrustServi
     @PostMapping("/submissions", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @Operation(
         summary = "Submit provider verification evidence",
-        description = KYC_MULTIPART + " Providers may include CV, QUALIFICATION, and WORK_PHOTO (JPEG/PNG/PDF).",
+        description = KYC_MULTIPART + " Providers may include multiple CV, QUALIFICATION, CERTIFICATE, WORK_PHOTO, " +
+            "PORTFOLIO, REFERENCE, or OTHER attachments (JPEG/PNG/PDF). Each file needs a unique identifier.",
         requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true,
             content = [io.swagger.v3.oas.annotations.media.Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
@@ -132,7 +133,7 @@ class AdminVerificationController(private val service: VerificationTrustService)
     ) = service.listForAdmin(jwt.accountId(), subjectType, status, page, size).toResponse()
 
     @GetMapping("/{verificationId}")
-    @Operation(summary = "Get a verification submission, evidence metadata, and decision history")
+    @Operation(summary = "Get a verification submission, private applicant details, provider portfolio, and decision history")
     fun get(@AuthenticationPrincipal jwt: Jwt, @PathVariable verificationId: UUID) =
         service.getForAdmin(jwt.accountId(), verificationId).toResponse(true)
 

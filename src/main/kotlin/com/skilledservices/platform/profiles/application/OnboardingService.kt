@@ -26,9 +26,12 @@ data class CustomerSetupRequirements(
     val serviceAreaSelected: Boolean,
     val preferredLanguageSelected: Boolean,
     val requiredContactVerified: Boolean,
+    val dateOfBirthProvided: Boolean,
+    val genderProvided: Boolean,
 ) {
     val complete: Boolean
-        get() = fullNameProvided && serviceAreaSelected && preferredLanguageSelected && requiredContactVerified
+        get() = fullNameProvided && serviceAreaSelected && preferredLanguageSelected && requiredContactVerified &&
+            dateOfBirthProvided && genderProvided
 }
 
 data class CustomerOnboardingStatus(
@@ -47,9 +50,11 @@ data class ProviderSetupRequirements(
     val fullNameProvided: Boolean,
     val professionalProfileProvided: Boolean,
     val requiredContactVerified: Boolean,
+    val dateOfBirthProvided: Boolean,
+    val genderProvided: Boolean,
 ) {
     val complete: Boolean
-        get() = fullNameProvided && professionalProfileProvided && requiredContactVerified
+        get() = fullNameProvided && professionalProfileProvided && requiredContactVerified && dateOfBirthProvided && genderProvided
 }
 
 data class ProviderOnboardingStatus(
@@ -84,11 +89,13 @@ class OnboardingService(
             serviceAreaSelected = !profile?.serviceAreaId.isNullOrBlank(),
             preferredLanguageSelected = !profile?.preferredLanguage.isNullOrBlank(),
             requiredContactVerified = contact.requiredContactVerified,
+            dateOfBirthProvided = contact.dateOfBirth != null,
+            genderProvided = contact.gender != null,
         )
         val setupStatus = when {
             requirements.complete -> SetupStatus.COMPLETE
             requirements.fullNameProvided || requirements.serviceAreaSelected || requirements.preferredLanguageSelected ||
-                requirements.requiredContactVerified -> SetupStatus.IN_PROGRESS
+                requirements.requiredContactVerified || requirements.dateOfBirthProvided || requirements.genderProvided -> SetupStatus.IN_PROGRESS
             else -> SetupStatus.NOT_STARTED
         }
         return CustomerOnboardingStatus(
@@ -117,9 +124,11 @@ class OnboardingService(
             professionalProfileProvided = profile != null && profile.professionalDescription.isNotBlank() &&
                 profile.skills.isNotEmpty() && profile.serviceArea.isNotBlank() && profile.pricingSummary.isNotBlank(),
             requiredContactVerified = contact.requiredContactVerified,
+            dateOfBirthProvided = contact.dateOfBirth != null,
+            genderProvided = contact.gender != null,
         )
         val anyProgress = requirements.fullNameProvided || requirements.professionalProfileProvided ||
-            requirements.requiredContactVerified
+            requirements.requiredContactVerified || requirements.dateOfBirthProvided || requirements.genderProvided
         return ProviderOnboardingStatus(
             accountStatus = accountStatus,
             role = AccountRole.SERVICE_PROVIDER,

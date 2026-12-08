@@ -58,6 +58,8 @@ class ProviderMarketplaceModePostgresIntegrationTest {
         mvc.get("/api/v1/customers/me/profile") { bearer(customerToken) }.andExpect {
             status { isOk() }; jsonPath("$.fullName") { value("Mode Test Provider") }
             jsonPath("$.serviceAreaId") { value("bole") }
+            jsonPath("$.dateOfBirth") { value("1995-04-12") }
+            jsonPath("$.gender") { value("OTHER") }
         }
         mvc.get("/api/v1/customers/me/onboarding") { bearer(customerToken) }.andExpect {
             status { isOk() }; jsonPath("$.marketplaceEligible") { value(true) }; jsonPath("$.setupComplete") { value(true) }
@@ -208,7 +210,7 @@ class ProviderMarketplaceModePostgresIntegrationTest {
 
     private fun account(role: AccountRole): UUID {
         val id = UUID.randomUUID()
-        jdbc.update("insert into accounts(id,email,password_hash,status,email_verified,phone_verified,credential_version,created_at,updated_at) values (?,?,'fixture-hash','ACTIVE',true,false,1,now(),now())",
+        jdbc.update("insert into accounts(id,email,password_hash,status,email_verified,phone_verified,credential_version,created_at,updated_at,date_of_birth,gender) values (?,?,'fixture-hash','ACTIVE',true,false,1,now(),now(),date '1995-04-12','OTHER')",
             id, "$id@example.test")
         jdbc.update("insert into account_roles(account_id,role) values (?,?)", id, role.name)
         return id

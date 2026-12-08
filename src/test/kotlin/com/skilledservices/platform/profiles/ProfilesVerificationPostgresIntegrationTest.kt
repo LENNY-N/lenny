@@ -6,6 +6,7 @@ import com.skilledservices.platform.identity.application.AuthService
 import com.skilledservices.platform.identity.application.ClientContext
 import com.skilledservices.platform.identity.application.RegistrationCommand
 import com.skilledservices.platform.identity.domain.Account
+import com.skilledservices.platform.identity.domain.AccountGender
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.identity.domain.AccountStore
@@ -65,6 +66,7 @@ import org.mockito.Mockito.doReturn
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.time.Clock
+import java.time.LocalDate
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -525,9 +527,118 @@ class ProfilesVerificationPostgresIntegrationTest {
         Files.writeString(snapshotDirectory.resolve("openapi.json"), openApi)
     }
 
-    private fun registerCustomer(): AuthResult = authService.registerCustomer(
+    private fun registerCustomer(withDemographics: Boolean = true): AuthResult = authService.registerCustomer(
         RegistrationCommand("customer-${UUID.randomUUID()}@example.com", null, "correct-horse-battery-staple"), context,
-    )
+    ).also { if (withDemographics) seedDemographics(it) }
+
+    @Test
+    fun `customer setup requires a valid birth date and gender before verification`() {
+        val customer = registerCustomer(withDemographics = false)
+        markEmailVerified(customer)
+        val profile = customerProfileJson(customer, "Setup Customer", null, "en", "bole")
+        val token = customer.accessToken
+        val verification = "/api/v1/customers/me/verification/submissions"
+        fun saveProfile(body: String) = mockMvc.put("/api/v1/customers/me/profile") {
+            bearer(token)
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
+
+        saveProfile(profile).andExpect {
+            status { isOk() }
+            jsonPath("$.setupComplete") { value(false) }
+        }
+        multipartEvidence(verification, token, identity()).andExpect { status { isBadRequest() } }
+        saveProfile(profile.dropLast(1) + ""","dateOfBirth":"2999-01-01","gender":"FEMALE"}""")
+            .andExpect { status { isBadRequest() } }
+        saveProfile(profile.dropLast(1) + ""","dateOfBirth":"1994-08-01","gender":"INVALID"}""")
+            .andExpect { status { isBadRequest() } }
+        saveProfile(profile.dropLast(1) + ""","dateOfBirth":"1994-08-01","gender":"PREFER_NOT_TO_SAY"}""")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.setupComplete") { value(true) }
+            }
+        mockMvc.get("/api/v1/customers/me/profile") { bearer(token) }.andExpect {
+            status { isOk() }
+            jsonPath("$.dateOfBirth") { value("1994-08-01") }
+            jsonPath("$.gender") { value("PREFER_NOT_TO_SAY") }
+        }
+        mockMvc.get("/api/v1/customers/me/onboarding") { bearer(token) }.andExpect {
+            status { isOk() }
+            jsonPath("$.requirements.dateOfBirthProvided") { value(true) }
+            jsonPath("$.requirements.genderProvided") { value(true) }
+        }
+        submitEvidence(verification, token)
+    }
+
+    @Test
+    fun `admin reviews multiple certificates and previous work before approving provider`() {
+        val provider = registerProvider(withDemographics = false)
+        val other = registerCustomer()
+        val admin = createAdminAccessToken()
+        markEmailVerified(provider)
+        val profile = providerProfileJson("Residential plumbing and leak inspection")
+        val token = provider.accessToken
+        fun saveProfile(body: String) = mockMvc.put("/api/v1/providers/me/profile") {
+            bearer(token)
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
+        saveProfile(profile).andExpect {
+            status { isOk() }
+            jsonPath("$.setupComplete") { value(false) }
+        }
+        saveProfile(profile.dropLast(1) + ""","dateOfBirth":"1990-02-05","gender":"MALE","qualifications":[{"title":"Plumbing license","issuer":"Trade school","awardedYear":2021}]}""")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.setupComplete") { value(true) }
+                jsonPath("$.gender") { value("MALE") }
+            }
+        val images = listOf("Tank installation", "Kitchen repair").map { title ->
+            val response = mockMvc.multipart("/api/v1/providers/me/previous-work") {
+                bearer(token)
+                part(MockPart("title", title.toByteArray()))
+                part(MockPart("description", "Completed safely".toByteArray()))
+                part(multipartPart("file", "work.png", MediaType.IMAGE_PNG_VALUE, png))
+            }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+            JsonPath.read<String>(response, "$.imageUrl")
+        }
+        val evidence = identity() + listOf(
+            Upload("certificate-1", "CERTIFICATE", pdf, "application/pdf"),
+            Upload("certificate-2", "CERTIFICATE", pdf, "application/pdf"),
+            Upload("portfolio-1", "PORTFOLIO", png),
+            Upload("reference-1", "REFERENCE", pdf, "application/pdf"),
+        )
+        multipartEvidence("/api/v1/providers/me/verification/submissions", token, evidence).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("PENDING") }
+            jsonPath("$.submissions[0].evidence", hasSize<Any>(evidence.size))
+            jsonPath("$.applicant") { doesNotExist() }
+        }
+        val verificationId = provider.verifications.single().id
+        val adminPath = "/api/v1/admin/verifications/$verificationId"
+        mockMvc.get(adminPath) { bearer(token) }.andExpect { status { isForbidden() } }
+        val review = mockMvc.get(adminPath) { bearer(admin) }.andExpect {
+            status { isOk() }
+            jsonPath("$.applicant.fullName") { value("Provider Test") }
+            jsonPath("$.applicant.dateOfBirth") { value("1990-02-05") }
+            jsonPath("$.applicant.gender") { value("MALE") }
+            jsonPath("$.applicant.providerProfile.qualifications[0].title") { value("Plumbing license") }
+            jsonPath("$.applicant.providerProfile.previousWork", hasSize<Any>(2))
+        }.andReturn().response.contentAsString
+        val certificatePaths = JsonPath.read<List<String>>(review, "$.submissions[0].evidence[?(@.type == 'CERTIFICATE')].downloadPath")
+        assertEquals(2, certificatePaths.size)
+        for (path in certificatePaths) {
+            mockMvc.get(path) { bearer(admin) }.andExpect { status { isOk() }; content { bytes(pdf) } }
+            mockMvc.get(path) { bearer(other.accessToken) }.andExpect { status { isForbidden() } }
+        }
+        for (path in images) {
+            mockMvc.get(path) { bearer(admin) }.andExpect { status { isOk() }; content { bytes(png) } }
+            mockMvc.get(path) { bearer(other.accessToken) }.andExpect { status { isNotFound() } }
+        }
+        decide(admin, verificationId, "APPROVED", "Reviewed identity, certificates, and both work samples")
+        assertTrue(providerEligibility.isMarketplaceEligible(provider.account.id))
+    }
 
     @Test
     fun `multipart validation rejects incomplete or invalid evidence without changing state`() {
@@ -967,9 +1078,14 @@ class ProfilesVerificationPostgresIntegrationTest {
         }
     }
 
-    private fun registerProvider(): AuthResult = authService.registerServiceProvider(
+    private fun registerProvider(withDemographics: Boolean = true): AuthResult = authService.registerServiceProvider(
         RegistrationCommand("provider-${UUID.randomUUID()}@example.com", null, "correct-horse-battery-staple"), context,
-    )
+    ).also { if (withDemographics) seedDemographics(it) }
+
+    private fun seedDemographics(result: AuthResult) {
+        val account = accountStore.findById(result.account.id)!!
+        accountStore.save(account.copy(dateOfBirth = LocalDate.parse("1995-04-12"), gender = AccountGender.OTHER))
+    }
 
     private fun markEmailVerified(result: AuthResult) {
         val account = accountStore.findById(result.account.id)!!

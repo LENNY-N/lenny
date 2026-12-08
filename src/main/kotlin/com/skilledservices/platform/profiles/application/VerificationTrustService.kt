@@ -1,5 +1,10 @@
 package com.skilledservices.platform.profiles.application
 
+import com.skilledservices.platform.identity.application.AccountContactSnapshot
+import com.skilledservices.platform.profiles.domain.CustomerProfileStore
+import com.skilledservices.platform.profiles.domain.ProviderProfile
+import com.skilledservices.platform.profiles.domain.ProviderProfileStore
+
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.profiles.domain.ForbiddenVerificationAccessException
@@ -66,6 +71,14 @@ data class VerificationDetailsResult(
     val verification: MarketplaceVerification,
     val submissions: List<SubmissionWithEvidence>,
     val decisions: List<VerificationDecision>,
+    val applicant: VerificationApplicant? = null,
+)
+
+data class VerificationApplicant(
+    val fullName: String?,
+    val serviceArea: String?,
+    val contact: AccountContactSnapshot,
+    val provider: ProviderProfile?,
 )
 
 data class EvidenceDownload(
@@ -84,6 +97,8 @@ class VerificationTrustService(
     private val protectedObjectStorage: ProtectedObjectStorage,
     private val storageProperties: ProtectedStorageProperties,
     private val identityAccountQuery: IdentityAccountQuery,
+    private val customerProfiles: CustomerProfileStore,
+    private val providerProfiles: ProviderProfileStore,
     private val notifications: PlatformNotificationPort,
     private val clock: Clock,
     private val uploadRecovery: VerificationUploadRecovery,
@@ -138,6 +153,9 @@ class VerificationTrustService(
         requireSubmittable(existing.withProviderApproval {
             verificationStore.findByAccountIdAndSubjectType(accountId, MarketplaceSubjectType.PROVIDER)
         })
+        if (identityAccountQuery.accountContact(accountId)?.demographicsProvided != true) {
+            throw InvalidVerificationEvidenceException("Add date of birth and gender to your profile before submitting verification")
+        }
         val objects = uploadRecovery.reserve(existing.id, uploads.size)
         var rolledBack = false
         val uncertainObjectIds = mutableSetOf<UUID>()
@@ -233,7 +251,7 @@ class VerificationTrustService(
     @Transactional(readOnly = true)
     fun getForAdmin(adminId: UUID, verificationId: UUID): VerificationDetailsResult {
         requireAdmin(adminId)
-        return details(verificationStore.findById(verificationId) ?: throw VerificationNotFoundException())
+        return adminDetails(verificationStore.findById(verificationId) ?: throw VerificationNotFoundException())
     }
 
     @Transactional
@@ -270,7 +288,7 @@ class VerificationTrustService(
         )
         notifications.publish(PlatformNotification(verification.accountId, "VERIFICATION_DECIDED", "Verification updated",
             "Your marketplace verification status is now $resultingStatus.", "VERIFICATION", verification.id))
-        return details(updated)
+        return adminDetails(updated)
     }
 
     @Transactional(readOnly = true)
@@ -296,6 +314,23 @@ class VerificationTrustService(
             SubmissionWithEvidence(it, evidenceStore.findBySubmissionId(it.id))
         }
         return VerificationDetailsResult(verification, submissions, decisionStore.findByVerificationId(verification.id))
+    }
+
+    private fun adminDetails(verification: MarketplaceVerification): VerificationDetailsResult {
+        val detail = details(verification)
+        val accountId = verification.accountId
+        val contact = identityAccountQuery.accountContact(accountId) ?: return detail
+        val applicant = when (verification.subjectType) {
+            MarketplaceSubjectType.CUSTOMER -> {
+                val profile = customerProfiles.findByAccountId(accountId)
+                VerificationApplicant(profile?.fullName, profile?.serviceAreaName, contact, null)
+            }
+            MarketplaceSubjectType.PROVIDER -> {
+                val profile = providerProfiles.findByAccountId(accountId)
+                VerificationApplicant(profile?.fullName, profile?.serviceArea, contact, profile)
+            }
+        }
+        return detail.copy(applicant = applicant)
     }
 
     private fun requireSubmittable(verification: MarketplaceVerification) {

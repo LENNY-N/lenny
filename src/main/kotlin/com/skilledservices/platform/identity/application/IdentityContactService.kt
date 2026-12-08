@@ -1,6 +1,7 @@
 package com.skilledservices.platform.identity.application
 
 import com.skilledservices.platform.identity.domain.AccountNotFoundException
+import com.skilledservices.platform.identity.domain.AccountGender
 import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.identity.domain.ContactEmailMismatchException
 import com.skilledservices.platform.identity.domain.DuplicateContactException
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 data class AccountContactSnapshot(
@@ -18,9 +20,13 @@ data class AccountContactSnapshot(
     val phoneVerified: Boolean,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val dateOfBirth: LocalDate? = null,
+    val gender: AccountGender? = null,
 ) {
     val requiredContactVerified: Boolean
         get() = (email != null && emailVerified) || (phone != null && phoneVerified)
+    val demographicsProvided: Boolean
+        get() = dateOfBirth != null && gender != null
 }
 
 @Service
@@ -87,4 +93,6 @@ internal fun com.skilledservices.platform.identity.domain.Account.toContactSnaps
     phoneVerified = phoneVerified,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    dateOfBirth = dateOfBirth,
+    gender = gender,
 )

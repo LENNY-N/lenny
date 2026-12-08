@@ -128,6 +128,9 @@ Customer and private provider profile responses return the versioned owner URL i
 | `GET /api/v1/providers/me/onboarding` | P | Return setup status, separate contact verification, requirements, marketplace review and eligibility. | Either verified contact satisfies contact setup; public eligibility still requires independent administrator approval. |
 | `GET /api/v1/providers/me/availability` | P | Weekly schedule with `available` and day/time `ranges`. | Unset schedule is returned as unavailable. |
 | `PUT /api/v1/providers/me/availability` | P | Replace the complete weekly availability document. | Validates non-overlap and time ranges; 400 on invalid schedule. |
+| `POST /api/v1/providers/me/previous-work` | P | Add an optional portfolio entry with multipart `title`, `description`, and one JPEG or PNG `file`. | Repeat for up to 20 Previous Work items. Admins can preview uploaded photos during review. |
+
+Both owner profile endpoints accept and return `dateOfBirth` (ISO `YYYY-MM-DD`, a past date) and `gender` (`FEMALE`, `MALE`, `NON_BINARY`, `OTHER`, or `PREFER_NOT_TO_SAY`). Both fields are required for setup completion and new verification submissions. Old profile update requests can omit fields already saved, and existing marketplace approvals remain valid. Onboarding returns `requirements.dateOfBirthProvided` and `requirements.genderProvided`. Both marketplace modes share these details.
 
 ## Verification and protected evidence
 
@@ -138,7 +141,7 @@ Customer and private provider profile responses return the versioned owner URL i
 | `GET /api/v1/providers/me/verification` | P | Current provider verification state. | Same separation from authentication. |
 | `POST /api/v1/providers/me/verification/submissions` | P | Same multipart contract with optional provider supporting evidence. Returns verification with HTTP 200. | Same pending/upload constraints. |
 | `GET /api/v1/admin/verifications` | A | Filter by `subjectType`, `status`, `page`, `size`; returns summaries. | Normal users receive 403. |
-| `GET /api/v1/admin/verifications/{verificationId}` | A | Submission, evidence metadata and decision history. | 404 `profiles.verification_not_found`. |
+| `GET /api/v1/admin/verifications/{verificationId}` | A | Submission, evidence metadata, decision history, and private `applicant` details. For providers, `applicant.providerProfile` includes qualifications, professional details, and previous work. | 404 `profiles.verification_not_found`. |
 | `POST /api/v1/admin/verifications/{verificationId}/decision` | A | Required `decision` (`APPROVED`/`REJECTED`), `reason` (3–2000 trimmed characters), and `submissionId` for the attempt reviewed. | Missing or invalid decision data returns 400. A stale, foreign, or otherwise ineligible attempt returns 409. |
 | `GET /api/v1/verifications/evidence/{evidenceId}/content` | Owner or A | Download protected evidence with its stored media type and filename. The response is marked `Cache-Control: no-store`. | Only evidence owner or admin. Unauthorized callers receive 401/403 and an absent file record returns 404. |
 
@@ -153,7 +156,7 @@ Send exactly one `metadata` part as `application/json` with an `evidence` array 
 
 Valid Passport is the only supported document type that omits `identity-back`. All other supported document types require it.
 
-Use `identity-front` and, where required, `identity-back` with the same exact document type. Every attempt also requires `{"identifier":"selfie","type":"SELFIE"}`. Identity and selfie files accept JPEG or PNG. The API accepts optional provider `CV`, `QUALIFICATION`, and `WORK_PHOTO` evidence as JPEG, PNG, or a structurally valid, unencrypted PDF. Use unique identifiers such as `cv` or `qualification-1`. Provider web onboarding requires the primary trade certificate as `qualification-1` with type `QUALIFICATION`. A universal certificate requirement and PDF support for work photos remain pending product confirmation. The upload limit is 5 MiB (5,242,880 bytes) per file and at most 10 evidence files per attempt. The default encoded multipart request limit is 51 MiB (53,477,376 bytes), including headers and boundaries.
+Use `identity-front` and, where required, `identity-back` with the same exact document type. Every attempt also requires `{"identifier":"selfie","type":"SELFIE"}`. Identity and selfie files accept JPEG or PNG. Providers can optionally add `CV`, `QUALIFICATION`, `CERTIFICATE`, `WORK_PHOTO`, `PORTFOLIO`, `REFERENCE`, or `OTHER` files as JPEG, PNG, or structurally valid, unencrypted PDF. Types can repeat. Give each file a distinct identifier, for example `certificate-1` and `certificate-2`. The limit is 5 MiB per file and 10 files per attempt including identity files. The default multipart request limit is 51 MiB including headers and boundaries.
 
 Customer example with a single-sided passport:
 
@@ -168,10 +171,10 @@ Provider example with supporting evidence:
 
 ```bash
 curl -H "Authorization: Bearer $PROVIDER_TOKEN" \
-  -F 'metadata={"evidence":[{"identifier":"identity-front","type":"Government ID"},{"identifier":"identity-back","type":"Government ID"},{"identifier":"selfie","type":"SELFIE"},{"identifier":"cv","type":"CV"},{"identifier":"qualification-1","type":"QUALIFICATION"},{"identifier":"work-photo-1","type":"WORK_PHOTO"}]};type=application/json' \
+  -F 'metadata={"evidence":[{"identifier":"identity-front","type":"Government ID"},{"identifier":"identity-back","type":"Government ID"},{"identifier":"selfie","type":"SELFIE"},{"identifier":"certificate-1","type":"CERTIFICATE"},{"identifier":"certificate-2","type":"CERTIFICATE"},{"identifier":"work-photo-1","type":"WORK_PHOTO"}]};type=application/json' \
   -F 'files=@front.jpg;type=image/jpeg' -F 'files=@back.jpg;type=image/jpeg' \
-  -F 'files=@selfie.jpg;type=image/jpeg' -F 'files=@cv.pdf;type=application/pdf' \
-  -F 'files=@certificate.pdf;type=application/pdf' -F 'files=@work.png;type=image/png' \
+  -F 'files=@selfie.jpg;type=image/jpeg' -F 'files=@certificate-1.pdf;type=application/pdf' \
+  -F 'files=@certificate-2.pdf;type=application/pdf' -F 'files=@work.png;type=image/png' \
   "$API_URL/api/v1/providers/me/verification/submissions"
 ```
 

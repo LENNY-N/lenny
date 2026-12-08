@@ -1,8 +1,11 @@
 package com.skilledservices.platform.profiles.api
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import com.skilledservices.platform.identity.domain.AccountGender
 import com.skilledservices.platform.profiles.application.EvidenceUpload
 import com.skilledservices.platform.profiles.application.VerificationDetailsResult
+import com.skilledservices.platform.profiles.domain.ProviderQualification
+import com.skilledservices.platform.profiles.domain.ProviderWorkSample
 import com.skilledservices.platform.profiles.domain.InvalidVerificationEvidenceException
 import com.skilledservices.platform.profiles.domain.MAX_VERIFICATION_EVIDENCE_BYTES
 import com.skilledservices.platform.profiles.domain.MAX_VERIFICATION_EVIDENCE_FILES
@@ -20,6 +23,7 @@ import jakarta.validation.constraints.Size
 import org.springframework.http.MediaType
 import org.springframework.web.multipart.MultipartFile
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 data class EvidenceDescriptorRequest(
@@ -68,6 +72,29 @@ data class VerificationDecisionResponse(
     val reviewerAdminId: UUID?,
 )
 
+data class VerificationApplicantResponse(
+    val fullName: String?,
+    val dateOfBirth: LocalDate?,
+    val gender: AccountGender?,
+    val email: String?,
+    val emailVerified: Boolean,
+    val phone: String?,
+    val phoneVerified: Boolean,
+    val serviceArea: String?,
+    val providerProfile: VerificationProviderProfileResponse?,
+)
+
+data class VerificationProviderProfileResponse(
+    val professionalTitle: String?,
+    val professionalDescription: String,
+    val skills: Set<String>,
+    val experienceYears: Int,
+    val qualificationSummary: String?,
+    val qualifications: List<ProviderQualification>,
+    val portfolioSummary: String?,
+    val previousWork: List<ProviderWorkSample>,
+)
+
 data class VerificationResponse(
     val id: UUID,
     val subjectUserId: UUID,
@@ -89,6 +116,9 @@ data class VerificationResponse(
     val decisions: List<VerificationDecisionResponse>,
     val createdAt: Instant,
     val updatedAt: Instant,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    @field:Schema(description = "Private applicant and provider portfolio details returned to administrators only")
+    val applicant: VerificationApplicantResponse?,
 )
 
 data class VerificationSummaryResponse(
@@ -160,6 +190,18 @@ internal fun VerificationDetailsResult.toResponse(adminView: Boolean) = Verifica
     },
     createdAt = verification.createdAt,
     updatedAt = verification.updatedAt,
+    applicant = applicant?.takeIf { adminView }?.let { person ->
+        VerificationApplicantResponse(
+            person.fullName, person.contact.dateOfBirth, person.contact.gender, person.contact.email,
+            person.contact.emailVerified, person.contact.phone, person.contact.phoneVerified, person.serviceArea,
+            person.provider?.let {
+                VerificationProviderProfileResponse(
+                    it.professionalTitle, it.professionalDescription, it.skills, it.experienceYears,
+                    it.qualificationSummary, it.qualifications, it.portfolioSummary, it.previousWork,
+                )
+            },
+        )
+    },
 )
 
 internal fun MarketplaceVerification.toSummary() = VerificationSummaryResponse(

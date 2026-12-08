@@ -1,5 +1,8 @@
 package com.skilledservices.platform.profiles.api
 
+import com.skilledservices.platform.identity.domain.AccountGender
+import java.time.LocalDate
+
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.skilledservices.platform.profiles.application.AvailabilityRangeCommand
 import com.skilledservices.platform.profiles.application.AddisAbabaDistrict
@@ -52,6 +55,10 @@ data class CustomerProfileRequest(
     @field:Size(min = 2, max = 160)
     @field:Schema(example = "ቦሌ", description = "District name in English or Amharic. Supply this or serviceAreaId.")
     val serviceAreaName: String? = null,
+    @field:Schema(example = "1995-04-12", description = "Required to complete setup")
+    val dateOfBirth: LocalDate? = null,
+    @field:Schema(description = "Required to complete setup")
+    val gender: AccountGender? = null,
 )
 
 data class DistrictResponse(
@@ -65,6 +72,8 @@ data class DistrictResponse(
 data class CustomerProfileResponse(
     val accountId: UUID,
     val fullName: String,
+    val dateOfBirth: LocalDate?,
+    val gender: AccountGender?,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     val averageRating: Double?,
     val reviewCount: Long,
@@ -131,12 +140,18 @@ data class ProviderProfileRequest(
     val qualifications: List<@jakarta.validation.constraints.NotNull ProviderQualificationRequest>? = null,
     @field:Valid @field:Size(max = MAX_PROVIDER_WORK_SAMPLES)
     val previousWork: List<@jakarta.validation.constraints.NotNull ProviderWorkSampleRequest>? = null,
+    @field:Schema(example = "1995-04-12", description = "Required to complete setup")
+    val dateOfBirth: LocalDate? = null,
+    @field:Schema(description = "Required to complete setup")
+    val gender: AccountGender? = null,
 )
 
 data class ProviderProfileResponse(
     val accountId: UUID,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     val fullName: String?,
+    val dateOfBirth: LocalDate?,
+    val gender: AccountGender?,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     val email: String?,
     val emailVerified: Boolean,
@@ -194,6 +209,8 @@ data class ProviderSetupRequirementsResponse(
     val fullNameProvided: Boolean,
     val professionalProfileProvided: Boolean,
     val requiredContactVerified: Boolean,
+    val dateOfBirthProvided: Boolean,
+    val genderProvided: Boolean,
 )
 
 data class ProviderOnboardingStatusResponse(
@@ -218,6 +235,8 @@ data class CustomerSetupRequirementsResponse(
     val serviceAreaSelected: Boolean,
     val preferredLanguageSelected: Boolean,
     val requiredContactVerified: Boolean,
+    val dateOfBirthProvided: Boolean,
+    val genderProvided: Boolean,
 )
 
 data class CustomerOnboardingStatusResponse(
@@ -235,13 +254,14 @@ data class CustomerOnboardingStatusResponse(
 )
 
 internal fun CustomerProfileRequest.toCommand() =
-    CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId, serviceAreaName)
+    CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId, serviceAreaName, dateOfBirth, gender)
 internal fun AddisAbabaDistrict.toResponse() = DistrictResponse(id, name, nameAm = nameAm)
 internal fun ProviderProfileRequest.toCommand() = ProviderProfileCommand(
     fullName, email, phone, professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
     professionalTitle, qualificationSummary, startingRateEtb,
     qualifications?.map { ProviderQualification(it.title, it.issuer, it.awardedYear) },
     previousWork?.map { ProviderWorkSample(it.title, it.description, it.imageUrl) },
+    dateOfBirth, gender,
 )
 internal fun ProviderAvailabilityRequest.toCommand() = ProviderAvailabilityCommand(
     available, ranges.map { AvailabilityRangeCommand(it.dayOfWeek, it.startTime, it.endTime) },
@@ -249,6 +269,8 @@ internal fun ProviderAvailabilityRequest.toCommand() = ProviderAvailabilityComma
 internal fun CustomerProfileView.toResponse() = CustomerProfileResponse(
     accountId = profile.accountId,
     fullName = profile.fullName,
+    dateOfBirth = contact.dateOfBirth,
+    gender = contact.gender,
     averageRating = rating.averageRating,
     reviewCount = rating.reviewCount,
     email = contact.email,
@@ -267,6 +289,8 @@ internal fun CustomerProfileView.toResponse() = CustomerProfileResponse(
 internal fun ProviderProfileView.toResponse() = ProviderProfileResponse(
     accountId = profile.accountId,
     fullName = profile.fullName,
+    dateOfBirth = contact.dateOfBirth,
+    gender = contact.gender,
     email = contact.email,
     emailVerified = contact.emailVerified,
     phone = contact.phone,
@@ -308,6 +332,8 @@ internal fun CustomerOnboardingStatus.toResponse() = CustomerOnboardingStatusRes
         serviceAreaSelected = requirements.serviceAreaSelected,
         preferredLanguageSelected = requirements.preferredLanguageSelected,
         requiredContactVerified = requirements.requiredContactVerified,
+        dateOfBirthProvided = requirements.dateOfBirthProvided,
+        genderProvided = requirements.genderProvided,
     ),
     verificationStatus = verificationStatus.name,
     verificationSubmittedAt = verificationSubmittedAt,
@@ -325,5 +351,7 @@ internal fun ProviderOnboardingStatus.toResponse() = ProviderOnboardingStatusRes
         requirements.fullNameProvided,
         requirements.professionalProfileProvided,
         requirements.requiredContactVerified,
+        requirements.dateOfBirthProvided,
+        requirements.genderProvided,
     ),
 )

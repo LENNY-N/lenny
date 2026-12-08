@@ -52,7 +52,8 @@ class ProviderMarketplaceModeService(
             val language = preferences.findByAccountId(account.id)?.preferredLanguage?.name ?: "EN"
             customers.save(CustomerProfile(
                 account.id, fullName, district?.id.orEmpty(), district?.name.orEmpty(), language,
-                provider?.profilePhotoObjectId, fullName.isNotBlank() && district != null && account.toContactSnapshot().requiredContactVerified,
+                provider?.profilePhotoObjectId, fullName.isNotBlank() && district != null &&
+                    account.toContactSnapshot().let { it.requiredContactVerified && it.demographicsProvided },
                 now, now,
             ))
         }

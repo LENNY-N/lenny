@@ -5,6 +5,7 @@ import com.skilledservices.platform.feedback.domain.CustomerRatingQuery
 import com.skilledservices.platform.identity.application.AccountContactSnapshot
 import com.skilledservices.platform.identity.application.IdentityContactService
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
+import com.skilledservices.platform.identity.domain.AccountGender
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.profiles.domain.CustomerProfile
@@ -21,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.net.URI
 import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
 data class CustomerProfileCommand(
@@ -30,6 +33,8 @@ data class CustomerProfileCommand(
     val preferredLanguage: String,
     val serviceAreaId: String?,
     val serviceAreaName: String? = null,
+    val dateOfBirth: LocalDate? = null,
+    val gender: AccountGender? = null,
 )
 
 data class CustomerProfileView(
@@ -55,6 +60,8 @@ data class ProviderProfileCommand(
     val startingRateEtb: BigDecimal?,
     val qualifications: List<ProviderQualification>?,
     val previousWork: List<ProviderWorkSample>?,
+    val dateOfBirth: LocalDate? = null,
+    val gender: AccountGender? = null,
 )
 
 data class ProviderProfileView(
@@ -88,6 +95,7 @@ class ProfileService(
 
     @Transactional
     fun putCustomer(accountId: UUID, command: CustomerProfileCommand): CustomerProfileView {
+        accounts.lockActiveProfileAccount(accountId)
         requireRole(accountId, AccountRole.CUSTOMER)
         val fullName = cleanRequired(command.fullName, "fullName", 2, 160)
         val language = cleanRequired(command.preferredLanguage, "preferredLanguage", 2, 32)
@@ -106,9 +114,10 @@ class ProfileService(
         if (district == null && !retainsExistingLegacyArea) {
             throw ProfileInvalidException("Supply an Addis Ababa district ID or name from GET /api/v1/districts")
         }
+        saveDemographics(accountId, command.dateOfBirth, command.gender)
         val contact = identityContactService.updateCustomerContact(accountId, command.email, command.phone)
         val now = clock.instant()
-        val setupComplete = contact.requiredContactVerified
+        val setupComplete = contact.requiredContactVerified && contact.demographicsProvided
         val saved = customerStore.save(
             CustomerProfile(
                 accountId = accountId,
@@ -135,8 +144,8 @@ class ProfileService(
 
     @Transactional
     fun putProvider(accountId: UUID, command: ProviderProfileCommand): ProviderProfileView {
-        requireRole(accountId, AccountRole.SERVICE_PROVIDER)
         accounts.lockActiveProfileAccount(accountId)
+        requireRole(accountId, AccountRole.SERVICE_PROVIDER)
         val existing = providerStore.findByAccountId(accountId)
         val fullName = command.fullName?.let { cleanRequired(it, "fullName", 2, 160) } ?: existing?.fullName
         val description = cleanRequired(command.professionalDescription, "professionalDescription", 20, 4000)
@@ -158,9 +167,10 @@ class ProfileService(
             cleanWorkSample(it).copy(imageUrl = it.imageUrl?.let { url -> cleanWorkImageUrl(url, existingWork) })
         } ?: existingWork
 
+        saveDemographics(accountId, command.dateOfBirth, command.gender)
         val contact = identityContactService.updateProviderContact(accountId, command.email, command.phone)
         val now = clock.instant()
-        val setupComplete = !fullName.isNullOrBlank() && contact.requiredContactVerified
+        val setupComplete = !fullName.isNullOrBlank() && contact.requiredContactVerified && contact.demographicsProvided
         val saved = providerStore.save(
             ProviderProfile(
                 accountId = accountId,
@@ -190,6 +200,22 @@ class ProfileService(
 
     private fun requireRole(accountId: UUID, role: AccountRole) {
         if (!identityAccountQuery.hasActiveRole(accountId, role)) throw ProfileRoleRequiredException()
+    }
+
+    private fun saveDemographics(accountId: UUID, dateOfBirth: LocalDate?, gender: AccountGender?) {
+        if (dateOfBirth == null && gender == null) return
+        val account = accounts.findByIdForUpdate(accountId) ?: throw ProfileRoleRequiredException()
+        if (dateOfBirth != null && !dateOfBirth.isBefore(LocalDate.now(clock.withZone(ZoneId.of("Africa/Addis_Ababa"))))) {
+            throw ProfileInvalidException("dateOfBirth must be in the past")
+        }
+        val birthDate = dateOfBirth ?: account.dateOfBirth
+        val selectedGender = gender ?: account.gender
+        if (account.dateOfBirth == birthDate && account.gender == selectedGender) return
+        if (account.canSwitchMarketplaceMode && account.marketplaceMode == AccountRole.CUSTOMER &&
+            ((account.dateOfBirth != null && birthDate != account.dateOfBirth) ||
+                (account.gender != null && selectedGender != account.gender))
+        ) throw ProfileInvalidException("Edit existing date of birth or gender in provider mode")
+        accounts.save(account.copy(dateOfBirth = birthDate, gender = selectedGender, updatedAt = clock.instant()))
     }
 
     private fun cleanWorkImageUrl(value: String, existingWork: List<ProviderWorkSample>): String {
@@ -227,7 +253,7 @@ internal fun isCustomerSetupComplete(profile: CustomerProfile?, contact: Account
         profile.fullName.isNotBlank() &&
         profile.serviceAreaId.isNotBlank() &&
         profile.preferredLanguage.isNotBlank() &&
-        contact.requiredContactVerified
+        contact.requiredContactVerified && contact.demographicsProvided
 
 internal fun isProviderSetupComplete(profile: ProviderProfile?, contact: AccountContactSnapshot): Boolean =
     profile != null &&
@@ -236,4 +262,4 @@ internal fun isProviderSetupComplete(profile: ProviderProfile?, contact: Account
         profile.skills.isNotEmpty() &&
         profile.serviceArea.isNotBlank() &&
         profile.pricingSummary.isNotBlank() &&
-        contact.requiredContactVerified
+        contact.requiredContactVerified && contact.demographicsProvided

@@ -108,6 +108,8 @@ Availability is a weekly template. `available` is a global switch; `ranges` cont
 
 ## Verification submission
 
+Save `dateOfBirth` as `YYYY-MM-DD` and `gender` as `FEMALE`, `MALE`, `NON_BINARY`, `OTHER`, or `PREFER_NOT_TO_SAY` through the existing customer or provider profile PUT before submitting verification. Use the owner profile response to prefill the fields. The onboarding response lists missing values in `requirements.dateOfBirthProvided` and `requirements.genderProvided`.
+
 Current state:
 
 - `GET /customers/me/verification`
@@ -131,12 +133,13 @@ The server rejects other multipart fields. The descriptor and file lists are mat
     { "identifier": "identity-front", "type": "Government ID" },
     { "identifier": "identity-back", "type": "Government ID" },
     { "identifier": "selfie", "type": "SELFIE" },
-    { "identifier": "qualification-1", "type": "QUALIFICATION" }
+    { "identifier": "certificate-1", "type": "CERTIFICATE" },
+    { "identifier": "certificate-2", "type": "CERTIFICATE" }
   ]
 }
 ```
 
-This is a provider example. For a customer, omit the supporting evidence. Web provider onboarding requires the primary trade certificate as `qualification-1` with type `QUALIFICATION`. Use the exact identifiers above and match files by position. Valid Passport is the only supported document type that omits `identity-back`. All other supported document types require it. Use JPEG or PNG for identity and selfie files, and JPEG, PNG, or PDF for provider supporting evidence. The limit is 5 MiB per file, at most 10 files, and 51 MiB for the encoded request by default. See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence) for exact type strings, examples, and supported errors.
+Providers can select multiple optional supporting files. Keep each identifier unique and match files to descriptors by position. For a customer, send identity and selfie only. Valid Passport is the only supported document type that omits `identity-back`. Use JPEG or PNG for identity and selfie files, and JPEG, PNG, or PDF for provider supporting evidence. The limit is 5 MiB per file, at most 10 files, and 51 MiB for the encoded request by default. See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence) for exact type strings, examples, and supported errors.
 
 An initial registration returns `status=PENDING` with no `submittedAt`. Successful upload sets `submittedAt` and echoes the submitted identifiers exactly. Match returned evidence by identifier. Read `rejectionReason` when the current status is `REJECTED`. For other statuses that field is JSON `null`. A second submission while pending returns `VERIFICATION_ALREADY_PENDING`. Rejected users can resubmit, and earlier attempts remain readable. Evidence files use the authenticated `downloadPath` and include a no-store response header.
 
@@ -148,7 +151,9 @@ An initial registration returns `status=PENDING` with no `submittedAt`. Successf
 | `GET` | `/admin/verifications/{verificationId}` |
 | `POST` | `/admin/verifications/{verificationId}/decision` |
 
-Only administrators may call these endpoints. Decision request:
+Only administrators may call these endpoints. The detail response includes `applicant` with the submitted account's contact details, date of birth, and gender. For providers, use `applicant.providerProfile` to display professional details, qualifications, and previous work. Request uploaded work photos with the admin bearer token.
+
+Decision request
 
 ```json
 {

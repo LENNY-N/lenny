@@ -1,6 +1,7 @@
 package com.skilledservices.platform.identity.domain
 
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 enum class AccountRole {
@@ -14,6 +15,8 @@ enum class AccountStatus {
     SUSPENDED,
     DEACTIVATED,
 }
+
+enum class AccountGender { FEMALE, MALE, NON_BINARY, OTHER, PREFER_NOT_TO_SAY }
 
 data class Account(
     val id: UUID,
@@ -29,6 +32,8 @@ data class Account(
     val updatedAt: Instant,
     val emailLoginVerificationRequired: Boolean = false,
     val marketplaceMode: AccountRole? = null,
+    val dateOfBirth: LocalDate? = null,
+    val gender: AccountGender? = null,
 ) {
     val canSwitchMarketplaceMode: Boolean
         get() = AccountRole.SERVICE_PROVIDER in roles && AccountRole.ADMIN !in roles

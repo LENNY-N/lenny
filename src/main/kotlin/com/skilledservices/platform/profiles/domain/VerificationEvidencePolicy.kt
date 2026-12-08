@@ -20,7 +20,7 @@ internal enum class VerificationIdentityDocument(val wireName: String, val requi
 internal object VerificationEvidencePolicy {
     private val identifierPattern = Regex(VERIFICATION_IDENTIFIER_PATTERN)
     private val identityIdentifiers = setOf(IDENTITY_FRONT, IDENTITY_BACK, SELFIE)
-    private val providerTypes = setOf("CV", "QUALIFICATION", "WORK_PHOTO")
+    private val providerTypes = setOf("CV", "QUALIFICATION", "CERTIFICATE", "WORK_PHOTO", "PORTFOLIO", "REFERENCE", "OTHER")
     private val imageTypes = setOf("image/jpeg", "image/png")
 
     fun validate(subject: MarketplaceSubjectType, evidence: List<VerificationEvidenceDescriptor>) {

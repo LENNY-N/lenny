@@ -44,15 +44,15 @@ class ProviderWorkPhotoController(
     private val discovery: ProviderDiscoveryService,
 ) {
     @GetMapping(WORK_PHOTO_PATH)
-    @Operation(summary = "Download an attached Previous Work photo for a discoverable provider or preview it as its owner")
+    @Operation(summary = "Download an attached Previous Work photo for a discoverable provider, its owner, or an administrator")
     fun download(
         @AuthenticationPrincipal jwt: Jwt?,
         @PathVariable providerId: UUID,
         @PathVariable photoId: UUID,
     ): ResponseEntity<ByteArray> {
-        val ownerPreview = jwt != null && jwt.accountId() == providerId &&
-            "SERVICE_PROVIDER" in jwt.getClaimAsStringList("roles").orEmpty()
-        if (!ownerPreview) discovery.get(providerId, jwt?.accountId())
+        val roles = jwt?.getClaimAsStringList("roles").orEmpty()
+        val ownerPreview = jwt != null && jwt.accountId() == providerId && "SERVICE_PROVIDER" in roles
+        if (!ownerPreview && "ADMIN" !in roles) discovery.get(providerId, jwt?.accountId())
         return profilePhotoResponse(work.download(providerId, photoId), publicCache = false)
     }
 }

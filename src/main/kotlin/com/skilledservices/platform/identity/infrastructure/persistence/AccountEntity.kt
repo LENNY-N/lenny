@@ -1,6 +1,7 @@
 package com.skilledservices.platform.identity.infrastructure.persistence
 
 import com.skilledservices.platform.identity.domain.AccountRole
+import com.skilledservices.platform.identity.domain.AccountGender
 import com.skilledservices.platform.identity.domain.AccountStatus
 import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
@@ -13,6 +14,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 @Entity
@@ -61,4 +63,9 @@ class AccountEntity(
     @Enumerated(EnumType.STRING)
     @Column(name = "marketplace_mode", length = 32)
     var marketplaceMode: AccountRole? = null,
+    @Column(name = "date_of_birth")
+    var dateOfBirth: LocalDate? = null,
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    var gender: AccountGender? = null,
 )
