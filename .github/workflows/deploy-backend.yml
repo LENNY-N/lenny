@@ -40,6 +40,29 @@ jobs:
         run: |
           npm ci
           npm test
+      - name: Check packaged MCP service
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          context="$RUNNER_TEMP/lenny-mcp-ci"
+          mkdir -p "$context"
+          cp mcp/Dockerfile mcp/.dockerignore mcp/package.json mcp/package-lock.json "$context/"
+          cp -r mcp/src "$context/"
+          docker build -t lenny-mcp:ci "$context"
+          container="$(docker run -d --network none --read-only --cap-drop ALL \
+            -e LENNY_API_URL=http://backend:10000 -e LENNY_MCP_ALLOW_COMPOSE_BACKEND=true lenny-mcp:ci)"
+          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
+          for attempt in {1..12}; do
+            if docker exec "$container" node -e '
+              fetch("http://127.0.0.1:3100/mcp").then(response => {
+                if (response.status !== 405) process.exit(1)
+              }).catch(() => process.exit(1))'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
       - name: Check packaged category worker
         run: |
           umask 077
@@ -200,6 +223,7 @@ jobs:
           }
           diagnostics() {
             "${compose[@]}" ps -a
+            "${compose[@]}" logs --tail 25 lenny-mcp
             worker_id="$("${compose[@]}" ps -aq category-ml)"
             if [[ -n "$worker_id" ]]; then
               docker inspect --format '{{json .State}}' "$worker_id"
