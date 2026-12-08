@@ -1,6 +1,7 @@
 package com.skilledservices.platform.profiles.application
 
 import com.skilledservices.platform.profiles.domain.AvailabilityRange
+import com.skilledservices.platform.profiles.domain.Gender
 import com.skilledservices.platform.profiles.domain.ProviderAvailabilityStore
 import com.skilledservices.platform.profiles.domain.ProviderProfileStore
 import com.skilledservices.platform.profiles.domain.ProviderQualification
@@ -29,6 +30,7 @@ data class DiscoverableProviderProfile(
     val availabilityRanges: List<AvailabilityRange>,
     val qualifications: List<ProviderQualification>,
     val previousWork: List<ProviderWorkSample>,
+    val gender: Gender?,
 ) {
     val profilePhotoAvailable: Boolean
         get() = profilePhotoObjectId != null
@@ -74,6 +76,7 @@ class ProfileBackedProviderDiscoveryQuery(
             availabilityRanges = schedule?.ranges.orEmpty(),
             qualifications = profile.qualifications,
             previousWork = profile.previousWork,
+            gender = profile.gender,
         )
     }
 }

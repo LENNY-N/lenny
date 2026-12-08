@@ -65,6 +65,7 @@ import org.mockito.Mockito.doReturn
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.time.Clock
+import java.time.LocalDate
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -170,21 +171,25 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(customer.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"ሳራ ታደሰ","email":"${customer.account.email}","phone":null,"preferredLanguage":"am","serviceAreaName":"ቦሌ"}"""
+            content = """{"fullName":"ሳራ ታደሰ","email":"${customer.account.email}","phone":null,"preferredLanguage":"am","serviceAreaName":"ቦሌ","dateOfBirth":"1995-05-15","gender":"FEMALE"}"""
         }.andExpect {
             status { isOk() }
             jsonPath("$.fullName") { value("ሳራ ታደሰ") }
             jsonPath("$.serviceAreaId") { value("bole") }
             jsonPath("$.serviceAreaName") { value("Bole") }
             jsonPath("$.serviceAreaNameAm") { value("ቦሌ") }
+            jsonPath("$.dateOfBirth") { value("1995-05-15") }
+            jsonPath("$.gender") { value("FEMALE") }
         }
         mockMvc.get("/api/v1/customers/me/profile") { bearer(customer.accessToken) }.andExpect {
             status { isOk() }; jsonPath("$.fullName") { value("ሳራ ታደሰ") }
+            jsonPath("$.dateOfBirth") { value("1995-05-15") }
+            jsonPath("$.gender") { value("FEMALE") }
         }
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(customer.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"ሳራ ታደሰ","email":"${customer.account.email}","phone":null,"preferredLanguage":"am","serviceAreaId":"yeka","serviceAreaName":"ቦሌ"}"""
+            content = """{"fullName":"ሳራ ታደሰ","email":"${customer.account.email}","phone":null,"preferredLanguage":"am","serviceAreaId":"yeka","serviceAreaName":"ቦሌ","dateOfBirth":"1995-05-15","gender":"FEMALE"}"""
         }.andExpect { status { isBadRequest() } }
         submitEvidence("/api/v1/customers/me/verification/submissions", customer.accessToken)
         decide(createAdminAccessToken(), customer.verifications.single().id, "APPROVED", "የመታወቂያ ማስረጃው ተመርምሯል።")
@@ -213,6 +218,8 @@ class ProfilesVerificationPostgresIntegrationTest {
                 jsonPath("$.contactVerification.emailVerified") { value(true) }
                 jsonPath("$.contactVerification.phoneVerified") { value(false) }
                 jsonPath("$.requirements.fullNameProvided") { value(false) }
+                jsonPath("$.requirements.dateOfBirthProvided") { value(false) }
+                jsonPath("$.requirements.genderSelected") { value(false) }
                 jsonPath("$.requirements.serviceAreaSelected") { value(false) }
                 jsonPath("$.requirements.preferredLanguageSelected") { value(false) }
                 jsonPath("$.requirements.requiredContactVerified") { value(true) }
@@ -278,7 +285,7 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(customer.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"Sara Tadesse","email":"different@example.com","phone":null,"preferredLanguage":"en","serviceAreaId":"bole"}"""
+            content = """{"fullName":"Sara Tadesse","email":"different@example.com","phone":null,"preferredLanguage":"en","serviceAreaId":"bole","dateOfBirth":"1995-05-15","gender":"FEMALE"}"""
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("identity.contact_email_mismatch") }
@@ -1080,8 +1087,132 @@ class ProfilesVerificationPostgresIntegrationTest {
         JsonPath.read(mockMvc.get("/api/v1/$role/me/verification") { bearer(token) }
             .andExpect { status { isOk() } }.andReturn().response.contentAsString, "$.currentSubmissionId")
 
+    @Test
+    fun `date of birth and gender validation and onboarding requirements for customers and providers`() {
+        val customer = registerCustomer()
+        val provider = registerProvider()
+        markEmailVerified(customer)
+        markEmailVerified(provider)
+
+        val today = LocalDate.now(clock)
+        val exact18 = today.minusYears(18)
+        val under18Boundary = today.minusYears(18).plusDays(1)
+        val futureDate = today.plusDays(1)
+        val tooOldDate = today.minusYears(120).minusDays(1)
+
+        fun customerPayload(dobPart: String?, genderPart: String?): String = buildList {
+            add(""""fullName":"Sara Tadesse"""")
+            add(""""email":"${customer.account.email}"""")
+            add(""""phone":null""")
+            add(""""preferredLanguage":"en"""")
+            add(""""serviceAreaId":"bole"""")
+            dobPart?.let { add(""""dateOfBirth":$it""") }
+            genderPart?.let { add(""""gender":$it""") }
+        }.joinToString(",", prefix = "{", postfix = "}")
+
+        fun providerPayload(dobPart: String?, genderPart: String?): String = buildList {
+            add(""""fullName":"Abebe Kebede"""")
+            add(""""professionalDescription":"Experienced residential electrical specialist"""")
+            add(""" "skills":["Electrical"]""".trim())
+            add(""""experienceYears":5""")
+            add(""""serviceArea":"Bole"""")
+            add(""""pricingSummary":"Pricing by scope"""")
+            dobPart?.let { add(""""dateOfBirth":$it""") }
+            genderPart?.let { add(""""gender":$it""") }
+        }.joinToString(",", prefix = "{", postfix = "}")
+
+        val invalidCases = listOf(
+            null to """"FEMALE"""",
+            "null" to """"FEMALE"""",
+            """"$futureDate"""" to """"FEMALE"""",
+            """"$today"""" to """"FEMALE"""",
+            """"$under18Boundary"""" to """"FEMALE"""",
+            """"$tooOldDate"""" to """"FEMALE"""",
+            """"$exact18"""" to null,
+            """"$exact18"""" to "null",
+            """"$exact18"""" to """""""",
+            """"$exact18"""" to """"OTHER"""",
+            """"$exact18"""" to """"NON_BINARY"""",
+        )
+
+        for ((dobPart, genderPart) in invalidCases) {
+            mockMvc.put("/api/v1/customers/me/profile") {
+                bearer(customer.accessToken)
+                contentType = MediaType.APPLICATION_JSON
+                content = customerPayload(dobPart, genderPart)
+            }.andExpect { status { isBadRequest() } }
+
+            mockMvc.put("/api/v1/providers/me/profile") {
+                bearer(provider.accessToken)
+                contentType = MediaType.APPLICATION_JSON
+                content = providerPayload(dobPart, genderPart)
+            }.andExpect { status { isBadRequest() } }
+        }
+
+        // Exact 18th birthday boundary and valid genders succeed and round-trip
+        mockMvc.put("/api/v1/customers/me/profile") {
+            bearer(customer.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = customerPayload(""""$exact18"""", """"FEMALE"""")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.dateOfBirth") { value(exact18.toString()) }
+            jsonPath("$.gender") { value("FEMALE") }
+            jsonPath("$.setupComplete") { value(true) }
+        }
+        mockMvc.get("/api/v1/customers/me/profile") { bearer(customer.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.dateOfBirth") { value(exact18.toString()) }
+            jsonPath("$.gender") { value("FEMALE") }
+        }
+        mockMvc.get("/api/v1/customers/me/onboarding") { bearer(customer.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.setupComplete") { value(true) }
+            jsonPath("$.requirements.dateOfBirthProvided") { value(true) }
+            jsonPath("$.requirements.genderSelected") { value(true) }
+        }
+
+        mockMvc.put("/api/v1/providers/me/profile") {
+            bearer(provider.accessToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = providerPayload(""""$exact18"""", """"MALE"""")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.dateOfBirth") { value(exact18.toString()) }
+            jsonPath("$.gender") { value("MALE") }
+            jsonPath("$.setupComplete") { value(true) }
+        }
+        mockMvc.get("/api/v1/providers/me/profile") { bearer(provider.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.dateOfBirth") { value(exact18.toString()) }
+            jsonPath("$.gender") { value("MALE") }
+        }
+        mockMvc.get("/api/v1/providers/me/onboarding") { bearer(provider.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.setupComplete") { value(true) }
+            jsonPath("$.requirements.dateOfBirthProvided") { value(true) }
+            jsonPath("$.requirements.genderSelected") { value(true) }
+        }
+
+        // Legacy profile missing DOB or gender is not setupComplete
+        jdbc.update("update customer_profiles set date_of_birth = null, gender = null where account_id = ?", customer.account.id)
+        mockMvc.get("/api/v1/customers/me/onboarding") { bearer(customer.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.setupComplete") { value(false) }
+            jsonPath("$.requirements.dateOfBirthProvided") { value(false) }
+            jsonPath("$.requirements.genderSelected") { value(false) }
+        }
+        jdbc.update("update provider_profiles set date_of_birth = null, gender = null where account_id = ?", provider.account.id)
+        mockMvc.get("/api/v1/providers/me/onboarding") { bearer(provider.accessToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.setupComplete") { value(false) }
+            jsonPath("$.requirements.dateOfBirthProvided") { value(false) }
+            jsonPath("$.requirements.genderSelected") { value(false) }
+        }
+    }
+
     private fun providerProfileJson(description: String, skill: String = "Plumbing") =
-        """{"fullName":"Provider Test","professionalDescription":"$description","skills":["$skill"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential plumbing work"}"""
+        """{"fullName":"Provider Test","professionalDescription":"$description","skills":["$skill"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential plumbing work","dateOfBirth":"1990-05-10","gender":"MALE"}"""
 
     private fun customerProfileJson(
         customer: AuthResult,
@@ -1089,7 +1220,7 @@ class ProfilesVerificationPostgresIntegrationTest {
         phone: String?,
         preferredLanguage: String,
         serviceAreaId: String,
-    ) = """{"fullName":"$fullName","email":"${customer.account.email}","phone":${phone?.let { "\"$it\"" } ?: "null"},"preferredLanguage":"$preferredLanguage","serviceAreaId":"$serviceAreaId"}"""
+    ) = """{"fullName":"$fullName","email":"${customer.account.email}","phone":${phone?.let { "\"$it\"" } ?: "null"},"preferredLanguage":"$preferredLanguage","serviceAreaId":"$serviceAreaId","dateOfBirth":"1995-05-15","gender":"FEMALE"}"""
 
     private fun randomDigits() = UUID.randomUUID().toString().filter(Char::isDigit).padEnd(8, '7').take(8)
 

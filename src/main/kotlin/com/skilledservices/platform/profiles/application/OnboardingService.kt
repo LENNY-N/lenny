@@ -23,12 +23,14 @@ data class ContactVerificationStatus(
 
 data class CustomerSetupRequirements(
     val fullNameProvided: Boolean,
+    val dateOfBirthProvided: Boolean,
+    val genderSelected: Boolean,
     val serviceAreaSelected: Boolean,
     val preferredLanguageSelected: Boolean,
     val requiredContactVerified: Boolean,
 ) {
     val complete: Boolean
-        get() = fullNameProvided && serviceAreaSelected && preferredLanguageSelected && requiredContactVerified
+        get() = fullNameProvided && dateOfBirthProvided && genderSelected && serviceAreaSelected && preferredLanguageSelected && requiredContactVerified
 }
 
 data class CustomerOnboardingStatus(
@@ -45,11 +47,13 @@ data class CustomerOnboardingStatus(
 
 data class ProviderSetupRequirements(
     val fullNameProvided: Boolean,
+    val dateOfBirthProvided: Boolean,
+    val genderSelected: Boolean,
     val professionalProfileProvided: Boolean,
     val requiredContactVerified: Boolean,
 ) {
     val complete: Boolean
-        get() = fullNameProvided && professionalProfileProvided && requiredContactVerified
+        get() = fullNameProvided && dateOfBirthProvided && genderSelected && professionalProfileProvided && requiredContactVerified
 }
 
 data class ProviderOnboardingStatus(
@@ -81,13 +85,16 @@ class OnboardingService(
             ?: throw com.skilledservices.platform.profiles.domain.VerificationNotFoundException()
         val requirements = CustomerSetupRequirements(
             fullNameProvided = !profile?.fullName.isNullOrBlank(),
+            dateOfBirthProvided = profile?.dateOfBirth != null,
+            genderSelected = profile?.gender != null,
             serviceAreaSelected = !profile?.serviceAreaId.isNullOrBlank(),
             preferredLanguageSelected = !profile?.preferredLanguage.isNullOrBlank(),
             requiredContactVerified = contact.requiredContactVerified,
         )
         val setupStatus = when {
             requirements.complete -> SetupStatus.COMPLETE
-            requirements.fullNameProvided || requirements.serviceAreaSelected || requirements.preferredLanguageSelected ||
+            requirements.fullNameProvided || requirements.dateOfBirthProvided || requirements.genderSelected ||
+                requirements.serviceAreaSelected || requirements.preferredLanguageSelected ||
                 requirements.requiredContactVerified -> SetupStatus.IN_PROGRESS
             else -> SetupStatus.NOT_STARTED
         }
@@ -114,12 +121,14 @@ class OnboardingService(
             ?: throw com.skilledservices.platform.profiles.domain.VerificationNotFoundException()
         val requirements = ProviderSetupRequirements(
             fullNameProvided = !profile?.fullName.isNullOrBlank(),
+            dateOfBirthProvided = profile?.dateOfBirth != null,
+            genderSelected = profile?.gender != null,
             professionalProfileProvided = profile != null && profile.professionalDescription.isNotBlank() &&
                 profile.skills.isNotEmpty() && profile.serviceArea.isNotBlank() && profile.pricingSummary.isNotBlank(),
             requiredContactVerified = contact.requiredContactVerified,
         )
-        val anyProgress = requirements.fullNameProvided || requirements.professionalProfileProvided ||
-            requirements.requiredContactVerified
+        val anyProgress = requirements.fullNameProvided || requirements.dateOfBirthProvided || requirements.genderSelected ||
+            requirements.professionalProfileProvided || requirements.requiredContactVerified
         return ProviderOnboardingStatus(
             accountStatus = accountStatus,
             role = AccountRole.SERVICE_PROVIDER,

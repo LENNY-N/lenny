@@ -83,7 +83,7 @@ class ProfilePhotoPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(customer.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"Sara Tadesse","email":"${customer.account.email}","phone":null,"preferredLanguage":"en","serviceAreaId":"bole"}"""
+            content = """{"fullName":"Sara Tadesse","email":"${customer.account.email}","phone":null,"preferredLanguage":"en","serviceAreaId":"bole","dateOfBirth":"1995-03-14","gender":"FEMALE"}"""
         }.andExpect {
             status { isOk() }
             jsonPath("$.profilePhotoUrl") { value(null) }
@@ -116,7 +116,7 @@ class ProfilePhotoPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(otherCustomer.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"Other Customer","email":"${otherCustomer.account.email}","phone":null,"preferredLanguage":"en","serviceAreaId":"yeka"}"""
+            content = """{"fullName":"Other Customer","email":"${otherCustomer.account.email}","phone":null,"preferredLanguage":"en","serviceAreaId":"yeka","dateOfBirth":"1992-08-21","gender":"MALE"}"""
         }.andExpect { status { isOk() } }
         mockMvc.get(firstUrl) { bearer(otherCustomer.accessToken) }
             .andExpect { status { isNotFound() } }
@@ -165,7 +165,7 @@ class ProfilePhotoPostgresIntegrationTest {
         mockMvc.put("/api/v1/providers/me/profile") {
             bearer(provider.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"Abel Tesfaye","email":"${provider.account.email}","phone":null,"professionalDescription":"Experienced residential plumbing professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Bole","pricingSummary":"Pricing agreed after inspection","portfolioSummary":"Residential plumbing work"}"""
+            content = """{"fullName":"Abel Tesfaye","email":"${provider.account.email}","phone":null,"professionalDescription":"Experienced residential plumbing professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Bole","pricingSummary":"Pricing agreed after inspection","portfolioSummary":"Residential plumbing work","dateOfBirth":"1991-06-15","gender":"MALE"}"""
         }.andExpect { status { isOk() } }
 
         val photo = png(Color.GREEN)
@@ -192,6 +192,8 @@ class ProfilePhotoPostgresIntegrationTest {
                 status { isOk() }
                 jsonPath("$.profilePhotoAvailable") { value(true) }
                 jsonPath("$.profilePhotoUrl") { value(publicUrl) }
+                jsonPath("$.gender") { value("MALE") }
+                jsonPath("$.dateOfBirth") { doesNotExist() }
                 jsonPath("$.email") { doesNotExist() }
                 jsonPath("$.phone") { doesNotExist() }
             }
@@ -312,7 +314,7 @@ class ProfilePhotoPostgresIntegrationTest {
             bearer(provider.accessToken)
             contentType = MediaType.APPLICATION_JSON
             val extra = work?.let { ""","previousWork":$it""" }.orEmpty()
-            content = """{"fullName":"Abel Tesfaye","professionalDescription":"Experienced residential plumbing professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Bole","pricingSummary":"Pricing agreed after inspection"$extra}"""
+            content = """{"fullName":"Abel Tesfaye","professionalDescription":"Experienced residential plumbing professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Bole","pricingSummary":"Pricing agreed after inspection","dateOfBirth":"1991-06-15","gender":"MALE"$extra}"""
         }
 
     @Test

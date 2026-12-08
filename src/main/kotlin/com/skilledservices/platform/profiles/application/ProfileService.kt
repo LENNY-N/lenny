@@ -9,6 +9,7 @@ import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.profiles.domain.CustomerProfile
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
+import com.skilledservices.platform.profiles.domain.Gender
 import com.skilledservices.platform.profiles.domain.ProfileInvalidException
 import com.skilledservices.platform.profiles.domain.ProfileNotFoundException
 import com.skilledservices.platform.profiles.domain.ProfileRoleRequiredException
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.net.URI
 import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 
 data class CustomerProfileCommand(
@@ -30,6 +32,8 @@ data class CustomerProfileCommand(
     val preferredLanguage: String,
     val serviceAreaId: String?,
     val serviceAreaName: String? = null,
+    val dateOfBirth: LocalDate? = null,
+    val gender: Gender? = null,
 )
 
 data class CustomerProfileView(
@@ -55,6 +59,8 @@ data class ProviderProfileCommand(
     val startingRateEtb: BigDecimal?,
     val qualifications: List<ProviderQualification>?,
     val previousWork: List<ProviderWorkSample>?,
+    val dateOfBirth: LocalDate? = null,
+    val gender: Gender? = null,
 )
 
 data class ProviderProfileView(
@@ -91,6 +97,8 @@ class ProfileService(
         requireRole(accountId, AccountRole.CUSTOMER)
         val fullName = cleanRequired(command.fullName, "fullName", 2, 160)
         val language = cleanRequired(command.preferredLanguage, "preferredLanguage", 2, 32)
+        val dateOfBirth = validateDateOfBirth(command.dateOfBirth)
+        val gender = requireGender(command.gender)
         val existing = customerStore.findByAccountId(accountId)
         val serviceAreaId = command.serviceAreaId?.let { cleanRequired(it, "serviceAreaId", 2, 100) }
         val namedDistrict = command.serviceAreaName?.let {
@@ -120,6 +128,8 @@ class ProfileService(
                 setupComplete = setupComplete,
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
+                dateOfBirth = dateOfBirth,
+                gender = gender,
             ),
         )
         return saved.toView(contact)
@@ -139,6 +149,8 @@ class ProfileService(
         accounts.lockActiveProfileAccount(accountId)
         val existing = providerStore.findByAccountId(accountId)
         val fullName = command.fullName?.let { cleanRequired(it, "fullName", 2, 160) } ?: existing?.fullName
+        val dateOfBirth = validateDateOfBirth(command.dateOfBirth)
+        val gender = requireGender(command.gender)
         val description = cleanRequired(command.professionalDescription, "professionalDescription", 20, 4000)
         val area = cleanRequired(command.serviceArea, "serviceArea", 2, 160)
         val pricing = cleanRequired(command.pricingSummary, "pricingSummary", 2, 1000)
@@ -182,6 +194,8 @@ class ProfileService(
                 startingRateEtb = command.startingRateEtb ?: existing?.startingRateEtb,
                 qualifications = qualifications,
                 previousWork = previousWork,
+                dateOfBirth = dateOfBirth,
+                gender = gender,
             ),
         )
         if (command.previousWork != null) work.removeUnusedPhotos(accountId, existingWork, previousWork)
@@ -213,6 +227,24 @@ class ProfileService(
         return cleaned
     }
 
+    private fun validateDateOfBirth(dateOfBirth: LocalDate?): LocalDate {
+        val dob = dateOfBirth ?: throw ProfileInvalidException("dateOfBirth is required")
+        val today = LocalDate.now(clock)
+        if (!dob.isBefore(today)) {
+            throw ProfileInvalidException("dateOfBirth must be a past date")
+        }
+        if (dob.isAfter(today.minusYears(MIN_AGE_YEARS))) {
+            throw ProfileInvalidException("You must be at least $MIN_AGE_YEARS years old")
+        }
+        if (dob.isBefore(today.minusYears(MAX_AGE_YEARS))) {
+            throw ProfileInvalidException("dateOfBirth must be within the last $MAX_AGE_YEARS years")
+        }
+        return dob
+    }
+
+    private fun requireGender(gender: Gender?): Gender =
+        gender ?: throw ProfileInvalidException("gender is required and must be MALE or FEMALE")
+
     private fun CustomerProfile.toView(contact: AccountContactSnapshot): CustomerProfileView =
         CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact), customerRatings.ratingForCustomer(accountId),
             districtCatalog.findByIdOrLegacyId(serviceAreaId))
@@ -220,11 +252,17 @@ class ProfileService(
     private fun ProviderProfile.toView(contact: AccountContactSnapshot): ProviderProfileView =
         ProviderProfileView(this, contact, isProviderSetupComplete(this, contact))
 
+    companion object {
+        private const val MIN_AGE_YEARS = 18L
+        private const val MAX_AGE_YEARS = 120L
+    }
 }
 
 internal fun isCustomerSetupComplete(profile: CustomerProfile?, contact: AccountContactSnapshot): Boolean =
     profile != null &&
         profile.fullName.isNotBlank() &&
+        profile.dateOfBirth != null &&
+        profile.gender != null &&
         profile.serviceAreaId.isNotBlank() &&
         profile.preferredLanguage.isNotBlank() &&
         contact.requiredContactVerified
@@ -232,6 +270,8 @@ internal fun isCustomerSetupComplete(profile: CustomerProfile?, contact: Account
 internal fun isProviderSetupComplete(profile: ProviderProfile?, contact: AccountContactSnapshot): Boolean =
     profile != null &&
         !profile.fullName.isNullOrBlank() &&
+        profile.dateOfBirth != null &&
+        profile.gender != null &&
         profile.professionalDescription.isNotBlank() &&
         profile.skills.isNotEmpty() &&
         profile.serviceArea.isNotBlank() &&

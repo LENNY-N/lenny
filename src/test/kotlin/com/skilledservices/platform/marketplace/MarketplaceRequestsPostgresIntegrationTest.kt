@@ -254,6 +254,8 @@ class MarketplaceRequestsPostgresIntegrationTest {
             jsonPath("$.items[0].qualifications") { doesNotExist() }
             jsonPath("$.items[0].previousWork") { doesNotExist() }
             jsonPath("$.items[0].verificationApproved") { value(true) }
+            jsonPath("$.items[0].gender") { value("MALE") }
+            jsonPath("$.items[0].dateOfBirth") { doesNotExist() }
             jsonPath("$.items[0].email") { doesNotExist() }
             jsonPath("$.items[0].phone") { doesNotExist() }
         }
@@ -271,6 +273,8 @@ class MarketplaceRequestsPostgresIntegrationTest {
         mockMvc.get("/api/v1/providers/${providerA.account.id}").andExpect {
             status { isOk() }; jsonPath("$.providerId") { value(providerA.account.id.toString()) }
             jsonPath("$.fullName") { value("Tesfaye Mamo") }
+            jsonPath("$.gender") { value("MALE") }
+            jsonPath("$.dateOfBirth") { doesNotExist() }
             jsonPath("$.startingRateEtb") { value(800.5) }
             jsonPath("$.qualifications[0].title") { value("Domestic Plumbing Certificate") }
             jsonPath("$.qualifications[0].issuer") { value("Polytechnic College") }
@@ -440,7 +444,7 @@ class MarketplaceRequestsPostgresIntegrationTest {
         } else ""
         mockMvc.put("/api/v1/providers/me/profile") {
             bearer(provider.accessToken); contentType = MediaType.APPLICATION_JSON
-            content = """{$cardDetails"professionalDescription":"Experienced household plumbing professional","skills":["Plumbing"],"experienceYears":$experience,"serviceArea":"$area","pricingSummary":"From ETB 800 depending on scope","portfolioSummary":"Public project summary"}"""
+            content = """{$cardDetails"professionalDescription":"Experienced household plumbing professional","skills":["Plumbing"],"experienceYears":$experience,"serviceArea":"$area","pricingSummary":"From ETB 800 depending on scope","portfolioSummary":"Public project summary","dateOfBirth":"1990-04-12","gender":"MALE"}"""
         }.andExpect { status { isOk() } }
     }
 

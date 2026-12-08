@@ -10,6 +10,7 @@ import com.skilledservices.platform.marketplace.domain.ServiceCategory
 import com.skilledservices.platform.profiles.api.DistrictResponse
 import com.skilledservices.platform.profiles.api.toResponse
 import com.skilledservices.platform.profiles.application.ProfilePhotoUrls
+import com.skilledservices.platform.profiles.domain.Gender
 import com.skilledservices.platform.profiles.domain.ProviderQualification
 import com.skilledservices.platform.profiles.domain.ProviderWorkSample
 import io.swagger.v3.oas.annotations.media.Schema
@@ -65,6 +66,7 @@ data class PublicAvailabilityRangeResponse(
 data class PublicProviderResponse(
     val providerId: UUID,
     val fullName: String?,
+    val gender: Gender?,
     val professionalTitle: String?,
     val qualificationSummary: String?,
     val professionalDescription: String,
@@ -104,6 +106,7 @@ internal fun CategoryTree.toResponse() = category.toResponse(subcategories.map {
 internal fun PublicProvider.toResponse(includeDetails: Boolean = false) = PublicProviderResponse(
     providerId = profile.providerId,
     fullName = profile.fullName,
+    gender = profile.gender,
     professionalTitle = profile.professionalTitle,
     qualificationSummary = profile.qualificationSummary,
     professionalDescription = profile.professionalDescription,

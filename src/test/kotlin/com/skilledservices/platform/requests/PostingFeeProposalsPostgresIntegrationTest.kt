@@ -483,7 +483,7 @@ class PostingFeeProposalsPostgresIntegrationTest {
         mockMvc.put("/api/v1/providers/me/profile") {
             bearer(provider.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"አበበ ከበደ","professionalTitle":"የቧንቧ ሠራተኛ","professionalDescription":"የውሃ ቧንቧ ጥገና እና ተከላ አገልግሎት","skills":["የፍሳሽ ጥገና"],"experienceYears":6,"serviceArea":"በመላው፡አዲስ፡አበባ","pricingSummary":"ለእያንዳንዱ ሥራ ዋጋ ይወሰናል","qualifications":[{"title":"የቧንቧ ጥገና ማስረጃ","issuer":"ሙያ ኮሌጅ"}]}"""
+            content = """{"fullName":"አበበ ከበደ","professionalTitle":"የቧንቧ ሠራተኛ","professionalDescription":"የውሃ ቧንቧ ጥገና እና ተከላ አገልግሎት","skills":["የፍሳሽ ጥገና"],"experienceYears":6,"serviceArea":"በመላው፡አዲስ፡አበባ","pricingSummary":"ለእያንዳንዱ ሥራ ዋጋ ይወሰናል","qualifications":[{"title":"የቧንቧ ጥገና ማስረጃ","issuer":"ሙያ ኮሌጅ"}],"dateOfBirth":"1989-11-02","gender":"MALE"}"""
         }.andExpect { status { isOk() }; jsonPath("$.fullName") { value("አበበ ከበደ") } }
         assign(provider, plumb)
 
@@ -637,7 +637,7 @@ class PostingFeeProposalsPostgresIntegrationTest {
     private fun completeProvider(result: AuthResult, area: String) {
         mockMvc.put("/api/v1/providers/me/profile") {
             bearer(result.accessToken); contentType = MediaType.APPLICATION_JSON
-            content = """{"professionalDescription":"Experienced professional service provider","skills":["Repairs"],"experienceYears":6,"serviceArea":"$area","pricingSummary":"Pricing by scope"}"""
+            content = """{"professionalDescription":"Experienced professional service provider","skills":["Repairs"],"experienceYears":6,"serviceArea":"$area","pricingSummary":"Pricing by scope","dateOfBirth":"1990-01-15","gender":"MALE"}"""
         }.andExpect { status { isOk() } }
     }
     private fun assign(result: AuthResult, category: UUID) {

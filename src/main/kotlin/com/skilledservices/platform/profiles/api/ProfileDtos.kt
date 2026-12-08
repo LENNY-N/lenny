@@ -11,6 +11,7 @@ import com.skilledservices.platform.profiles.application.ProviderProfileCommand
 import com.skilledservices.platform.profiles.application.ProviderProfileView
 import com.skilledservices.platform.profiles.application.ProviderOnboardingStatus
 import com.skilledservices.platform.profiles.application.ProfilePhotoUrls
+import com.skilledservices.platform.profiles.domain.Gender
 import com.skilledservices.platform.profiles.domain.ProviderAvailability
 import com.skilledservices.platform.profiles.domain.ProviderQualification
 import com.skilledservices.platform.profiles.domain.MAX_PROVIDER_WORK_SAMPLES
@@ -21,6 +22,7 @@ import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
+import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
@@ -29,6 +31,7 @@ import jakarta.validation.constraints.Digits
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 
@@ -52,6 +55,12 @@ data class CustomerProfileRequest(
     @field:Size(min = 2, max = 160)
     @field:Schema(example = "ቦሌ", description = "District name in English or Amharic. Supply this or serviceAreaId.")
     val serviceAreaName: String? = null,
+    @field:NotNull
+    @field:Schema(type = "string", format = "date", example = "1995-05-15", requiredMode = Schema.RequiredMode.REQUIRED)
+    val dateOfBirth: LocalDate? = null,
+    @field:NotNull
+    @field:Schema(example = "FEMALE", requiredMode = Schema.RequiredMode.REQUIRED)
+    val gender: Gender? = null,
 )
 
 data class DistrictResponse(
@@ -82,6 +91,12 @@ data class CustomerProfileResponse(
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
     val profilePhotoUrl: String?,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(type = "string", format = "date", nullable = true)
+    val dateOfBirth: LocalDate?,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(nullable = true)
+    val gender: Gender?,
     val setupComplete: Boolean,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -131,6 +146,12 @@ data class ProviderProfileRequest(
     val qualifications: List<@jakarta.validation.constraints.NotNull ProviderQualificationRequest>? = null,
     @field:Valid @field:Size(max = MAX_PROVIDER_WORK_SAMPLES)
     val previousWork: List<@jakarta.validation.constraints.NotNull ProviderWorkSampleRequest>? = null,
+    @field:NotNull
+    @field:Schema(type = "string", format = "date", example = "1992-03-10", requiredMode = Schema.RequiredMode.REQUIRED)
+    val dateOfBirth: LocalDate? = null,
+    @field:NotNull
+    @field:Schema(example = "MALE", requiredMode = Schema.RequiredMode.REQUIRED)
+    val gender: Gender? = null,
 )
 
 data class ProviderProfileResponse(
@@ -158,6 +179,12 @@ data class ProviderProfileResponse(
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
     val profilePhotoUrl: String?,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(type = "string", format = "date", nullable = true)
+    val dateOfBirth: LocalDate?,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(nullable = true)
+    val gender: Gender?,
     val setupComplete: Boolean,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -192,6 +219,8 @@ data class ProviderAvailabilityResponse(
 
 data class ProviderSetupRequirementsResponse(
     val fullNameProvided: Boolean,
+    val dateOfBirthProvided: Boolean,
+    val genderSelected: Boolean,
     val professionalProfileProvided: Boolean,
     val requiredContactVerified: Boolean,
 )
@@ -215,6 +244,8 @@ data class ContactVerificationStatusResponse(
 
 data class CustomerSetupRequirementsResponse(
     val fullNameProvided: Boolean,
+    val dateOfBirthProvided: Boolean,
+    val genderSelected: Boolean,
     val serviceAreaSelected: Boolean,
     val preferredLanguageSelected: Boolean,
     val requiredContactVerified: Boolean,
@@ -235,13 +266,15 @@ data class CustomerOnboardingStatusResponse(
 )
 
 internal fun CustomerProfileRequest.toCommand() =
-    CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId, serviceAreaName)
+    CustomerProfileCommand(fullName, email, phone, preferredLanguage, serviceAreaId, serviceAreaName, dateOfBirth, gender)
 internal fun AddisAbabaDistrict.toResponse() = DistrictResponse(id, name, nameAm = nameAm)
 internal fun ProviderProfileRequest.toCommand() = ProviderProfileCommand(
     fullName, email, phone, professionalDescription, skills, experienceYears, serviceArea, pricingSummary, portfolioSummary,
     professionalTitle, qualificationSummary, startingRateEtb,
     qualifications?.map { ProviderQualification(it.title, it.issuer, it.awardedYear) },
     previousWork?.map { ProviderWorkSample(it.title, it.description, it.imageUrl) },
+    dateOfBirth,
+    gender,
 )
 internal fun ProviderAvailabilityRequest.toCommand() = ProviderAvailabilityCommand(
     available, ranges.map { AvailabilityRangeCommand(it.dayOfWeek, it.startTime, it.endTime) },
@@ -260,6 +293,8 @@ internal fun CustomerProfileView.toResponse() = CustomerProfileResponse(
     serviceAreaNameAm = district?.nameAm,
     preferredLanguage = profile.preferredLanguage,
     profilePhotoUrl = profile.profilePhotoObjectId?.let(ProfilePhotoUrls::own),
+    dateOfBirth = profile.dateOfBirth,
+    gender = profile.gender,
     setupComplete = setupComplete,
     createdAt = profile.createdAt,
     updatedAt = profile.updatedAt,
@@ -284,6 +319,8 @@ internal fun ProviderProfileView.toResponse() = ProviderProfileResponse(
     previousWork = profile.previousWork,
     profilePhotoAvailable = profile.profilePhotoObjectId != null,
     profilePhotoUrl = profile.profilePhotoObjectId?.let(ProfilePhotoUrls::own),
+    dateOfBirth = profile.dateOfBirth,
+    gender = profile.gender,
     setupComplete = setupComplete,
     createdAt = profile.createdAt,
     updatedAt = profile.updatedAt,
@@ -305,6 +342,8 @@ internal fun CustomerOnboardingStatus.toResponse() = CustomerOnboardingStatusRes
     ),
     requirements = CustomerSetupRequirementsResponse(
         fullNameProvided = requirements.fullNameProvided,
+        dateOfBirthProvided = requirements.dateOfBirthProvided,
+        genderSelected = requirements.genderSelected,
         serviceAreaSelected = requirements.serviceAreaSelected,
         preferredLanguageSelected = requirements.preferredLanguageSelected,
         requiredContactVerified = requirements.requiredContactVerified,
@@ -323,6 +362,8 @@ internal fun ProviderOnboardingStatus.toResponse() = ProviderOnboardingStatusRes
     contactVerification = ContactVerificationStatusResponse(contactVerification.emailVerified, contactVerification.phoneVerified),
     requirements = ProviderSetupRequirementsResponse(
         requirements.fullNameProvided,
+        requirements.dateOfBirthProvided,
+        requirements.genderSelected,
         requirements.professionalProfileProvided,
         requirements.requiredContactVerified,
     ),

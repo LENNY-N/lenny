@@ -116,7 +116,7 @@ class PhoneOtpPostgresIntegrationTest {
         mockMvc.put("/api/v1/providers/me/profile") {
             bearer(legacyClient.accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"professionalDescription":"Experienced legacy client professional","skills":["Electrical"],"experienceYears":3,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope"}"""
+            content = """{"professionalDescription":"Experienced legacy client professional","skills":["Electrical"],"experienceYears":3,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","dateOfBirth":"1990-05-10","gender":"MALE"}"""
         }.andExpect {
             status { isOk() }
             jsonPath("$.fullName") { value(org.hamcrest.Matchers.nullValue()) }
@@ -128,8 +128,16 @@ class PhoneOtpPostgresIntegrationTest {
             status { isOk() }
             jsonPath("$.components.schemas.PublicProviderResponse.properties.email") { doesNotExist() }
             jsonPath("$.components.schemas.PublicProviderResponse.properties.phone") { doesNotExist() }
+            jsonPath("$.components.schemas.PublicProviderResponse.properties.dateOfBirth") { doesNotExist() }
+            jsonPath("$.components.schemas.PublicProviderResponse.properties.gender") { exists() }
+            jsonPath("$.components.schemas.ProviderCustomerProfileResponse.properties.dateOfBirth") { doesNotExist() }
+            jsonPath("$.components.schemas.ProviderCustomerProfileResponse.properties.gender") { exists() }
             jsonPath("$.components.schemas.ProviderProfileResponse.properties.email") { exists() }
             jsonPath("$.components.schemas.ProviderProfileResponse.properties.phone") { exists() }
+            jsonPath("$.components.schemas.ProviderProfileResponse.properties.dateOfBirth") { exists() }
+            jsonPath("$.components.schemas.ProviderProfileResponse.properties.gender") { exists() }
+            jsonPath("$.components.schemas.CustomerProfileResponse.properties.dateOfBirth") { exists() }
+            jsonPath("$.components.schemas.CustomerProfileResponse.properties.gender") { exists() }
         }
     }
 
@@ -326,7 +334,7 @@ class PhoneOtpPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"Phone Customer","email":null,"phone":"$customerPhone","preferredLanguage":"en","serviceAreaId":"bole"}"""
+            content = """{"fullName":"Phone Customer","email":null,"phone":"$customerPhone","preferredLanguage":"en","serviceAreaId":"bole","dateOfBirth":"1994-07-20","gender":"FEMALE"}"""
         }.andExpect {
             status { isOk() }
             jsonPath("$.email") { doesNotExist() }
@@ -436,7 +444,7 @@ class PhoneOtpPostgresIntegrationTest {
     )
 
     private fun providerProfileJson(fullName: String, email: String, phone: String) =
-        """{"fullName":"$fullName","email":"$email","phone":"$phone","professionalDescription":"Experienced home services professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential work"}"""
+        """{"fullName":"$fullName","email":"$email","phone":"$phone","professionalDescription":"Experienced home services professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential work","dateOfBirth":"1990-05-10","gender":"MALE"}"""
 
     private fun randomPhone() = "+2519" + UUID.randomUUID().toString().filter(Char::isDigit).padEnd(8, '7').take(8)
 

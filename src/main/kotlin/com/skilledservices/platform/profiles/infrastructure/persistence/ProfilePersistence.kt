@@ -2,6 +2,7 @@ package com.skilledservices.platform.profiles.infrastructure.persistence
 
 import com.skilledservices.platform.profiles.domain.CustomerProfile
 import com.skilledservices.platform.profiles.domain.CustomerProfileStore
+import com.skilledservices.platform.profiles.domain.Gender
 import com.skilledservices.platform.profiles.domain.ProviderProfile
 import com.skilledservices.platform.profiles.domain.ProviderProfileStore
 import com.skilledservices.platform.profiles.domain.ProviderQualification
@@ -10,6 +11,8 @@ import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
 import jakarta.persistence.ElementCollection
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.FetchType
 import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
@@ -21,6 +24,7 @@ import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.stereotype.Repository
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 @Entity
@@ -35,6 +39,9 @@ class CustomerProfileEntity(
     @Column(name = "setup_complete", nullable = false) var setupComplete: Boolean,
     @Column(name = "created_at", nullable = false) var createdAt: Instant,
     @Column(name = "updated_at", nullable = false) var updatedAt: Instant,
+    @Column(name = "date_of_birth") var dateOfBirth: LocalDate?,
+    @Enumerated(EnumType.STRING)
+    @Column(name = "gender", length = 16) var gender: Gender?,
 )
 
 @Entity
@@ -63,6 +70,9 @@ class ProviderProfileEntity(
     @Column(name = "qualifications", nullable = false) var qualifications: List<ProviderQualification>,
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "previous_work", nullable = false) var previousWork: List<ProviderWorkSample>,
+    @Column(name = "date_of_birth") var dateOfBirth: LocalDate?,
+    @Enumerated(EnumType.STRING)
+    @Column(name = "gender", length = 16) var gender: Gender?,
 )
 
 interface CustomerProfileJpaRepository : JpaRepository<CustomerProfileEntity, UUID>
@@ -86,20 +96,24 @@ class JpaProviderProfileStore(private val repository: ProviderProfileJpaReposito
 
 private fun CustomerProfileEntity.toDomain() = CustomerProfile(
     accountId, fullName, serviceAreaId, serviceAreaName, preferredLanguage, profilePhotoObjectId, setupComplete, createdAt, updatedAt,
+    dateOfBirth, gender,
 )
 
 private fun CustomerProfile.toEntity() = CustomerProfileEntity(
     accountId, fullName, serviceAreaId, serviceAreaName, preferredLanguage, profilePhotoObjectId, setupComplete, createdAt, updatedAt,
+    dateOfBirth, gender,
 )
 
 private fun ProviderProfileEntity.toDomain() = ProviderProfile(
     accountId, fullName, professionalDescription, skills.toSet(), experienceYears, serviceArea, pricingSummary,
     portfolioSummary, profilePhotoObjectId, setupComplete, createdAt, updatedAt,
     professionalTitle, qualificationSummary, startingRateEtb, qualifications, previousWork,
+    dateOfBirth, gender,
 )
 
 private fun ProviderProfile.toEntity() = ProviderProfileEntity(
     accountId, fullName, professionalDescription, skills.toMutableSet(), experienceYears, serviceArea, pricingSummary,
     portfolioSummary, profilePhotoObjectId, setupComplete, createdAt, updatedAt,
     professionalTitle, qualificationSummary, startingRateEtb, qualifications, previousWork,
+    dateOfBirth, gender,
 )

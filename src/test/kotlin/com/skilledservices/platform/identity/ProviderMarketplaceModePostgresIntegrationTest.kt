@@ -65,7 +65,7 @@ class ProviderMarketplaceModePostgresIntegrationTest {
         mvc.get("/api/v1/providers/me/profile") { bearer(customerToken) }.andExpect { status { isForbidden() } }
         mvc.put("/api/v1/customers/me/profile") {
             bearer(customerToken)
-            json("""{"fullName":"Mode Test Provider","phone":"+251911010203","serviceAreaId":"bole","preferredLanguage":"EN"}""")
+            json("""{"fullName":"Mode Test Provider","phone":"+251911010203","serviceAreaId":"bole","preferredLanguage":"EN","dateOfBirth":"1990-05-10","gender":"MALE"}""")
         }.andExpect {
             status { isForbidden() }; jsonPath("$.code") { value("identity.marketplace_mode_contact_read_only") }
         }
@@ -193,8 +193,8 @@ class ProviderMarketplaceModePostgresIntegrationTest {
             values (?,?,'PROVIDER',?,now(),now(),?,'approved',now(),now())
             """.trimIndent(), UUID.randomUUID(), id, if (approved) "APPROVED" else "REJECTED", admin)
         jdbc.update("""
-            insert into provider_profiles(account_id,full_name,professional_description,experience_years,service_area,pricing_summary,setup_complete,created_at,updated_at)
-            values (?,'Mode Test Provider','Experienced household service provider',6,?,'Call for a quote',true,now(),now())
+            insert into provider_profiles(account_id,full_name,professional_description,experience_years,service_area,pricing_summary,setup_complete,created_at,updated_at,date_of_birth,gender)
+            values (?,'Mode Test Provider','Experienced household service provider',6,?,'Call for a quote',true,now(),now(),'1990-05-10','MALE')
             """.trimIndent(), id, area)
         jdbc.update("insert into provider_profile_skills(provider_id,skill) values (?,'Repairs')", id)
         jdbc.update("insert into provider_service_categories(provider_id,category_id,created_at) values (?,?,now())", id, CATEGORY)

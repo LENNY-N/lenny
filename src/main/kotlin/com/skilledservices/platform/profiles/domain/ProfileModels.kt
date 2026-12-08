@@ -2,7 +2,13 @@ package com.skilledservices.platform.profiles.domain
 
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
+
+enum class Gender {
+    MALE,
+    FEMALE,
+}
 
 data class CustomerProfile(
     val accountId: UUID,
@@ -14,6 +20,8 @@ data class CustomerProfile(
     val setupComplete: Boolean,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val dateOfBirth: LocalDate?,
+    val gender: Gender?,
 )
 
 data class ProviderProfile(
@@ -34,6 +42,8 @@ data class ProviderProfile(
     val startingRateEtb: BigDecimal?,
     val qualifications: List<ProviderQualification>,
     val previousWork: List<ProviderWorkSample>,
+    val dateOfBirth: LocalDate?,
+    val gender: Gender?,
 )
 
 data class ProviderQualification(

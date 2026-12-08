@@ -350,7 +350,7 @@ class BookingConfirmationPostgresIntegrationTest {
         val waiting = createProvider(fixture)
         val otherTrade = createProvider(otherCategory)
         jdbc.update(
-            "insert into customer_profiles(account_id,full_name,service_area_id,service_area,preferred_language,setup_complete,created_at,updated_at) values (?,'Sara Tefera','bole','Bole','en',true,now(),now())",
+            "insert into customer_profiles(account_id,full_name,service_area_id,service_area,preferred_language,setup_complete,created_at,updated_at,date_of_birth,gender) values (?,'Sara Tefera','bole','Bole','en',true,now(),now(),'1993-04-20','FEMALE')",
             customer,
         )
         val photo = ByteArrayOutputStream().also {
@@ -402,6 +402,8 @@ class BookingConfirmationPostgresIntegrationTest {
         val profileJson = mockMvc.get(profileUrl) { bearer(access(winner)) }.andExpect {
             status { isOk() }
             jsonPath("$.fullName") { value("Sara Tefera") }
+            jsonPath("$.gender") { value("FEMALE") }
+            jsonPath("$.dateOfBirth") { doesNotExist() }
             jsonPath("$.generalArea") { value("Bole") }
             jsonPath("$.district.nameAm") { value("ቦሌ") }
             jsonPath("$.reviewCount") { value(0) }

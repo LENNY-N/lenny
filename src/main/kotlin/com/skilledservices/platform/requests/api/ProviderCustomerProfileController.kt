@@ -5,6 +5,7 @@ import com.skilledservices.platform.profiles.api.DistrictResponse
 import com.skilledservices.platform.profiles.api.accountId
 import com.skilledservices.platform.profiles.api.profilePhotoResponse
 import com.skilledservices.platform.profiles.api.toResponse
+import com.skilledservices.platform.profiles.domain.Gender
 import com.skilledservices.platform.requests.application.ProviderCustomerProfile
 import com.skilledservices.platform.requests.application.ProviderCustomerProfileService
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
@@ -26,6 +27,8 @@ internal object ProviderCustomerProfileUrls {
 data class ProviderCustomerProfileResponse(
     val customerId: UUID,
     val fullName: String,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    val gender: Gender?,
     val generalArea: String,
     val district: DistrictResponse?,
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
@@ -58,6 +61,6 @@ class ProviderCustomerProfileController(private val service: ProviderCustomerPro
 }
 
 private fun ProviderCustomerProfile.toResponse(url: String) = ProviderCustomerProfileResponse(
-    profile.accountId, profile.fullName, profile.serviceAreaName, district?.toResponse(),
+    profile.accountId, profile.fullName, profile.gender, profile.serviceAreaName, district?.toResponse(),
     profile.profilePhotoObjectId?.let { "$url/profile-photo?v=$it" }, rating.averageRating, rating.reviewCount,
 )
