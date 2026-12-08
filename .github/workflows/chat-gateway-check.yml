@@ -1,0 +1,73 @@
+name: Inspect chat gateway
+on:
+  push:
+    branches: [codex/chat-gateway-check]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST_SELECTOR: ${{ vars.SSH_HOST }}
+      DEV_HOST: ${{ vars.DEV }}
+      PROD_HOST: ${{ vars.PROD }}
+      SSH_USERNAME: ${{ vars.SSH_USERNAME }}
+      SSH_PORT: ${{ vars.SSH_PORT }}
+      BACKEND_FOLDER: ${{ vars.FOLDER_BACKEND }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+    steps:
+      - name: Inspect ingress without changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          case "$HOST_SELECTOR" in
+            DEV) host="$DEV_HOST" ;;
+            PROD) host="$PROD_HOST" ;;
+            *) exit 1 ;;
+          esac
+          [[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$SSH_USERNAME" =~ ^[A-Za-z_][A-Za-z0-9._-]*$ ]]
+          [[ "$SSH_PORT" =~ ^[0-9]+$ ]]
+          [[ "$BACKEND_FOLDER" =~ ^[A-Za-z0-9._/-]+$ && "$BACKEND_FOLDER" != /* && "$BACKEND_FOLDER" != *..* ]]
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -p "$SSH_PORT" \
+            "$SSH_USERNAME@$host" "cd '$BACKEND_FOLDER' && bash -s" <<'REMOTE'
+          set -eu
+          echo "Host service status"
+          for service in nginx caddy cloudflared haproxy traefik; do
+            printf '%s ' "$service"
+            systemctl is-active "$service" 2>/dev/null || true
+          done
+          if sudo -n true 2>/dev/null; then echo "Noninteractive sudo available"; else echo "Noninteractive sudo unavailable"; fi
+          echo "Proxy and Lenny container names"
+          docker ps --format '{{.Names}}' | grep -Ei 'lenny|nginx|caddy|cloudflared|traefik|haproxy' || true
+          echo "Loaded Nginx routing directives for Lenny"
+          if command -v nginx >/dev/null 2>&1; then
+            config="$(sudo -n nginx -T 2>/dev/null || nginx -T 2>/dev/null || true)"
+            printf '%s\n' "$config" | awk '
+              function show() {
+                if (section ~ /server_name[^;]*lenny\.tera\.et|chat-stream|127\.0\.0\.1:3339|localhost:3339/) {
+                  print file
+                  count = split(section, lines, "\n")
+                  for (i = 1; i <= count; i++) if (lines[i] ~ /^[[:space:]]*(location[[:space:]]|proxy_http_version[[:space:]]|proxy_set_header[[:space:]]+(Upgrade|Connection)[[:space:]]|map[[:space:]]+\$http_upgrade[[:space:]])/) print lines[i]
+                }
+              }
+              /^# configuration file / { show(); file = $0; section = ""; next }
+              { section = section $0 "\n" }
+              END { show() }
+            '
+          fi
+          echo "Chat handshake warnings in the last 24 hours"
+          container="$(docker ps --filter 'label=com.docker.compose.service=backend' --filter 'label=com.docker.compose.project=lenny-server' --format '{{.ID}}' | head -n 1)"
+          if [[ -n "$container" ]]; then
+            docker logs --since 24h "$container" 2>&1 |
+              awk '/Handshake failed due to invalid Upgrade header/ { upgrade++ }
+                   /Handshake failed due to invalid Connection header/ { connection++ }
+                   END { print "Invalid Upgrade:", upgrade+0; print "Invalid Connection:", connection+0 }'
+          fi
+          REMOTE
