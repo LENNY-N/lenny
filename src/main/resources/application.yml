@@ -62,6 +62,11 @@ springdoc:
   writer-with-order-by-keys: true
 
 platform:
+  mcp:
+    enabled: ${LENNY_MCP_ENABLED:false}
+    upstream: ${LENNY_MCP_UPSTREAM:http://lenny-mcp:3100/mcp}
+    token: ${LENNY_MCP_TOKEN:}
+    allowed-origin: ${LENNY_MCP_ALLOWED_ORIGIN:}
   push:
     enabled: ${FCM_ENABLED:false}
     project-id: ${FCM_PROJECT_ID:lenny-7befb}

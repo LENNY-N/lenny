@@ -30,6 +30,16 @@ jobs:
           cache: gradle
       - name: Test and build
         run: bash gradlew clean test bootJar --no-daemon --console=plain
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - name: Test MCP
+        working-directory: mcp
+        run: |
+          npm ci
+          npm test
       - name: Check packaged category worker
         run: |
           umask 077
@@ -59,6 +69,7 @@ jobs:
           CBE_RECEIVER_ACCOUNT: ${{ secrets.CBE_RECEIVER_ACCOUNT }}
           CBE_RECEIVER_NAME: ${{ secrets.CBE_RECEIVER_NAME }}
           CBE_ENFORCE_RECEIPT_TIME_WINDOW: ${{ vars.CBE_ENFORCE_RECEIPT_TIME_WINDOW || 'false' }}
+          LENNY_MCP_TOKEN: ${{ secrets.LENNY_MCP_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -72,6 +83,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/lenny-release/category-ml/artifacts"
           cp ML/Dockerfile ML/.dockerignore ML/requirements.txt ML/category_model.py ML/request_boundaries.py ML/service.py "$RUNNER_TEMP/lenny-release/category-ml/"
           cp ML/artifacts/category_model.joblib "$RUNNER_TEMP/lenny-release/category-ml/artifacts/"
+          mkdir -p "$RUNNER_TEMP/lenny-release/mcp"
+          cp mcp/Dockerfile mcp/.dockerignore mcp/package.json mcp/package-lock.json "$RUNNER_TEMP/lenny-release/mcp/"
+          cp -r mcp/src "$RUNNER_TEMP/lenny-release/mcp/"
           python3 - "$RUNNER_TEMP/lenny-release/.env.otp" <<'PY'
           import base64
           import binascii
@@ -90,6 +104,12 @@ jobs:
           if message_key_length != 32:
               raise SystemExit("MESSAGE_ENCRYPTION_KEY_BASE64 must decode to exactly 32 bytes")
           settings = []
+          mcp_token = os.environ.get("LENNY_MCP_TOKEN", "")
+          if mcp_token:
+              if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", mcp_token):
+                  raise SystemExit("Invalid LENNY_MCP_TOKEN")
+              settings.append(f"LENNY_MCP_TOKEN={mcp_token}\n")
+              settings.append("LENNY_MCP_ENABLED=true\n")
           for name in names:
               value = os.environ.get(name) or ("Lenny" if name == "BREVO_FROM_NAME" else "")
               if not value.strip() or any(character in value for character in "\r\n"):
@@ -193,6 +213,8 @@ jobs:
           for attempt in {1..36}; do
             if in_container category-ml python service.py health 2>/dev/null &&
               in_container backend wget -qO- http://127.0.0.1:10000/actuator/health | grep -q '"status":"UP"' &&
+              { [[ "${LENNY_MCP_ENABLED:-false}" != true ]] ||
+                in_container lenny-mcp node -e 'fetch("http://127.0.0.1:3100/mcp").then(r => { if (r.status !== 405) process.exit(1) }).catch(() => process.exit(1))'; } &&
               { [[ "$FCM_ENABLED" != true ]] ||
                 in_container backend wget -qO- http://127.0.0.1:10000/api/v1/health/push | grep -q '"status":"UP"'; }; then
               ready=true

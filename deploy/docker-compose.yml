@@ -32,6 +32,25 @@ services:
       retries: 20
       start_period: 10s
 
+  lenny-mcp:
+    image: lenny-mcp:${RELEASE_SHA:-manual}
+    build: ./mcp
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - mcp-internal
+    environment:
+      LENNY_MCP_BIND_ADDRESS: 0.0.0.0
+      LENNY_MCP_ALLOW_COMPOSE_BACKEND: "true"
+      LENNY_API_URL: http://backend:10000
+      LENNY_PUBLIC_API_URL: https://lenny.tera.et
+
   backend:
     image: lenny-backend:${RELEASE_SHA:-manual}
     build: .
@@ -39,6 +58,7 @@ services:
     networks:
       - default
       - category-internal
+      - mcp-internal
     depends_on:
       postgres:
         condition: service_healthy
@@ -50,6 +70,9 @@ services:
       PORT: "10000"
       SERVER_ADDRESS: 0.0.0.0
       PLATFORM_AI_LOCAL_CATEGORY_URL: http://category-ml:8090
+      LENNY_MCP_ENABLED: "${LENNY_MCP_ENABLED:-false}"
+      LENNY_MCP_TOKEN: "${LENNY_MCP_TOKEN:-}"
+      LENNY_MCP_ALLOWED_ORIGIN: https://lenny.tera.et
       DB_URL: ${DB_URL:?Set DB_URL in .env.server}
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env.server}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.server}
@@ -80,4 +103,6 @@ volumes:
 
 networks:
   category-internal:
+    internal: true
+  mcp-internal:
     internal: true
