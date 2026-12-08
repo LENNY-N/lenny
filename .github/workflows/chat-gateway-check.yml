@@ -62,6 +62,18 @@ jobs:
               END { show() }
             '
           fi
+          echo "Readable Nginx vhost files"
+          for file in /etc/nginx/nginx.conf /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+            [[ -r "$file" && -f "$file" ]] || continue
+            if grep -Eq 'server_name[^;]*lenny\.tera\.et|chat-stream|127\.0\.0\.1:3339|localhost:3339' "$file"; then
+              printf 'Vhost %s (writable: ' "$file"
+              if [[ -w "$file" ]]; then echo 'yes)'; else echo 'no)'; fi
+              awk '/^[[:space:]]*(server_name[[:space:]]+lenny\.tera\.et|location[[:space:]]|proxy_http_version[[:space:]]|proxy_set_header[[:space:]]+(Connection|Upgrade)[[:space:]]|include[[:space:]]+[^;]+;|map[[:space:]]+\$http_upgrade[[:space:]])/ { print }
+                /proxy_pass[[:space:]]+http:\/\/(127\.0\.0\.1|localhost):3339[[:space:]]*;/ { print }' "$file"
+            fi
+          done
+          if sudo -n -l /usr/sbin/nginx -t >/dev/null 2>&1; then echo 'Nginx config-test sudo allowed'; else echo 'Nginx config-test sudo unavailable'; fi
+          if sudo -n -l /usr/bin/systemctl reload nginx >/dev/null 2>&1; then echo 'Nginx reload sudo allowed'; else echo 'Nginx reload sudo unavailable'; fi
           echo "Chat handshake warnings in the last 24 hours"
           container="$(docker ps --filter 'label=com.docker.compose.service=backend' --filter 'label=com.docker.compose.project=lenny-server' --format '{{.ID}}' | head -n 1)"
           if [[ -n "$container" ]]; then
