@@ -89,6 +89,45 @@ class AdminAccountDirectoryIntegrationTest {
         val response=mvc.get("/api/v1/admin/accounts/$user"){header("Authorization","Bearer ${access(admin)}")}.andExpect{status{isOk()}}.andReturn().response.contentAsString
         assertFalse(response.contains("passwordHash"));assertFalse(response.contains("credentialVersion"));assertFalse(response.contains("hidden-hash"))
     }
+    @Test fun `dashboard counts active accounts by role and reflects account changes`() {
+        val before = reporting.dashboard()
+        val customer = account()
+        val provider = account("SERVICE_PROVIDER")
+        val dualRole = account("SERVICE_PROVIDER")
+        jdbc.update("insert into account_roles(account_id,role) values (?,'CUSTOMER')", dualRole)
+        account(status = "SUSPENDED")
+        account("SERVICE_PROVIDER", status = "DEACTIVATED")
+        account("ADMIN")
+        val history = account()
+        jdbc.update("update accounts set history_only=true,email=null,password_hash=null,status='DEACTIVATED',email_verified=false where id=?", history)
+
+        val added = reporting.dashboard()
+        assertEquals(before.totalCustomers + 2, added.totalCustomers)
+        assertEquals(before.totalProviders + 2, added.totalProviders)
+
+        jdbc.update("update accounts set status='SUSPENDED' where id=?", customer)
+        jdbc.update("update accounts set status='DEACTIVATED' where id=?", provider)
+        val removed = reporting.dashboard()
+        assertEquals(before.totalCustomers + 1, removed.totalCustomers)
+        assertEquals(before.totalProviders + 1, removed.totalProviders)
+
+        jdbc.update("update accounts set status='ACTIVE' where id=?", customer)
+        assertEquals(before.totalCustomers + 2, reporting.dashboard().totalCustomers)
+        jdbc.update("delete from accounts where id=?", dualRole)
+        assertEquals(before.totalCustomers + 1, reporting.dashboard().totalCustomers)
+        assertEquals(before.totalProviders, reporting.dashboard().totalProviders)
+
+        val admin = account("ADMIN")
+        val response = mvc.get("/api/v1/admin/dashboard") { header("Authorization", "Bearer ${access(admin)}") }
+            .andExpect {
+                status { isOk() }
+                header { string("Cache-Control", "no-store") }
+                jsonPath("$.totalCustomers") { value(before.totalCustomers + 1) }
+                jsonPath("$.totalProviders") { value(before.totalProviders) }
+            }.andReturn().response
+        assertTrue(response.getHeaders("Vary").any { "Authorization" in it.split(',').map(String::trim) })
+    }
+
     @Test fun `dashboard verification totals match the submitted review queue`() {
         val submitted = account()
         val unsubmitted = account()

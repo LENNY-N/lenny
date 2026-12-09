@@ -319,8 +319,8 @@ class Milestone8PostgresIntegrationTest {
         }.andExpect { status { isOk() }; jsonPath("$.status") { value("SUSPENDED") }; jsonPath("$.roles[0]") { value("SERVICE_PROVIDER") } }
         assertEquals("SUSPENDED", jdbc.queryForObject("select status from accounts where id=?", String::class.java, target))
 
-        val expectedCustomers = jdbc.queryForObject("select count(distinct account_id) from account_roles where role='CUSTOMER'", Long::class.java)!!
-        val expectedProviders = jdbc.queryForObject("select count(distinct account_id) from account_roles where role='SERVICE_PROVIDER'", Long::class.java)!!
+        val expectedCustomers = jdbc.queryForObject("select count(*) from account_roles r join accounts a on a.id=r.account_id where r.role='CUSTOMER' and a.status='ACTIVE' and not a.history_only", Long::class.java)!!
+        val expectedProviders = jdbc.queryForObject("select count(*) from account_roles r join accounts a on a.id=r.account_id where r.role='SERVICE_PROVIDER' and a.status='ACTIVE' and not a.history_only", Long::class.java)!!
         mockMvc.get("/api/v1/admin/dashboard") { bearer(admin) }.andExpect {
             status { isOk() }; jsonPath("$.totalCustomers") { value(expectedCustomers) }; jsonPath("$.totalProviders") { value(expectedProviders) }
             jsonPath("$.verificationCounts") { exists() }; jsonPath("$.bookingCounts") { exists() }; jsonPath("$.postingFeeCounts") { exists() }

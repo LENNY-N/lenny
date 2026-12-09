@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.annotation.Isolation
 import java.time.Instant
 import java.util.UUID
 
@@ -38,10 +39,10 @@ class AdministrationReportingService(
     private val jdbc: JdbcTemplate,
     private val namedJdbc: NamedParameterJdbcTemplate,
 ) {
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun dashboard() = AdminDashboardMetrics(
-        totalCustomers = count("select count(distinct account_id) from account_roles where role='CUSTOMER'"),
-        totalProviders = count("select count(distinct account_id) from account_roles where role='SERVICE_PROVIDER'"),
+        totalCustomers = activeAccountCount("CUSTOMER"),
+        totalProviders = activeAccountCount("SERVICE_PROVIDER"),
         verificationCounts = mapOf("PENDING" to 0L, "APPROVED" to 0L, "REJECTED" to 0L) +
             grouped("select status, count(*) as count from marketplace_verifications where submitted_at is not null group by status"),
         activeCategories = count("select count(*) from service_categories where active=true"),
@@ -79,6 +80,13 @@ class AdministrationReportingService(
         val pages = if (total == 0L) 0 else ((total + size - 1) / size).toInt()
         return PageResponse(items, page, size, total, pages, page + 1 < pages)
     }
+
+    private fun activeAccountCount(role: String) = jdbc.queryForObject(
+        """select count(*) from accounts a
+            where a.status = 'ACTIVE' and not a.history_only
+            and exists (select 1 from account_roles r where r.account_id = a.id and r.role = ?)""",
+        Long::class.java, role,
+    ) ?: 0L
 
     private fun count(sql: String) = jdbc.queryForObject(sql, Long::class.java) ?: 0L
     private fun grouped(sql: String) = jdbc.query(sql) { rs, _ -> rs.getString(1) to rs.getLong(2) }.toMap()

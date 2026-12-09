@@ -13,6 +13,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.*
 import org.springframework.validation.annotation.Validated
+import org.springframework.http.CacheControl
+import org.springframework.http.HttpHeaders
+import org.springframework.http.ResponseEntity
 import java.time.Instant
 import java.util.UUID
 
@@ -28,7 +31,11 @@ class AdministrationController(
     private val reporting: AdministrationReportingService,
     private val accounts: AccountAdministrationService,
 ) {
-    @GetMapping("/dashboard") fun dashboard() = reporting.dashboard()
+    @GetMapping("/dashboard")
+    fun dashboard() = ResponseEntity.ok()
+        .varyBy(HttpHeaders.AUTHORIZATION)
+        .cacheControl(CacheControl.noStore())
+        .body(reporting.dashboard())
 
     @GetMapping("/audit-events")
     fun audit(@RequestParam(required = false) actorId: UUID?,
