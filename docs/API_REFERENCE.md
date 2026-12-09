@@ -98,7 +98,11 @@ Fetch current conversation metadata and messages after reconnecting. Reconnect w
 
 Android push delivers generic alerts for new chat messages. Notification taps use `conversationId` to open the chat and use `accountId` to verify the active account. FCM readiness checks validate requests without sending a notification. Lenny skips queued alerts for revoked sessions, read notifications, and accounts that have disabled communication notifications.
 
-Blocking restricts new messages, Direct Invitations, and Proposals. It never cancels an existing Booking or erases messages/history. Persistent notifications contain concise event text and entity identifiers, never exact locations, phone numbers, report descriptions, message bodies, evidence, or provider callback payloads. Support resolution records an outcome only; it performs no refund or service-payment operation and does not guess a post-`UNDER_REVIEW` Booking state.
+Blocking restricts new messages, Direct Invitations, Proposals, invitation acceptance, and booking confirmation. Provider job feeds exclude jobs from either-direction blocked customers before pagination. Open invitation list and detail responses return `invitationStatus: "UNAVAILABLE"` and `isBlocked: true` while either block exists. Customer requests, customer proposal views, and both participants' booking lists and details also include `isBlocked`.
+
+Use `isBlocked` to display restricted cards and suppress new interaction controls. Confirmed bookings retain their service status, cancellation options, and history. After the last block is removed, a still-open invitation becomes available again. Both accounts receive `MARKETPLACE_AVAILABILITY_CHANGED` notifications. Existing conversations also emit `USER_BLOCKED` or `USER_UNBLOCKED` through the chat stream. Reload marketplace cards after these updates and on reconnect. `GET /api/v1/me/blocks` continues to list blocks created by the caller.
+
+Persistent notifications contain concise event text and entity identifiers. Support resolution records an outcome only and does not perform refunds.
 
 ## Customer profile and onboarding
 

@@ -70,7 +70,7 @@ data class CustomerBookingResponse(val id: UUID, val requestId: UUID, val propos
     val cancellationReason: String?, val statusHistory: List<BookingStatusHistoryResponse>, val locationUrl: String?,
     val sessions: List<BookingSession>, val availableActions: List<BookingActionResponse>,
     val cancelledBy: BookingActorContext?, val reschedule: BookingRescheduleResponse?, val canProposeReschedule: Boolean,
-    val scheduledTimeZone: String)
+    val scheduledTimeZone: String, val isBlocked: Boolean)
 data class ProviderBookingResponse(val id: UUID, val requestId: UUID, val proposalId: UUID, val customerId: UUID,
     val scheduledStart: Instant, val scheduledEnd: Instant, val agreedPrice: BigDecimal, val currency: String,
     val status: String, val generalArea: String, val exactLocation: String?, val customerPhone: String?, val description: String, val confirmedAt: Instant,
@@ -79,7 +79,8 @@ data class ProviderBookingResponse(val id: UUID, val requestId: UUID, val propos
     val title: String, val customerName: String?, val categoryId: UUID, val category: BookingCategoryResponse?,
     val parentCategory: BookingCategoryResponse?, val scheduledTimeZone: String, val scheduledLocalStart: LocalDateTime, val locationUrl: String?,
     val sessions: List<BookingSession>, val availableActions: List<BookingActionResponse>,
-    val cancelledBy: BookingActorContext?, val reschedule: BookingRescheduleResponse?, val canProposeReschedule: Boolean)
+    val cancelledBy: BookingActorContext?, val reschedule: BookingRescheduleResponse?, val canProposeReschedule: Boolean,
+    val isBlocked: Boolean)
 
 @RestController
 @RequestMapping(CUSTOMER_API)
@@ -160,7 +161,7 @@ private fun BookingDetails.toCustomerResponse() = CustomerBookingResponse(bookin
     request.generalArea, request.exactLocation, request.description, booking.confirmedAt, booking.startedAt,
     booking.providerReportedCompleteAt, booking.completedAt, booking.cancelledAt, booking.cancellationReason, history.map { it.toResponse() },
     request.locationUrl, sessions, booking.availableActions(BookingActorContext.CUSTOMER), booking.cancelledBy(),
-    rescheduleFor(BookingActorContext.CUSTOMER), canProposeReschedule, BookingService.ADDIS_ABABA.id)
+    rescheduleFor(BookingActorContext.CUSTOMER), canProposeReschedule, BookingService.ADDIS_ABABA.id, isBlocked)
 private fun BookingDetails.toProviderResponse() = ProviderBookingResponse(booking.id, booking.requestId, booking.proposalId, booking.customerId,
     booking.scheduledStart, booking.scheduledEnd, booking.agreedPrice, booking.currency, booking.status.name,
     request.generalArea, request.exactLocation, customerPhone, request.description, booking.confirmedAt, booking.startedAt,
@@ -169,7 +170,7 @@ private fun BookingDetails.toProviderResponse() = ProviderBookingResponse(bookin
     category?.toBookingCategoryResponse(), parentCategory?.toBookingCategoryResponse(), BookingService.ADDIS_ABABA.id,
     LocalDateTime.ofInstant(booking.scheduledStart, BookingService.ADDIS_ABABA), request.locationUrl, sessions,
     booking.availableActions(BookingActorContext.PROVIDER), booking.cancelledBy(),
-    rescheduleFor(BookingActorContext.PROVIDER), canProposeReschedule)
+    rescheduleFor(BookingActorContext.PROVIDER), canProposeReschedule, isBlocked)
 
 private fun Booking.availableActions(actor: BookingActorContext) = BookingAction.availableFor(actor, status).map { action ->
     val path = when (action) {

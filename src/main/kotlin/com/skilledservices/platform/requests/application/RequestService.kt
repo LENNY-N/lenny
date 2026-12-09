@@ -1,5 +1,7 @@
 package com.skilledservices.platform.requests.application
 
+import com.skilledservices.platform.communication.domain.UserBlockStore
+
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.marketplace.domain.CategoryInactiveException
@@ -59,9 +61,10 @@ data class UpdateRequestCommand(
 )
 
 data class AttachmentUpload(val originalFilename: String, val contentType: String, val content: ByteArray)
-data class RequestDetails(val request: ServiceRequest, val invitation: DirectInvitation?, val attachments: List<RequestAttachment>)
+data class RequestDetails(val request: ServiceRequest, val invitation: DirectInvitation?, val attachments: List<RequestAttachment>,
+    val isBlocked: Boolean = false)
 data class ProviderInvitationDetails(val invitation: DirectInvitation, val request: ServiceRequest,
-    val attachments: List<RequestAttachment>, val customerName: String?, val myProposal: Proposal?)
+    val attachments: List<RequestAttachment>, val customerName: String?, val myProposal: Proposal?, val isBlocked: Boolean = false)
 data class RequestAttachmentDownload(val originalFilename: String, val contentType: String, val content: ByteArray)
 
 @Service
@@ -83,6 +86,7 @@ class RequestService(
     private val notifications: PlatformNotificationPort,
     private val interactionPolicy: MarketplaceInteractionPolicy,
     private val clock: Clock,
+    private val blocks: UserBlockStore,
 ) {
     @Transactional
     fun create(customerId: UUID, command: CreateRequestCommand): RequestDetails {
@@ -265,9 +269,11 @@ class RequestService(
         return invitation to request
     }
 
-    private fun providerInvitationDetails(invitation: DirectInvitation, request: ServiceRequest, proposal: Proposal?) =
-        ProviderInvitationDetails(invitation, request, attachments.findByRequestId(request.id),
-            customerProfiles.findByAccountId(request.customerId)?.fullName?.takeIf(String::isNotBlank), proposal)
+    private fun providerInvitationDetails(invitation: DirectInvitation, request: ServiceRequest, proposal: Proposal?): ProviderInvitationDetails {
+        val blocked = blocks.existsEitherDirection(invitation.providerId, request.customerId)
+        return ProviderInvitationDetails(invitation.forInteraction(request, blocked), request, attachments.findByRequestId(request.id),
+            customerProfiles.findByAccountId(request.customerId)?.fullName?.takeIf(String::isNotBlank), proposal, blocked)
+    }
 
     @Transactional(readOnly = true)
     fun downloadAttachment(requesterId: UUID, attachmentId: UUID): RequestAttachmentDownload {
@@ -290,7 +296,11 @@ class RequestService(
         return request
     }
 
-    private fun details(request: ServiceRequest) = RequestDetails(request, invitations.findByRequestId(request.id), attachments.findByRequestId(request.id))
+    private fun details(request: ServiceRequest): RequestDetails {
+        val blocked = request.providerId?.let { blocks.existsEitherDirection(request.customerId, it) } == true
+        return RequestDetails(request, invitations.findByRequestId(request.id)?.forInteraction(request, blocked),
+            attachments.findByRequestId(request.id), blocked)
+    }
     private fun requireCustomer(id: UUID) { if (!identity.hasRole(id, AccountRole.CUSTOMER)) throw RequestNotOwnedException() }
     private fun requireProvider(id: UUID) { if (!identity.hasRole(id, AccountRole.SERVICE_PROVIDER)) throw InvitationNotFoundException() }
     private fun requirePage(page: Int, size: Int) { if (page < 0 || size !in 1..100) throw InvalidRequestException("page must be non-negative and size must be between 1 and 100") }
@@ -356,3 +366,7 @@ class RequestService(
         })
     }
 }
+
+private fun DirectInvitation.forInteraction(request: ServiceRequest, blocked: Boolean): DirectInvitation =
+    if (blocked && request.status == ServiceRequestStatus.OPEN && status in setOf(InvitationStatus.PENDING, InvitationStatus.ACCEPTED))
+        copy(status = InvitationStatus.UNAVAILABLE) else this

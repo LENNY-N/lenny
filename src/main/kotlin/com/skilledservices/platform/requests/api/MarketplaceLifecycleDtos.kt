@@ -114,7 +114,7 @@ data class ProposalProviderSummary(
     val pricingSummary: String,
     val profilePhotoAvailable: Boolean,
 )
-data class CustomerProposalResponse(val proposal: ProposalResponse, val provider: ProposalProviderSummary)
+data class CustomerProposalResponse(val proposal: ProposalResponse, val provider: ProposalProviderSummary, val isBlocked: Boolean)
 
 internal fun PostingFeePaymentResult.toResponse() = PostingFeePaymentResponse(
     transaction.id, transaction.requestId, transaction.amount, transaction.currency, transaction.status,
@@ -142,4 +142,5 @@ internal fun CustomerProposalDetails.toResponse() = CustomerProposalResponse(
         ProposalProviderSummary(it.providerId, it.professionalDescription, it.skills,
             it.experienceYears, it.serviceArea, it.pricingSummary, it.profilePhotoAvailable)
     } ?: ProposalProviderSummary(proposal.providerId, "Provider profile unavailable", emptySet(), 0, "", "", false),
+    isBlocked,
 )

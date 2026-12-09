@@ -1,5 +1,7 @@
 package com.skilledservices.platform.booking.application
 
+import com.skilledservices.platform.communication.domain.UserBlockStore
+
 import com.skilledservices.platform.booking.domain.*
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountStatus
@@ -22,7 +24,7 @@ data class ConfirmBookingCommand(val scheduledStart: OffsetDateTime, val schedul
 data class CancelBookingCommand(val reason: String?)
 data class BookingDetails(val booking: Booking, val request: BookingRequestSnapshot, val customerPhone: String?, val history: List<BookingStatusHistory>,
     val sessions: List<BookingSession>, val customerName: String? = null, val category: ServiceCategory? = null, val parentCategory: ServiceCategory? = null,
-    val reschedule: BookingReschedule? = null, val canProposeReschedule: Boolean = false)
+    val reschedule: BookingReschedule? = null, val canProposeReschedule: Boolean = false, val isBlocked: Boolean = false)
 
 internal fun weeklyBookingSessions(start: Instant, end: Instant, occurrences: Int) = List(occurrences) { index ->
     BookingSession(start.atZone(BookingService.ADDIS_ABABA).plusWeeks(index.toLong()).toInstant(),
@@ -63,6 +65,7 @@ class BookingService(
     private val identity: IdentityAccountQuery,
     private val notifications: PlatformNotificationPort,
     private val clock: Clock,
+    private val blocks: UserBlockStore,
 ) : ProviderBookingAvailabilityQuery, BookingDisputePort, BookingFeedbackQuery {
     @Transactional
     fun confirm(customerId: UUID, proposalId: UUID, command: ConfirmBookingCommand): BookingDetails {
@@ -340,6 +343,7 @@ class BookingService(
             booking, selections.requestSnapshot(booking.requestId), identity.accountPhone(booking.customerId), history.findByBookingId(booking.id),
             listOf(BookingSession(booking.scheduledStart, booking.scheduledEnd)) + bookings.findAdditionalSessions(booking.id),
             reschedule = latest, canProposeReschedule = canReschedule(booking, now) && latest?.status != BookingRescheduleStatus.PENDING,
+            isBlocked = blocks.existsEitherDirection(booking.customerId, booking.providerId),
         )
     }
 

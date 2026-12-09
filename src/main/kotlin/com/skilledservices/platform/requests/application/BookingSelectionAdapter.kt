@@ -4,6 +4,7 @@ import com.skilledservices.platform.booking.domain.*
 import com.skilledservices.platform.requests.domain.*
 import com.skilledservices.platform.shared.events.PlatformNotification
 import com.skilledservices.platform.shared.events.PlatformNotificationPort
+import com.skilledservices.platform.shared.events.MarketplaceInteractionPolicy
 import org.springframework.stereotype.Service
 import java.time.Instant
 import java.util.UUID
@@ -16,12 +17,14 @@ class RequestsBookingSelectionAdapter(
     private val providerEligibility: ProviderRequestEligibility,
     private val activities: MarketplaceActivityStore,
     private val notifications: PlatformNotificationPort,
+    private val interactions: MarketplaceInteractionPolicy,
 ) : BookingSelectionPort {
     override fun lockForAcceptance(customerId: UUID, proposalId: UUID): BookingSelection {
         requests.lockCustomerSelection(customerId)
         val proposal = proposals.findByIdForUpdate(proposalId) ?: throw ProposalNotAcceptableException()
         val request = requests.findByIdForUpdate(proposal.requestId) ?: throw ProposalNotAcceptableException()
         if (request.customerId != customerId) throw BookingNotOwnedException()
+        interactions.requireAllowed(customerId, proposal.providerId)
         if (request.status !in setOf(ServiceRequestStatus.OPEN, ServiceRequestStatus.PROVIDER_SELECTED)) throw ProposalNotAcceptableException()
         if (proposal.status !in setOf(ProposalStatus.PENDING, ProposalStatus.ACCEPTED)) throw ProposalNotAcceptableException()
         if (!providerEligibility.isEligibleFor(proposal.providerId, request)) throw ProviderNotEligibleException()

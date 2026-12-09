@@ -247,6 +247,7 @@ class BlockingService(
     private val relationships: MarketplaceRelationshipQuery,
     private val audit: PlatformAuditStore,
     private val clock: Clock,
+    private val notifications: PlatformNotificationPort,
 ) : MarketplaceInteractionPolicy {
     @Transactional(readOnly = true)
     override fun requireAllowed(firstAccountId: UUID, secondAccountId: UUID) {
@@ -277,6 +278,10 @@ class BlockingService(
     private fun publishBlockChange(type: ChatEventType, accountId: UUID, counterpartId: UUID) {
         for (conversationId in conversations.findIdsBetween(accountId, counterpartId)) {
             events.publishEvent(ChatEvent(type, conversationId, accountId, counterpartId))
+        }
+        for ((recipient, counterpart) in listOf(accountId to counterpartId, counterpartId to accountId)) {
+            notifications.publish(PlatformNotification(recipient, "MARKETPLACE_AVAILABILITY_CHANGED",
+                "Marketplace availability updated", "Refresh your invitations, proposals, and bookings.", "ACCOUNT", counterpart))
         }
     }
 }

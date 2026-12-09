@@ -86,6 +86,7 @@ data class CustomerServiceRequestResponse(
     val cancelledAt: Instant?,
     val title: String?,
     val locationUrl: String?,
+    val isBlocked: Boolean,
 )
 
 data class ProviderInvitationResponse(
@@ -111,6 +112,7 @@ data class ProviderInvitationResponse(
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
     val myProposal: ProviderProposalSummary?,
+    val isBlocked: Boolean,
 )
 
 internal fun CreateServiceRequestRequest.toCommand() = CreateRequestCommand(type, categoryId, providerId, description, generalArea, exactLocation, preferredDate, preferredStartTime, preferredEndTime, urgency, budgetMin, budgetMax, specialInstructions, title, locationUrl)
@@ -122,12 +124,12 @@ internal fun RequestDetails.toCustomerResponse() = CustomerServiceRequestRespons
     request.budgetMin, request.budgetMax, request.specialInstructions, invitation?.status,
     request.type == ServiceRequestType.JOB_POSTING && request.status == ServiceRequestStatus.AWAITING_POSTING_FEE,
     request.status == ServiceRequestStatus.OPEN, attachments.map { it.toResponse() }, request.createdAt, request.updatedAt, request.cancelledAt,
-    request.title, request.locationUrl,
+    request.title, request.locationUrl, isBlocked,
 )
 internal fun ProviderInvitationDetails.toProviderResponse() = ProviderInvitationResponse(
     invitation.id, invitation.status, request.id, request.categoryId, request.description, request.generalArea,
     request.preferredDate, request.preferredStartTime, request.preferredEndTime, request.urgency,
     request.budgetMin, request.budgetMax, request.specialInstructions, attachments.map { it.toResponse() }, invitation.createdAt,
     request.displayTitle, request.customerId, customerName, ProviderCustomerProfileUrls.invitation(invitation.id),
-    myProposal?.toProviderSummary(),
+    myProposal?.toProviderSummary(), isBlocked,
 )

@@ -262,6 +262,76 @@ class CommunicationSupportPostgresIntegrationTest {
     }
 
     @Test
+    fun `either direction of blocking makes invitation cards unavailable and denies booking selection`() {
+        for (providerBlocks in listOf(false, true)) {
+            val f = directFixture()
+            val invitation = jdbc.queryForObject("select id from invitations where request_id=?", UUID::class.java, f.request)!!
+            val proposal = UUID.randomUUID()
+            jdbc.update("insert into proposals(id,request_id,provider_id,proposed_price,expected_timeline,provider_message,status,created_at,updated_at) values (?,?,?,500.00,'One day','Existing pending proposal','PENDING',now(),now())",
+                proposal, f.request, f.provider)
+            val blocker = if (providerBlocks) f.provider else f.customer
+            val blocked = if (providerBlocks) f.customer else f.provider
+            mockMvc.post("/api/v1/me/blocks") {
+                bearer(blocker); json("""{"blockedAccountId":"$blocked"}""")
+            }.andExpect { status { isCreated() } }
+
+            for (account in listOf(f.customer, f.provider)) {
+                mockMvc.get("/api/v1/me/notifications") { bearer(account) }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.items[?(@.type == 'MARKETPLACE_AVAILABILITY_CHANGED')]") { isNotEmpty() }
+                }
+            }
+            mockMvc.get("/api/v1/providers/me/invitations/$invitation") { bearer(f.provider) }.andExpect {
+                status { isOk() }
+                jsonPath("$.isBlocked") { value(true) }
+                jsonPath("$.invitationStatus") { value("UNAVAILABLE") }
+            }
+            mockMvc.get("/api/v1/providers/me/invitations") { bearer(f.provider) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[?(@.invitationId == '$invitation')].invitationStatus") {
+                    value(org.hamcrest.Matchers.contains("UNAVAILABLE"))
+                }
+            }
+            mockMvc.get("/api/v1/customers/me/requests/${f.request}") { bearer(f.customer) }.andExpect {
+                status { isOk() }
+                jsonPath("$.isBlocked") { value(true) }
+                jsonPath("$.invitationStatus") { value("UNAVAILABLE") }
+            }
+            mockMvc.get("/api/v1/customers/me/proposals/$proposal") { bearer(f.customer) }.andExpect {
+                status { isOk() }; jsonPath("$.isBlocked") { value(true) }
+            }
+            mockMvc.post("/api/v1/providers/me/invitations/$invitation/accept") { bearer(f.provider) }.andExpect {
+                status { isConflict() }; jsonPath("$.code") { value("INTERACTION_BLOCKED") }
+            }
+            mockMvc.post("/api/v1/customers/me/proposals/$proposal/accept") {
+                bearer(f.customer); json("""{"scheduledStart":"${Instant.now().plusSeconds(86_400).atOffset(ZoneOffset.UTC)}"}""")
+            }.andExpect { status { isConflict() }; jsonPath("$.code") { value("INTERACTION_BLOCKED") } }
+            assertEquals(0, jdbc.queryForObject("select count(*) from bookings where request_id=?", Int::class.java, f.request))
+
+            mockMvc.delete("/api/v1/me/blocks/$blocked") { bearer(blocker) }.andExpect { status { isNoContent() } }
+            mockMvc.get("/api/v1/providers/me/invitations/$invitation") { bearer(f.provider) }.andExpect {
+                status { isOk() }
+                jsonPath("$.isBlocked") { value(false) }
+                jsonPath("$.invitationStatus") { value("PENDING") }
+            }
+
+            jdbc.update("update service_requests set request_type='JOB_POSTING',provider_id=null where id=?", f.request)
+            jdbc.update("update provider_profiles set service_area='All Addis Ababa' where account_id=?", f.provider)
+            mockMvc.get("/api/v1/providers/me/jobs") { bearer(f.provider) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[?(@.requestId == '${f.request}')]") { isNotEmpty() }
+            }
+            mockMvc.post("/api/v1/me/blocks") {
+                bearer(blocker); json("""{"blockedAccountId":"$blocked"}""")
+            }.andExpect { status { isCreated() } }
+            mockMvc.get("/api/v1/providers/me/jobs") { bearer(f.provider) }.andExpect {
+                status { isOk() }
+                jsonPath("$.items[?(@.requestId == '${f.request}')]") { isEmpty() }
+            }
+        }
+    }
+
+    @Test
     fun `both booking participants can privately report and block each other`() {
         val fixture = bookingFixture()
         val unrelated = rawAccount(AccountRole.CUSTOMER)
@@ -285,6 +355,13 @@ class CommunicationSupportPostgresIntegrationTest {
                 bearer(actor); json("""{"blockedAccountId":"$counterpart","reasonCategory":"SAFETY"}""")
             }.andExpect { status { isCreated() } }
         }
+        for ((role, account) in listOf("customers" to fixture.customer, "providers" to fixture.provider)) {
+            mockMvc.get("/api/v1/$role/me/bookings/$bookingId") { bearer(account) }.andExpect {
+                status { isOk() }
+                jsonPath("$.isBlocked") { value(true) }
+                jsonPath("$.status") { value("CONFIRMED") }
+            }
+        }
         pairs.forEach { (actor, counterpart) ->
             mockMvc.get("/api/v1/me/reports") { bearer(actor) }.andExpect {
                 status { isOk() }
@@ -307,12 +384,18 @@ class CommunicationSupportPostgresIntegrationTest {
 
         mockMvc.delete("/api/v1/me/blocks/${fixture.provider}") { bearer(fixture.customer) }
             .andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/customers/me/bookings/$bookingId") { bearer(fixture.customer) }.andExpect {
+            status { isOk() }; jsonPath("$.isBlocked") { value(true) }
+        }
         mockMvc.post("/api/v1/me/conversations/$conversationId/messages") {
             bearer(fixture.provider); json("""{"body":"The other block is still in force."}""")
         }.andExpect { status { isConflict() }; jsonPath("$.code") { value("INTERACTION_BLOCKED") } }
 
         mockMvc.delete("/api/v1/me/blocks/${fixture.customer}") { bearer(fixture.provider) }
             .andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/customers/me/bookings/$bookingId") { bearer(fixture.customer) }.andExpect {
+            status { isOk() }; jsonPath("$.isBlocked") { value(false) }
+        }
         mockMvc.post("/api/v1/me/conversations/$conversationId/messages") {
             bearer(fixture.provider); json("""{"body":"Messaging is available again."}""")
         }.andExpect { status { isCreated() } }
