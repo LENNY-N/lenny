@@ -130,7 +130,7 @@ Customer and private provider profile responses return the versioned owner URL i
 | `PUT /api/v1/providers/me/availability` | P | Replace the complete weekly availability document. | Validates non-overlap and time ranges; 400 on invalid schedule. |
 | `POST /api/v1/providers/me/previous-work` | P | Add an optional portfolio entry with multipart `title`, `description`, and one JPEG or PNG `file`. | Repeat for up to 20 Previous Work items. Admins can preview uploaded photos during review. |
 
-Both owner profile endpoints accept and return `dateOfBirth` (ISO `YYYY-MM-DD`, a past date) and `gender` (`FEMALE`, `MALE`, `NON_BINARY`, `OTHER`, or `PREFER_NOT_TO_SAY`). Both fields are required for setup completion and new verification submissions. Old profile update requests can omit fields already saved, and existing marketplace approvals remain valid. Onboarding returns `requirements.dateOfBirthProvided` and `requirements.genderProvided`. Both marketplace modes share these details.
+Both owner profile endpoints accept and return `dateOfBirth` (ISO `YYYY-MM-DD`, a past date) and `gender` (`MALE` or `FEMALE`). Both fields are required for setup completion and new verification submissions. Old profile update requests can omit fields already saved, and existing marketplace approvals remain valid. Onboarding returns `requirements.dateOfBirthProvided` and `requirements.genderProvided`. Both marketplace modes share these details.
 
 ## Verification and protected evidence
 
@@ -198,9 +198,11 @@ Validation failures use the standard ProblemDetail response. Expect `400 INVALID
 
 | Method and path | Auth | Purpose and principal fields | Important state/errors |
 | --- | --- | --- | --- |
-| `GET /api/v1/providers` | Public | Filter by `categoryId`, `serviceArea`, `available`, `minExperience`, `minRating`, requested date/time, `pricingText`, `sort`, `page`, `size`; rating sort is supported. | Only approved, eligible providers. Service area uses the same district and citywide coverage rules as the job feed. Unrated providers return `averageRating=null`, `ratingCount=0`; no private contact/exact location. |
+| `GET /api/v1/providers` | Public | Filter by `categoryId`, `serviceArea`, `gender`, `available`, `minExperience`, `minRating`, requested date/time, `pricingText`, `sort`, `page`, `size`. | Only approved, eligible providers. Service area uses the same district and citywide coverage rules as the job feed. Unrated providers return `averageRating=null` and `ratingCount=0`. |
 | `GET /api/v1/providers/{providerId}` | Public | Public provider projection, categories and availability summary. | 404 when provider is not marketplace-public. |
 | `GET /api/v1/providers/compare?ids=...` | Public | Compare 2–5 approved providers without ranking. | 400 invalid count; 404 any non-public provider. |
+
+`PublicProviderResponse.gender` is `MALE`, `FEMALE`, or `null`. Profiles with no saved gender return `null` and appear when browsing without a gender filter. The optional `gender` query accepts the two values case-insensitively and filters before ranking and pagination. Unsupported values return `400 CATEGORY_INVALID`. Date of birth, contact details, and exact location are private.
 
 Discovery, comparison, and public detail include a `reliability` object.
 `completedBookings` and `eligibleConcludedBookings` are lifetime counts.

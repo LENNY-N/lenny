@@ -326,7 +326,7 @@ class PhoneOtpPostgresIntegrationTest {
         mockMvc.put("/api/v1/customers/me/profile") {
             bearer(accessToken)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"fullName":"Phone Customer","email":null,"phone":"$customerPhone","preferredLanguage":"en","serviceAreaId":"bole","dateOfBirth":"1995-04-12","gender":"OTHER"}"""
+            content = """{"fullName":"Phone Customer","email":null,"phone":"$customerPhone","preferredLanguage":"en","serviceAreaId":"bole","dateOfBirth":"1995-04-12","gender":"FEMALE"}"""
         }.andExpect {
             status { isOk() }
             jsonPath("$.email") { doesNotExist() }
@@ -436,7 +436,7 @@ class PhoneOtpPostgresIntegrationTest {
     )
 
     private fun providerProfileJson(fullName: String, email: String, phone: String) =
-        """{"fullName":"$fullName","email":"$email","phone":"$phone","professionalDescription":"Experienced home services professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential work","dateOfBirth":"1995-04-12","gender":"OTHER"}"""
+        """{"fullName":"$fullName","email":"$email","phone":"$phone","professionalDescription":"Experienced home services professional","skills":["Plumbing"],"experienceYears":5,"serviceArea":"Addis Ababa","pricingSummary":"Pricing depends on scope","portfolioSummary":"Residential work","dateOfBirth":"1995-04-12","gender":"FEMALE"}"""
 
     private fun randomPhone() = "+2519" + UUID.randomUUID().toString().filter(Char::isDigit).padEnd(8, '7').take(8)
 

@@ -1,8 +1,8 @@
 package com.skilledservices.platform.marketplace.application
 
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
+import com.skilledservices.platform.identity.domain.AccountGender
 import com.skilledservices.platform.identity.domain.AccountRole
-import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.marketplace.domain.*
 import com.skilledservices.platform.profiles.application.AddisAbabaDistrict
 import com.skilledservices.platform.profiles.application.ProviderServiceAreaMatcher
@@ -26,6 +26,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 
 data class CategoryCommand(val parentId: UUID?, val nameEn: String, val nameAm: String, val description: String?, val active: Boolean, val descriptionAm: String? = null)
@@ -123,11 +124,28 @@ class ProviderCategoryService(
     }
 }
 
+enum class ProviderDiscoveryGender {
+    FEMALE, MALE;
+
+    companion object {
+        fun parse(value: String): ProviderDiscoveryGender =
+            entries.firstOrNull { it.name == value.trim().uppercase(Locale.ROOT) }
+                ?: throw CategoryInvalidException("gender must be FEMALE or MALE")
+
+        fun fromAccount(gender: AccountGender?): ProviderDiscoveryGender? = when (gender) {
+            AccountGender.FEMALE -> FEMALE
+            AccountGender.MALE -> MALE
+            null -> null
+        }
+    }
+}
+
 data class ProviderDiscoveryFilter(
     val categoryId: UUID?, val serviceArea: String?, val available: Boolean?, val minExperience: Int?,
     val requestedDate: LocalDate?, val startTime: LocalTime?, val endTime: LocalTime?, val pricingText: String?,
     val minRating: Double?, val sort: String, val page: Int, val size: Int, val query: String? = null,
     val budgetMax: BigDecimal? = null,
+    val gender: ProviderDiscoveryGender? = null,
 )
 
 data class PublicProvider(
@@ -140,6 +158,7 @@ data class PublicProvider(
     val ratingCount: Long = 0,
     val recommendation: ProviderRecommendation? = null,
     val reliability: ProviderReliabilitySignals = ProviderReliabilitySignals(),
+    val gender: ProviderDiscoveryGender? = null,
 )
 
 @Service
@@ -168,14 +187,18 @@ class ProviderDiscoveryService(
         val search = TextSearch(filter.query)
         val allProfiles = profiles.findAll().filterNot { it.providerId == excludedProviderId }
         val providerIds = allProfiles.map { it.providerId }.toSet()
-        val activeAccounts = identity.accountStatuses(providerIds).filterValues { it == AccountStatus.ACTIVE }.keys
+        val activeAccounts = identity.activeAccountGenders(providerIds)
+            .mapValues { (_, gender) -> ProviderDiscoveryGender.fromAccount(gender) }
         val eligibleProviders = eligibility.eligibleProviderIds(providerIds)
         val categoryMap = categoryStore.findAll().associateBy { it.id }
         val assignments = assignmentStore.findByProviderIds(providerIds).groupBy { it.providerId }
         val ratingMap = ratings.aggregates(providerIds)
         var results = allProfiles.mapNotNull { profile ->
-            if (profile.providerId !in activeAccounts || profile.providerId !in eligibleProviders) null
-            else publicProvider(profile, ratingMap[profile.providerId], assignments[profile.providerId].orEmpty(), categoryMap)
+            val providerId = profile.providerId
+            val gender = activeAccounts[providerId]
+            if (providerId !in activeAccounts || providerId !in eligibleProviders ||
+                (filter.gender != null && gender != filter.gender)) null
+            else publicProvider(profile, ratingMap[providerId], assignments[providerId].orEmpty(), categoryMap, gender)
         }
         results = results.filter { result ->
             (allowedCategories == null || result.categories.any { it.id in allowedCategories }) &&
@@ -227,13 +250,15 @@ class ProviderDiscoveryService(
     }
 
     private fun publicProvider(profile: DiscoverableProviderProfile, rating: ProviderRatingAggregate?): PublicProvider? {
-        if (identity.accountStatus(profile.providerId) != AccountStatus.ACTIVE || !eligibility.isMarketplaceEligible(profile.providerId)) return null
+        val activeAccounts = identity.activeAccountGenders(setOf(profile.providerId))
+        if (profile.providerId !in activeAccounts || !eligibility.isMarketplaceEligible(profile.providerId)) return null
         return publicProvider(profile, rating, assignmentStore.findByProviderId(profile.providerId),
-            categoryStore.findAll().associateBy { it.id })
+            categoryStore.findAll().associateBy { it.id }, ProviderDiscoveryGender.fromAccount(activeAccounts[profile.providerId]))
     }
 
     private fun publicProvider(profile: DiscoverableProviderProfile, rating: ProviderRatingAggregate?,
-        assignments: List<ProviderCategoryAssignment>, categoriesById: Map<UUID, ServiceCategory>): PublicProvider? {
+        assignments: List<ProviderCategoryAssignment>, categoriesById: Map<UUID, ServiceCategory>,
+        gender: ProviderDiscoveryGender?): PublicProvider? {
         val categories = assignments.mapNotNull { categoriesById[it.categoryId] }.filter { it.active }
         if (categories.isEmpty()) return null
         return PublicProvider(
@@ -243,6 +268,7 @@ class ProviderDiscoveryService(
             coversAllAddisAbaba = serviceAreas.isCitywide(profile.serviceArea),
             averageRating = rating?.averageRating,
             ratingCount = rating?.ratingCount ?: 0,
+            gender = gender,
         )
     }
 

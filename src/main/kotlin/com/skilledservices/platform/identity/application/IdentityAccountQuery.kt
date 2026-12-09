@@ -1,5 +1,7 @@
 package com.skilledservices.platform.identity.application
 
+import com.skilledservices.platform.identity.domain.AccountGender
+
 import com.skilledservices.platform.identity.domain.AccountRole
 import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.identity.domain.AccountStore
@@ -24,6 +26,9 @@ class IdentityAccountQuery(
 
     @Transactional(readOnly = true)
     fun accountStatuses(accountIds: Set<UUID>): Map<UUID, AccountStatus> = accountStore.findStatuses(accountIds)
+
+    @Transactional(readOnly = true)
+    fun activeAccountGenders(accountIds: Set<UUID>): Map<UUID, AccountGender?> = accountStore.findActiveGenders(accountIds)
 
     @Transactional(readOnly = true)
     fun accountPhone(accountId: UUID): String? = accountStore.findById(accountId)?.phone

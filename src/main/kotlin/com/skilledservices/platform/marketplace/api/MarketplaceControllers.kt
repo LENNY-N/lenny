@@ -3,12 +3,15 @@ package com.skilledservices.platform.marketplace.api
 import com.skilledservices.platform.marketplace.application.CategoryService
 import com.skilledservices.platform.marketplace.application.ProviderCategoryService
 import com.skilledservices.platform.marketplace.application.ProviderDiscoveryFilter
+import com.skilledservices.platform.marketplace.application.ProviderDiscoveryGender
 import com.skilledservices.platform.marketplace.application.ProviderDiscoveryService
 import com.skilledservices.platform.shared.api.PageResponse
 import com.skilledservices.platform.profiles.application.ProfilePhotoService
 import com.skilledservices.platform.profiles.api.profilePhotoResponse
 import org.springframework.http.ResponseEntity
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -93,9 +96,13 @@ class ProviderDiscoveryController(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
         @RequestParam(required = false) budgetMax: BigDecimal?,
+        @Parameter(description = "Filter by a provider's disclosed gender (case-insensitive).",
+            schema = Schema(implementation = ProviderDiscoveryGender::class))
+        @RequestParam(required = false) gender: String?,
     ): PageResponse<PublicProviderResponse> {
         val result = service.search(
-            ProviderDiscoveryFilter(categoryId, serviceArea, available, minExperience, requestedDate, startTime, endTime, pricingText, minRating, sort, page, size, q, budgetMax),
+            ProviderDiscoveryFilter(categoryId, serviceArea, available, minExperience, requestedDate, startTime, endTime,
+                pricingText, minRating, sort, page, size, q, budgetMax, gender?.let(ProviderDiscoveryGender::parse)),
             jwt.customerViewerId(),
         )
         return PageResponse(result.items.map { it.toResponse() }, result.page, result.size, result.totalItems, result.totalPages, result.hasNext)

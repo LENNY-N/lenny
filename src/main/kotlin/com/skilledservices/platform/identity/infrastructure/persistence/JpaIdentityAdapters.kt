@@ -1,6 +1,7 @@
 package com.skilledservices.platform.identity.infrastructure.persistence
 
 import com.skilledservices.platform.identity.domain.Account
+import com.skilledservices.platform.identity.domain.AccountStatus
 import com.skilledservices.platform.identity.domain.AccountStore
 import com.skilledservices.platform.identity.domain.RefreshSession
 import com.skilledservices.platform.identity.domain.RefreshSessionStore
@@ -33,6 +34,8 @@ class JpaAccountStore(
 
     override fun findStatuses(ids: Set<UUID>) = if (ids.isEmpty()) emptyMap() else
         repository.findStatuses(ids).associate { it.getId() to it.getStatus() }
+    override fun findActiveGenders(ids: Set<UUID>) = if (ids.isEmpty()) emptyMap() else
+        repository.findGendersByStatus(ids, AccountStatus.ACTIVE).associate { it.getId() to it.getGender() }
 
     override fun save(account: Account): Account = repository.saveAndFlush(account.toEntity()).toDomain()
 }

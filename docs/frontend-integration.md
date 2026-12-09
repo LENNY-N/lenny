@@ -108,7 +108,7 @@ Availability is a weekly template. `available` is a global switch; `ranges` cont
 
 ## Verification submission
 
-Save `dateOfBirth` as `YYYY-MM-DD` and `gender` as `FEMALE`, `MALE`, `NON_BINARY`, `OTHER`, or `PREFER_NOT_TO_SAY` through the existing customer or provider profile PUT before submitting verification. Use the owner profile response to prefill the fields. The onboarding response lists missing values in `requirements.dateOfBirthProvided` and `requirements.genderProvided`.
+Save `dateOfBirth` as `YYYY-MM-DD` and `gender` as `MALE` or `FEMALE` through the existing customer or provider profile PUT before submitting verification. Use the owner profile response to prefill the fields. The onboarding response lists missing values in `requirements.dateOfBirthProvided` and `requirements.genderProvided`.
 
 Current state:
 

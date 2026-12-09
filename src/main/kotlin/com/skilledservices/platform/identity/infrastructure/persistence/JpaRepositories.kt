@@ -1,5 +1,8 @@
 package com.skilledservices.platform.identity.infrastructure.persistence
 
+import com.skilledservices.platform.identity.domain.AccountGender
+import com.skilledservices.platform.identity.domain.AccountStatus
+
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -26,6 +29,14 @@ interface AccountJpaRepository : JpaRepository<AccountEntity, UUID> {
     fun findByIdForUpdate(@Param("id") id: UUID): AccountEntity?
     @Query("select a.id as id, a.status as status from AccountEntity a where a.id in :ids")
     fun findStatuses(@Param("ids") ids: Set<UUID>): List<AccountStatusProjection>
+
+    @Query("select a.id as id, a.gender as gender from AccountEntity a where a.id in :ids and a.status = :status")
+    fun findGendersByStatus(@Param("ids") ids: Set<UUID>, @Param("status") status: AccountStatus): List<AccountGenderProjection>
+}
+
+interface AccountGenderProjection {
+    fun getId(): UUID
+    fun getGender(): AccountGender?
 }
 
 interface AccountStatusProjection {

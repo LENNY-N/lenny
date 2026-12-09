@@ -16,7 +16,7 @@ enum class AccountStatus {
     DEACTIVATED,
 }
 
-enum class AccountGender { FEMALE, MALE, NON_BINARY, OTHER, PREFER_NOT_TO_SAY }
+enum class AccountGender { FEMALE, MALE }
 
 data class Account(
     val id: UUID,

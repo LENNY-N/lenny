@@ -7,6 +7,7 @@ import com.skilledservices.platform.marketplace.domain.ProviderCategoryStore
 import com.skilledservices.platform.profiles.domain.*
 import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.not
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -172,6 +173,76 @@ class MarketplaceRequestsPostgresIntegrationTest {
         }
         listOf(direct, citywide, pending, unavailable, wrongCategory, wrongArea).forEach {
             accountStore.save(it.account.copy(status = AccountStatus.DEACTIVATED, updatedAt = clock.instant()))
+        }
+    }
+
+    @Test
+    fun `provider gender filters before paging and respects public visibility`() {
+        val admin = createAdmin()
+        val category = createCategory(admin.token, "Gender Filter Example", "የማጣሪያ ሙከራ")
+        val woman = registerProvider()
+        val man = registerProvider()
+        val withheld = registerProvider()
+        val unset = registerProvider()
+        val outsideDistrict = registerProvider()
+        val pending = registerProvider()
+        val fixtures = listOf(woman, man, withheld, unset, outsideDistrict, pending)
+
+        saveProviderProfile(woman, "All Addis Ababa", 6, gender = AccountGender.FEMALE)
+        saveProviderProfile(man, "Bole", 20, gender = AccountGender.MALE)
+        saveProviderProfile(withheld, "Bole", 3)
+        saveProviderProfile(unset, "Bole", 2)
+        saveProviderProfile(outsideDistrict, "Kirkos", 9, gender = AccountGender.FEMALE)
+        saveProviderProfile(pending, "Bole", 12, gender = AccountGender.FEMALE)
+        fixtures.forEach { assignCategories(it.accessToken, category) }
+        fixtures.filter { it != pending }.forEach {
+            setVerification(it, MarketplaceVerificationStatus.APPROVED, admin.id)
+        }
+
+        val query = "/api/v1/providers?categoryId=$category&serviceArea=Bole&sort=experience,desc"
+        mockMvc.get("$query&gender=female&size=1").andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.hasNext") { value(false) }
+            jsonPath("$.items[0].providerId") { value(woman.account.id.toString()) }
+            jsonPath("$.items[0].gender") { value("FEMALE") }
+            jsonPath("$.items[0].dateOfBirth") { doesNotHaveJsonPath() }
+        }
+        mockMvc.get("$query&gender=MALE").andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].providerId") { value(man.account.id.toString()) }
+            jsonPath("$.items[0].gender") { value("MALE") }
+        }
+        mockMvc.get("$query&gender=FEMALE&size=1&page=1").andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items", hasSize<Any>(0))
+        }
+        mockMvc.get(query).andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(4) }
+            jsonPath("$.items[2].providerId") { value(withheld.account.id.toString()) }
+            jsonPath("$.items[2].gender") { value(nullValue()) }
+            jsonPath("$.items[3].gender") { value(nullValue()) }
+        }
+        mockMvc.get("/api/v1/providers/${withheld.account.id}").andExpect {
+            status { isOk() }
+            jsonPath("$.gender") { value(nullValue()) }
+        }
+        for (gender in listOf("PREFER_NOT_TO_SAY", "NON_BINARY", "OTHER")) {
+            mockMvc.get("$query&gender=$gender").andExpect { status { isBadRequest() } }
+        }
+        mockMvc.get("$query&gender=unknown").andExpect { status { isBadRequest() } }
+        mockMvc.get("/v3/api-docs").andExpect {
+            status { isOk() }
+            jsonPath("$.paths['/api/v1/providers'].get.parameters[?(@.name == 'gender')]") { isNotEmpty() }
+            jsonPath("$.components.schemas.PublicProviderResponse.properties.gender") { exists() }
+            jsonPath("$.components.schemas.PublicProviderResponse.properties.dateOfBirth") { doesNotHaveJsonPath() }
+        }
+        fixtures.forEach { fixture ->
+            val account = requireNotNull(accountStore.findById(fixture.account.id))
+            accountStore.save(account.copy(status = AccountStatus.DEACTIVATED, updatedAt = clock.instant()))
         }
     }
 
@@ -427,7 +498,9 @@ class MarketplaceRequestsPostgresIntegrationTest {
         }.andExpect { status { isOk() } }
     }
 
-    private fun saveProviderProfile(provider: AuthResult, area: String, experience: Int, includeCardDetails: Boolean = false) {
+    private fun saveProviderProfile(
+        provider: AuthResult, area: String, experience: Int, includeCardDetails: Boolean = false, gender: AccountGender? = null,
+    ) {
         val cardDetails = if (includeCardDetails) {
             """
                 "fullName":"Tesfaye Mamo",
@@ -438,9 +511,10 @@ class MarketplaceRequestsPostgresIntegrationTest {
                 "previousWork":[{"title":"Kitchen Pipe Replacement","description":"Replaced the sink trap and shutoff valves.","imageUrl":"https://images.example.com/kitchen.jpg"}],
             """.trimIndent()
         } else ""
+        val demographics = gender?.let { """"dateOfBirth":"1992-06-12","gender":"${it.name}",""" }.orEmpty()
         mockMvc.put("/api/v1/providers/me/profile") {
             bearer(provider.accessToken); contentType = MediaType.APPLICATION_JSON
-            content = """{$cardDetails"professionalDescription":"Experienced household plumbing professional","skills":["Plumbing"],"experienceYears":$experience,"serviceArea":"$area","pricingSummary":"From ETB 800 depending on scope","portfolioSummary":"Public project summary"}"""
+            content = """{$cardDetails$demographics"professionalDescription":"Experienced household plumbing professional","skills":["Plumbing"],"experienceYears":$experience,"serviceArea":"$area","pricingSummary":"From ETB 800 depending on scope","portfolioSummary":"Public project summary"}"""
         }.andExpect { status { isOk() } }
     }
 

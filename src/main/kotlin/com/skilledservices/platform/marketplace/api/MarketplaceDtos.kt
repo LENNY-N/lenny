@@ -1,5 +1,7 @@
 package com.skilledservices.platform.marketplace.api
 
+import com.fasterxml.jackson.annotation.JsonInclude
+
 import com.skilledservices.platform.marketplace.application.CategoryCommand
 import com.skilledservices.platform.marketplace.application.CategoryTree
 import com.skilledservices.platform.marketplace.application.CategoryUpdateCommand
@@ -93,6 +95,9 @@ data class PublicProviderResponse(
     @field:Schema(description = "Weighted score out of 100 and point breakdown, returned only for recommendation search")
     val recommendation: ProviderRecommendation? = null,
     val reliability: ProviderReliabilitySignals,
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(nullable = true, description = "MALE or FEMALE, or null until a gender is selected.")
+    val gender: String?,
 )
 
 internal fun CreateCategoryRequest.toCommand() = CategoryCommand(parentId, nameEn, nameAm, description, active, descriptionAm)
@@ -128,4 +133,5 @@ internal fun PublicProvider.toResponse(includeDetails: Boolean = false) = Public
     previousWork = profile.previousWork.takeIf { includeDetails },
     recommendation = recommendation,
     reliability = reliability,
+    gender = gender?.name,
 )

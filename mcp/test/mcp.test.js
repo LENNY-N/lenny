@@ -16,6 +16,7 @@ const providerId = "f511d18c-13c5-4942-955a-71fc7b1d2d12";
 const category = { id: categoryId, name: { en: "Plumbing", am: "ቧንቧ" } };
 const provider = {
   providerId,
+  gender: "FEMALE",
   fullName: "Example Provider",
   categories: [category],
   serviceArea: "All Addis Ababa",
@@ -102,13 +103,14 @@ test("provider search preserves Lenny ranking, maps filters, and returns only se
   const { origin, requests } = await fixture(t);
   const client = await connect(t, origin);
   const result = await call(client, "search_providers", {
-    categoryId, query: "የቧንቧ ሥራ & leak", serviceArea: "Bole", sort: "recommended", budgetMax: 550.50,
+    categoryId, gender: "FEMALE", query: "የቧንቧ ሥራ & leak", serviceArea: "Bole", sort: "recommended", budgetMax: 550.50,
     requestedDate: "2026-12-18", startTime: "09:00", endTime: "11:00", size: 1,
   });
   assert.equal(result.isError, undefined);
   assert.match(result.structuredContent.availabilityNote, /checks it again/);
   const match = result.structuredContent.items[0];
   assert.equal(match.providerId, providerId);
+  assert.equal(match.gender, "FEMALE");
   assert.equal(match.coversAllAddisAbaba, true);
   assert.equal(match.averageRating, null);
   assert.equal(match.recommendation.matchScore, 81);
@@ -116,7 +118,7 @@ test("provider search preserves Lenny ranking, maps filters, and returns only se
   assert.equal(requests[0].method, "GET");
   assert.equal(requests[0].url.pathname, "/api/v1/providers");
   assert.deepEqual(Object.fromEntries(requests[0].url.searchParams), {
-    categoryId, q: "የቧንቧ ሥራ & leak", serviceArea: "Bole", sort: "recommended", budgetMax: "550.5",
+    categoryId, gender: "FEMALE", q: "የቧንቧ ሥራ & leak", serviceArea: "Bole", sort: "recommended", budgetMax: "550.5",
     requestedDate: "2026-12-18", startTime: "09:00", endTime: "11:00", page: "0", size: "1",
   });
 });
@@ -138,7 +140,7 @@ test("invalid filters and injected input keys are rejected before any backend ca
   const { origin, requests } = await fixture(t);
   const client = await connect(t, origin);
   for (const args of [
-    { size: 21 }, { page: -1 }, { categoryId: "not-a-uuid" }, { query: "  " },
+    { size: 21 }, { page: -1 }, { categoryId: "not-a-uuid" }, { query: "  " }, { gender: "OTHER" },
     { requestedDate: "2026-02-30", startTime: "09:00", endTime: "10:00" },
     { requestedDate: "2026-12-18", startTime: "24:00", endTime: "10:00" },
     { requestedDate: "2026-12-18", startTime: "11:00", endTime: "10:00" },

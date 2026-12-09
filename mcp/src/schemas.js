@@ -15,6 +15,7 @@ export const categoriesResult = z.object({ categories: z.array(categoryTree) });
 
 export const providerInput = z.strictObject({
   categoryId: z.uuid().optional().describe("Category or subcategory ID from list_categories."),
+  gender: z.enum(["MALE", "FEMALE"]).optional().describe("Filter by the provider's selected gender."),
   serviceArea: shortText.optional().describe("Service district name, for example Bole or ቦሌ."),
   query: shortText.optional().describe("Service or provider search text in English or Amharic."),
   available: z.boolean().optional().describe("Filter by the provider's current availability setting."),
@@ -34,6 +35,7 @@ export const providerInput = z.strictObject({
 
 const provider = z.object({
   providerId: z.uuid(),
+  gender: z.enum(["MALE", "FEMALE"]).nullish(),
   fullName: z.string().nullish(),
   professionalTitle: z.string().nullish(),
   categories: z.array(categorySummary),

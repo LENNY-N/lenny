@@ -15,6 +15,9 @@ interface AccountStore {
     fun findByIdForUpdate(id: UUID): Account? = findById(id)
     fun findStatuses(ids: Set<UUID>): Map<UUID, AccountStatus> =
         ids.mapNotNull { id -> findById(id)?.let { id to it.status } }.toMap()
+    // Active accounts with no gender still appear in the result with a null value.
+    fun findActiveGenders(ids: Set<UUID>): Map<UUID, AccountGender?> =
+        ids.mapNotNull { id -> findById(id)?.takeIf { it.status == AccountStatus.ACTIVE }?.let { id to it.gender } }.toMap()
     fun save(account: Account): Account
 }
 

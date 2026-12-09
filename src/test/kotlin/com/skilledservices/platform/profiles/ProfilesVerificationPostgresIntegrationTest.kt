@@ -527,6 +527,44 @@ class ProfilesVerificationPostgresIntegrationTest {
         Files.writeString(snapshotDirectory.resolve("openapi.json"), openApi)
     }
 
+    @Test
+    fun `gender migration clears legacy choices and preserves selected male and female values`() {
+        val migration = requireNotNull(javaClass.getResource("/db/migration/V38__restrict_account_gender.sql")).readText()
+        dataSource.connection.use { connection ->
+            connection.autoCommit = false
+            try {
+                connection.createStatement().use { statement ->
+                    statement.execute("create temporary table accounts (id int primary key, gender varchar(32), updated_at timestamptz, constraint ck_accounts_gender check (gender in ('MALE','FEMALE','OTHER','NON_BINARY','PREFER_NOT_TO_SAY'))) on commit drop")
+                    statement.execute("create temporary table customer_profiles (account_id int, setup_complete boolean) on commit drop")
+                    statement.execute("create temporary table provider_profiles (account_id int, setup_complete boolean) on commit drop")
+                    statement.execute("insert into accounts (id, gender) values (1,'MALE'),(2,'FEMALE'),(3,'OTHER'),(4,'NON_BINARY'),(5,'PREFER_NOT_TO_SAY')")
+                    statement.execute("insert into customer_profiles select id,true from accounts")
+                    statement.execute("insert into provider_profiles select id,true from accounts")
+                    for (sql in migration.split(';').filter { it.isNotBlank() }) statement.execute(sql)
+                    statement.executeQuery("select count(*) from accounts where gender is null").use {
+                        it.next()
+                        assertEquals(3, it.getInt(1))
+                    }
+                    statement.executeQuery("select count(*) from accounts where gender in ('MALE','FEMALE')").use {
+                        it.next()
+                        assertEquals(2, it.getInt(1))
+                    }
+                    for (table in listOf("customer_profiles", "provider_profiles")) {
+                        statement.executeQuery("select count(*) from $table where setup_complete").use {
+                            it.next()
+                            assertEquals(2, it.getInt(1))
+                        }
+                    }
+                    org.junit.jupiter.api.assertThrows<java.sql.SQLException> {
+                        statement.execute("insert into accounts(id,gender) values (6,'OTHER')")
+                    }
+                }
+            } finally {
+                connection.rollback()
+            }
+        }
+    }
+
     private fun registerCustomer(withDemographics: Boolean = true): AuthResult = authService.registerCustomer(
         RegistrationCommand("customer-${UUID.randomUUID()}@example.com", null, "correct-horse-battery-staple"), context,
     ).also { if (withDemographics) seedDemographics(it) }
@@ -551,9 +589,11 @@ class ProfilesVerificationPostgresIntegrationTest {
         multipartEvidence(verification, token, identity()).andExpect { status { isBadRequest() } }
         saveProfile(profile.dropLast(1) + ""","dateOfBirth":"2999-01-01","gender":"FEMALE"}""")
             .andExpect { status { isBadRequest() } }
-        saveProfile(profile.dropLast(1) + ""","dateOfBirth":"1994-08-01","gender":"INVALID"}""")
-            .andExpect { status { isBadRequest() } }
-        saveProfile(profile.dropLast(1) + ""","dateOfBirth":"1994-08-01","gender":"PREFER_NOT_TO_SAY"}""")
+        for (gender in listOf("INVALID", "OTHER", "NON_BINARY", "PREFER_NOT_TO_SAY")) {
+            saveProfile(profile.dropLast(1) + ""","dateOfBirth":"1994-08-01","gender":"$gender"}""")
+                .andExpect { status { isBadRequest() } }
+        }
+        saveProfile(profile.dropLast(1) + ""","dateOfBirth":"1994-08-01","gender":"FEMALE"}""")
             .andExpect {
                 status { isOk() }
                 jsonPath("$.setupComplete") { value(true) }
@@ -561,7 +601,7 @@ class ProfilesVerificationPostgresIntegrationTest {
         mockMvc.get("/api/v1/customers/me/profile") { bearer(token) }.andExpect {
             status { isOk() }
             jsonPath("$.dateOfBirth") { value("1994-08-01") }
-            jsonPath("$.gender") { value("PREFER_NOT_TO_SAY") }
+            jsonPath("$.gender") { value("FEMALE") }
         }
         mockMvc.get("/api/v1/customers/me/onboarding") { bearer(token) }.andExpect {
             status { isOk() }
@@ -1084,7 +1124,7 @@ class ProfilesVerificationPostgresIntegrationTest {
 
     private fun seedDemographics(result: AuthResult) {
         val account = accountStore.findById(result.account.id)!!
-        accountStore.save(account.copy(dateOfBirth = LocalDate.parse("1995-04-12"), gender = AccountGender.OTHER))
+        accountStore.save(account.copy(dateOfBirth = LocalDate.parse("1995-04-12"), gender = AccountGender.FEMALE))
     }
 
     private fun markEmailVerified(result: AuthResult) {
