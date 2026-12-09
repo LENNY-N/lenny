@@ -1,6 +1,6 @@
 package com.skilledservices.platform.booking.application
 
-import com.skilledservices.platform.communication.domain.UserBlockStore
+import com.skilledservices.platform.shared.events.MarketplaceInteractionQuery
 
 import com.skilledservices.platform.booking.domain.*
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
@@ -65,7 +65,7 @@ class BookingService(
     private val identity: IdentityAccountQuery,
     private val notifications: PlatformNotificationPort,
     private val clock: Clock,
-    private val blocks: UserBlockStore,
+    private val blocks: MarketplaceInteractionQuery,
 ) : ProviderBookingAvailabilityQuery, BookingDisputePort, BookingFeedbackQuery {
     @Transactional
     fun confirm(customerId: UUID, proposalId: UUID, command: ConfirmBookingCommand): BookingDetails {
@@ -343,7 +343,7 @@ class BookingService(
             booking, selections.requestSnapshot(booking.requestId), identity.accountPhone(booking.customerId), history.findByBookingId(booking.id),
             listOf(BookingSession(booking.scheduledStart, booking.scheduledEnd)) + bookings.findAdditionalSessions(booking.id),
             reschedule = latest, canProposeReschedule = canReschedule(booking, now) && latest?.status != BookingRescheduleStatus.PENDING,
-            isBlocked = blocks.existsEitherDirection(booking.customerId, booking.providerId),
+            isBlocked = blocks.isBlocked(booking.customerId, booking.providerId),
         )
     }
 

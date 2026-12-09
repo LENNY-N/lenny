@@ -1,6 +1,6 @@
 package com.skilledservices.platform.requests.application
 
-import com.skilledservices.platform.communication.domain.UserBlockStore
+import com.skilledservices.platform.shared.events.MarketplaceInteractionQuery
 
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountRole
@@ -86,7 +86,7 @@ class RequestService(
     private val notifications: PlatformNotificationPort,
     private val interactionPolicy: MarketplaceInteractionPolicy,
     private val clock: Clock,
-    private val blocks: UserBlockStore,
+    private val blocks: MarketplaceInteractionQuery,
 ) {
     @Transactional
     fun create(customerId: UUID, command: CreateRequestCommand): RequestDetails {
@@ -270,7 +270,7 @@ class RequestService(
     }
 
     private fun providerInvitationDetails(invitation: DirectInvitation, request: ServiceRequest, proposal: Proposal?): ProviderInvitationDetails {
-        val blocked = blocks.existsEitherDirection(invitation.providerId, request.customerId)
+        val blocked = blocks.isBlocked(invitation.providerId, request.customerId)
         return ProviderInvitationDetails(invitation.forInteraction(request, blocked), request, attachments.findByRequestId(request.id),
             customerProfiles.findByAccountId(request.customerId)?.fullName?.takeIf(String::isNotBlank), proposal, blocked)
     }
@@ -297,7 +297,7 @@ class RequestService(
     }
 
     private fun details(request: ServiceRequest): RequestDetails {
-        val blocked = request.providerId?.let { blocks.existsEitherDirection(request.customerId, it) } == true
+        val blocked = request.providerId?.let { blocks.isBlocked(request.customerId, it) } == true
         return RequestDetails(request, invitations.findByRequestId(request.id)?.forInteraction(request, blocked),
             attachments.findByRequestId(request.id), blocked)
     }

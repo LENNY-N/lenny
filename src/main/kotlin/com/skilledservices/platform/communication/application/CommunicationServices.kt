@@ -7,6 +7,7 @@ import com.skilledservices.platform.shared.pagination.PageSlice
 import com.skilledservices.platform.shared.events.PlatformNotification
 import com.skilledservices.platform.shared.events.PlatformNotificationPort
 import com.skilledservices.platform.shared.events.MarketplaceInteractionPolicy
+import com.skilledservices.platform.shared.events.MarketplaceInteractionQuery
 import com.skilledservices.platform.shared.events.PlatformAuditCommand
 import com.skilledservices.platform.shared.events.PlatformAuditPort
 import com.skilledservices.platform.shared.events.ProposalConversationPort
@@ -248,7 +249,15 @@ class BlockingService(
     private val audit: PlatformAuditStore,
     private val clock: Clock,
     private val notifications: PlatformNotificationPort,
-) : MarketplaceInteractionPolicy {
+) : MarketplaceInteractionPolicy, MarketplaceInteractionQuery {
+    @Transactional(readOnly = true)
+    override fun isBlocked(firstAccountId: UUID, secondAccountId: UUID): Boolean =
+        blocks.existsEitherDirection(firstAccountId, secondAccountId)
+
+    @Transactional(readOnly = true)
+    override fun blockedCounterparts(accountId: UUID, counterpartIds: Set<UUID>): Set<UUID> =
+        blocks.findBlockedCounterparts(accountId, counterpartIds)
+
     @Transactional(readOnly = true)
     override fun requireAllowed(firstAccountId: UUID, secondAccountId: UUID) {
         if (firstAccountId == secondAccountId) throw SelfInteractionException()

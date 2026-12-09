@@ -1,6 +1,6 @@
 package com.skilledservices.platform.requests.application
 
-import com.skilledservices.platform.communication.domain.UserBlockStore
+import com.skilledservices.platform.shared.events.MarketplaceInteractionQuery
 
 import com.skilledservices.platform.identity.application.IdentityAccountQuery
 import com.skilledservices.platform.identity.domain.AccountStatus
@@ -36,14 +36,14 @@ class ProviderRequestEligibility(
     private val categories: ServiceCategoryStore,
     private val profiles: ProviderDiscoveryProfileQuery,
     private val serviceAreas: ProviderServiceAreaMatcher,
-    private val blocks: UserBlockStore,
+    private val blocks: MarketplaceInteractionQuery,
 ) {
     fun requireMarketplace(providerId: UUID) {
         if (!isMarketplaceEligible(providerId)) throw ProviderNotEligibleException()
     }
 
     fun isEligibleFor(providerId: UUID, request: ServiceRequest): Boolean {
-        if (providerId == request.customerId || blocks.existsEitherDirection(providerId, request.customerId) ||
+        if (providerId == request.customerId || blocks.isBlocked(providerId, request.customerId) ||
             !isMarketplaceEligible(providerId)) return false
         val providerArea = profiles.findByProviderId(providerId)?.serviceArea ?: return false
         if (!serviceAreas.covers(providerArea, request.generalArea)) return false
@@ -62,7 +62,7 @@ class ProviderRequestEligibility(
         val providerArea = profiles.findByProviderId(providerId)?.serviceArea ?: return emptyList()
         val categoryMap = categories.findAll().filter { it.active }.associateBy { it.id }
         val offered = assignments.findByProviderId(providerId).mapNotNull { categoryMap[it.categoryId] }
-        val blocked = blocks.findBlockedCounterparts(providerId, requests.map { it.customerId }.toSet())
+        val blocked = blocks.blockedCounterparts(providerId, requests.map { it.customerId }.toSet())
         return requests.filter { request ->
             if (request.customerId == providerId || request.customerId in blocked) return@filter false
             val requested = categoryMap[request.categoryId] ?: return@filter false
@@ -199,7 +199,7 @@ class ProposalService(
     private val interactionPolicy: MarketplaceInteractionPolicy,
     private val conversations: ProposalConversationPort,
     private val clock: Clock,
-    private val blocks: UserBlockStore,
+    private val blocks: MarketplaceInteractionQuery,
 ) {
     @Transactional(readOnly = true)
     fun listForProvider(providerId: UUID, page: Int, size: Int): PageResponse<Proposal> {
@@ -295,7 +295,7 @@ class ProposalService(
     private fun customerDetails(proposal: Proposal): CustomerProposalDetails {
         val request = requests.findById(proposal.requestId) ?: throw RequestNotFoundException()
         return CustomerProposalDetails(proposal, providerEligibility.profile(proposal.providerId),
-            blocks.existsEitherDirection(request.customerId, proposal.providerId))
+            blocks.isBlocked(request.customerId, proposal.providerId))
     }
     private fun requireCustomer(id: UUID) {
         if (!identity.hasRole(id, com.skilledservices.platform.identity.domain.AccountRole.CUSTOMER)) throw ProposalNotOwnedException()
