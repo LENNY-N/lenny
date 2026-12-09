@@ -86,3 +86,5 @@ The Spring AI feature is disabled by default. Set `SPRING_AI_CHAT_MODEL=openai`,
 ## Server deployment
 
 See [the deployment guide](deploy/README.md) for the manual GitHub Actions deployment to Docker Compose.
+
+- [Admin account directory](docs/ADMIN_ACCOUNTS.md)
