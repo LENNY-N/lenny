@@ -42,7 +42,8 @@ class AdministrationReportingService(
     fun dashboard() = AdminDashboardMetrics(
         totalCustomers = count("select count(distinct account_id) from account_roles where role='CUSTOMER'"),
         totalProviders = count("select count(distinct account_id) from account_roles where role='SERVICE_PROVIDER'"),
-        verificationCounts = grouped("select status, count(*) as count from marketplace_verifications group by status"),
+        verificationCounts = mapOf("PENDING" to 0L, "APPROVED" to 0L, "REJECTED" to 0L) +
+            grouped("select status, count(*) as count from marketplace_verifications where submitted_at is not null group by status"),
         activeCategories = count("select count(*) from service_categories where active=true"),
         requestCounts = grouped("select status, count(*) as count from service_requests group by status"),
         bookingCounts = grouped("select status, count(*) as count from bookings group by status"),

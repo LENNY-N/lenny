@@ -24,6 +24,8 @@ import kotlin.test.*
 @Testcontainers
 @Transactional
 class AdminAccountDirectoryIntegrationTest {
+    @Autowired lateinit var reporting: AdministrationReportingService
+    @Autowired lateinit var verificationStore: com.skilledservices.platform.profiles.domain.MarketplaceVerificationStore
     @Autowired lateinit var directory: AdminAccountDirectoryService
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var mvc: MockMvc
@@ -86,6 +88,22 @@ class AdminAccountDirectoryIntegrationTest {
         mvc.get("/api/v1/admin/accounts/${UUID.randomUUID()}"){header("Authorization","Bearer ${access(admin)}")}.andExpect{status{isNotFound()}}
         val response=mvc.get("/api/v1/admin/accounts/$user"){header("Authorization","Bearer ${access(admin)}")}.andExpect{status{isOk()}}.andReturn().response.contentAsString
         assertFalse(response.contains("passwordHash"));assertFalse(response.contains("credentialVersion"));assertFalse(response.contains("hidden-hash"))
+    }
+    @Test fun `dashboard verification totals match the submitted review queue`() {
+        val submitted = account()
+        val unsubmitted = account()
+        val pendingBefore = reporting.dashboard().verificationCounts["PENDING"] ?: 0L
+        val queueBefore = verificationStore.findAll(null, com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus.PENDING, 0, 100).totalItems
+        verification(unsubmitted, "CUSTOMER", false)
+        assertEquals(pendingBefore, reporting.dashboard().verificationCounts["PENDING"] ?: 0L)
+        verification(submitted, "CUSTOMER", true)
+        val metrics = reporting.dashboard()
+        val queue = verificationStore.findAll(null, com.skilledservices.platform.profiles.domain.MarketplaceVerificationStatus.PENDING, 0, 100)
+        assertEquals(pendingBefore + 1, metrics.verificationCounts["PENDING"])
+        assertEquals(queueBefore + 1, queue.totalItems)
+        assertEquals(queue.totalItems, metrics.verificationCounts["PENDING"])
+        assertTrue(queue.items.any { it.accountId == submitted })
+        assertFalse(queue.items.any { it.accountId == unsubmitted })
     }
     companion object { @Container @ServiceConnection @JvmStatic val postgres=PostgreSQLContainer("postgres:17-alpine") }
 }
