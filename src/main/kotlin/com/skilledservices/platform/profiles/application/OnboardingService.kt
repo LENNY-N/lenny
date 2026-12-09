@@ -44,6 +44,7 @@ data class CustomerOnboardingStatus(
     val requirements: CustomerSetupRequirements,
     val verificationStatus: MarketplaceVerificationStatus,
     val verificationSubmittedAt: Instant?,
+    val profileSetupInherited: Boolean = false,
 )
 
 data class ProviderSetupRequirements(
@@ -92,8 +93,13 @@ class OnboardingService(
             dateOfBirthProvided = contact.dateOfBirth != null,
             genderProvided = contact.gender != null,
         )
+        // Provider coverage may be citywide or span several districts. It must not
+        // become an invented customer address or require a second onboarding flow.
+        val profileSetupInherited = identityAccountQuery.canSwitchMarketplaceMode(accountId) &&
+            isProviderSetupComplete(providerProfileStore.findByAccountId(accountId), contact)
+        val setupComplete = requirements.complete || profileSetupInherited
         val setupStatus = when {
-            requirements.complete -> SetupStatus.COMPLETE
+            setupComplete -> SetupStatus.COMPLETE
             requirements.fullNameProvided || requirements.serviceAreaSelected || requirements.preferredLanguageSelected ||
                 requirements.requiredContactVerified || requirements.dateOfBirthProvided || requirements.genderProvided -> SetupStatus.IN_PROGRESS
             else -> SetupStatus.NOT_STARTED
@@ -102,12 +108,13 @@ class OnboardingService(
             accountStatus = accountStatus,
             role = AccountRole.CUSTOMER,
             setupStatus = setupStatus,
-            setupComplete = requirements.complete,
+            setupComplete = setupComplete,
             marketplaceEligible = verification.status == MarketplaceVerificationStatus.APPROVED,
             contactVerification = ContactVerificationStatus(contact.emailVerified, contact.phoneVerified),
             requirements = requirements,
             verificationStatus = verification.status,
             verificationSubmittedAt = verification.submittedAt,
+            profileSetupInherited = profileSetupInherited,
         )
     }
 

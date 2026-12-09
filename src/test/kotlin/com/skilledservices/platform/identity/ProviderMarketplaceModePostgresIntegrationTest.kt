@@ -137,7 +137,7 @@ class ProviderMarketplaceModePostgresIntegrationTest {
     }
 
     @Test
-    fun `native customers cannot switch and incomplete providers must finish customer setup and verification`() {
+    fun `native customers cannot switch and unapproved providers remain ineligible`() {
         val customer = account(AccountRole.CUSTOMER)
         switch(access(customer), "SERVICE_PROVIDER").andExpect {
             status { isForbidden() }; jsonPath("$.code") { value("identity.marketplace_mode_forbidden") }
@@ -154,6 +154,76 @@ class ProviderMarketplaceModePostgresIntegrationTest {
             jsonPath("$.requirements.serviceAreaSelected") { value(false) }
             jsonPath("$.verificationStatus") { value("PENDING") }
             jsonPath("$.marketplaceEligible") { value(false) }
+        }
+    }
+
+    @Test
+    fun `citywide providers inherit setup without inventing a customer district including existing switched profiles`() {
+        val owner = provider(area = "All Addis Ababa")
+        val customerToken = token(switch(access(owner), "CUSTOMER").andExpect {
+            status { isOk() }
+        }.andReturn().response.contentAsString)
+        mvc.get("/api/v1/customers/me/profile") { bearer(customerToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.fullName") { value("Mode Test Provider") }
+            jsonPath("$.dateOfBirth") { value("1995-04-12") }
+            jsonPath("$.gender") { value("FEMALE") }
+            jsonPath("$.serviceAreaId") { value("") }
+            jsonPath("$.setupComplete") { value(true) }
+        }
+        // Reproduce a customer mirror created before this correction. Readiness
+        // must be computed correctly without a migration or an extra mode switch.
+        jdbc.update("update customer_profiles set setup_complete=false where account_id=?", owner)
+        mvc.get("/api/v1/customers/me/onboarding") { bearer(customerToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.requirements.serviceAreaSelected") { value(false) }
+            jsonPath("$.profileSetupInherited") { value(true) }
+            jsonPath("$.setupComplete") { value(true) }
+            jsonPath("$.setupStatus") { value("COMPLETE") }
+            jsonPath("$.verificationStatus") { value("APPROVED") }
+            jsonPath("$.marketplaceEligible") { value(true) }
+        }
+        mvc.get("/api/v1/customers/me/profile") { bearer(customerToken) }.andExpect {
+            status { isOk() }; jsonPath("$.setupComplete") { value(true) }
+        }
+        mvc.post("/api/v1/customers/me/requests") {
+            bearer(customerToken)
+            json("""{"type":"JOB_POSTING","categoryId":"$CATEGORY","title":"Inspect wiring","description":"Please inspect the wiring in the hallway.","generalArea":"Bole","exactLocation":"Test address","preferredDate":"${LocalDate.now(ADDIS).plusDays(6)}"}""")
+        }.andExpect { status { isOk() } }
+
+        val providerToken = token(switch(customerToken, "SERVICE_PROVIDER").andExpect {
+            status { isOk() }
+        }.andReturn().response.contentAsString)
+        mvc.get("/api/v1/providers/me/profile") { bearer(providerToken) }.andExpect {
+            status { isOk() }; jsonPath("$.serviceArea") { value("All Addis Ababa") }
+        }
+        val again = token(switch(providerToken, "CUSTOMER").andExpect { status { isOk() } }
+            .andReturn().response.contentAsString)
+        mvc.get("/api/v1/customers/me/onboarding") { bearer(again) }.andExpect {
+            status { isOk() }; jsonPath("$.setupComplete") { value(true) }
+        }
+        assertEquals(1, jdbc.queryForObject("select count(*) from customer_profiles where account_id=?", Int::class.java, owner))
+    }
+
+    @Test
+    fun `setup inheritance never completes missing provider demographics or native customer setup`() {
+        val owner = provider(area = "Bole, Yeka")
+        jdbc.update("update accounts set date_of_birth=null,gender=null where id=?", owner)
+        val customerToken = token(switch(access(owner), "CUSTOMER").andExpect { status { isOk() } }
+            .andReturn().response.contentAsString)
+        mvc.get("/api/v1/customers/me/onboarding") { bearer(customerToken) }.andExpect {
+            status { isOk() }
+            jsonPath("$.profileSetupInherited") { value(false) }
+            jsonPath("$.setupComplete") { value(false) }
+        }
+        val native = account(AccountRole.CUSTOMER)
+        jdbc.update("insert into customer_profiles(account_id,full_name,service_area_id,service_area,preferred_language,setup_complete,created_at,updated_at) values (?,'Customer','','','EN',false,now(),now())", native)
+        jdbc.update("insert into marketplace_verifications(id,account_id,subject_role,status,created_at,updated_at) values (?,?,'CUSTOMER','PENDING',now(),now())", UUID.randomUUID(), native)
+        mvc.get("/api/v1/customers/me/onboarding") { bearer(access(native)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.requirements.serviceAreaSelected") { value(false) }
+            jsonPath("$.profileSetupInherited") { value(false) }
+            jsonPath("$.setupComplete") { value(false) }
         }
     }
 

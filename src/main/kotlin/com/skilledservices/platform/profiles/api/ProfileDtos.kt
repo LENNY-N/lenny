@@ -251,6 +251,7 @@ data class CustomerOnboardingStatusResponse(
     @get:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
     val verificationSubmittedAt: Instant?,
+    val profileSetupInherited: Boolean = false,
 )
 
 internal fun CustomerProfileRequest.toCommand() =
@@ -337,6 +338,7 @@ internal fun CustomerOnboardingStatus.toResponse() = CustomerOnboardingStatusRes
     ),
     verificationStatus = verificationStatus.name,
     verificationSubmittedAt = verificationSubmittedAt,
+    profileSetupInherited = profileSetupInherited,
 )
 internal fun ProviderOnboardingStatus.toResponse() = ProviderOnboardingStatusResponse(
     accountStatus = accountStatus.name,

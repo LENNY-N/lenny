@@ -22,6 +22,10 @@ class IdentityAccountQuery(
         accountStore.findById(accountId)?.activeRoles?.contains(role) == true
 
     @Transactional(readOnly = true)
+    fun canSwitchMarketplaceMode(accountId: UUID): Boolean =
+        accountStore.findById(accountId)?.canSwitchMarketplaceMode == true
+
+    @Transactional(readOnly = true)
     fun accountStatus(accountId: UUID): AccountStatus? = accountStore.findById(accountId)?.status
 
     @Transactional(readOnly = true)

@@ -240,7 +240,9 @@ class ProfileService(
     }
 
     private fun CustomerProfile.toView(contact: AccountContactSnapshot): CustomerProfileView =
-        CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact), customerRatings.ratingForCustomer(accountId),
+        CustomerProfileView(this, contact, isCustomerSetupComplete(this, contact) ||
+            (identityAccountQuery.canSwitchMarketplaceMode(accountId) &&
+                isProviderSetupComplete(providerStore.findByAccountId(accountId), contact)), customerRatings.ratingForCustomer(accountId),
             districtCatalog.findByIdOrLegacyId(serviceAreaId))
 
     private fun ProviderProfile.toView(contact: AccountContactSnapshot): ProviderProfileView =
