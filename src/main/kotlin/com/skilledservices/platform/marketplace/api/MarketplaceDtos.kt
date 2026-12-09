@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import com.skilledservices.platform.marketplace.application.CategoryCommand
 import com.skilledservices.platform.marketplace.application.CategoryTree
 import com.skilledservices.platform.marketplace.application.CategoryUpdateCommand
+import com.skilledservices.platform.marketplace.application.SubcategoryCommand
+import jakarta.validation.Valid
 import com.skilledservices.platform.marketplace.application.PublicProvider
 import com.skilledservices.platform.marketplace.application.ProviderRecommendation
 import com.skilledservices.platform.marketplace.application.ProviderReliabilitySignals
@@ -39,6 +41,15 @@ data class CategoryResponse(
 
 data class CreateCategoryRequest(
     val parentId: UUID? = null,
+    @field:NotBlank @field:Size(min = 2, max = 120) val nameEn: String,
+    @field:NotBlank @field:Size(min = 2, max = 120) val nameAm: String,
+    @field:Size(max = 1000) val description: String? = null,
+    @field:Size(max = 1000) val descriptionAm: String? = null,
+    val active: Boolean = true,
+    @field:Valid @field:Size(max = 50) val subcategories: List<CreateSubcategoryRequest> = emptyList(),
+)
+
+data class CreateSubcategoryRequest(
     @field:NotBlank @field:Size(min = 2, max = 120) val nameEn: String,
     @field:NotBlank @field:Size(min = 2, max = 120) val nameAm: String,
     @field:Size(max = 1000) val description: String? = null,
@@ -100,7 +111,8 @@ data class PublicProviderResponse(
     val gender: String?,
 )
 
-internal fun CreateCategoryRequest.toCommand() = CategoryCommand(parentId, nameEn, nameAm, description, active, descriptionAm)
+internal fun CreateCategoryRequest.toCommand() = CategoryCommand(parentId, nameEn, nameAm, description, active, descriptionAm,
+    subcategories.map { SubcategoryCommand(it.nameEn, it.nameAm, it.description, it.active, it.descriptionAm) })
 internal fun UpdateCategoryRequest.toCommand() = CategoryUpdateCommand(nameEn, nameAm, description, active, descriptionAm)
 internal fun ServiceCategory.toResponse(subcategories: List<CategoryResponse> = emptyList()) = CategoryResponse(
     id, parentId, LocalizedCategoryName(nameEn, nameAm), description, active, createdAt, updatedAt, subcategories, descriptionAm,

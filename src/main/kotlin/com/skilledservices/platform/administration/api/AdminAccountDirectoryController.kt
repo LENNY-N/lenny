@@ -2,6 +2,8 @@ package com.skilledservices.platform.administration.api
 
 import com.skilledservices.platform.administration.application.AdministrationReportingService
 import com.skilledservices.platform.administration.application.AdminAccountDirectoryService
+import com.skilledservices.platform.administration.application.AdminAccountDeletionService
+import org.springframework.http.HttpStatus
 import com.skilledservices.platform.administration.application.AdminVerificationType
 import com.skilledservices.platform.administration.application.AdminVerificationStatus
 import com.skilledservices.platform.identity.application.AccountAdministrationService
@@ -23,7 +25,10 @@ import java.util.UUID
 @RequestMapping("/api/v1/admin")
 @PreAuthorize("hasRole('ADMIN')")
 @SecurityRequirement(name = "bearerAuth")
-class AdminAccountDirectoryController(private val directory: AdminAccountDirectoryService) {
+class AdminAccountDirectoryController(
+    private val directory: AdminAccountDirectoryService,
+    private val deletion: AdminAccountDeletionService,
+) {
     @GetMapping("/accounts")
     fun listAccounts(@AuthenticationPrincipal jwt: Jwt,
         @RequestParam(required = false) @Size(max = 200) search: String?,
@@ -38,5 +43,11 @@ class AdminAccountDirectoryController(private val directory: AdminAccountDirecto
     @GetMapping("/accounts/{accountId}")
     fun account(@AuthenticationPrincipal jwt: Jwt, @PathVariable accountId: UUID) =
         directory.detail(UUID.fromString(jwt.subject), accountId)
+
+    @DeleteMapping("/accounts/{accountId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun delete(@AuthenticationPrincipal jwt: Jwt, @PathVariable accountId: UUID) {
+        deletion.delete(UUID.fromString(jwt.subject), accountId)
+    }
 
 }

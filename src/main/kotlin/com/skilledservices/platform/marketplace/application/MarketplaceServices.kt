@@ -29,7 +29,11 @@ import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
-data class CategoryCommand(val parentId: UUID?, val nameEn: String, val nameAm: String, val description: String?, val active: Boolean, val descriptionAm: String? = null)
+data class CategoryCommand(val parentId: UUID?, val nameEn: String, val nameAm: String, val description: String?, val active: Boolean,
+    val descriptionAm: String? = null, val subcategories: List<SubcategoryCommand> = emptyList())
+
+data class SubcategoryCommand(val nameEn: String, val nameAm: String, val description: String?, val active: Boolean,
+    val descriptionAm: String? = null)
 data class CategoryUpdateCommand(val nameEn: String?, val nameAm: String?, val description: String?, val active: Boolean?, val descriptionAm: String? = null)
 data class CategoryTree(val category: ServiceCategory, val subcategories: List<ServiceCategory>)
 
@@ -42,6 +46,8 @@ class CategoryService(
     @Transactional
     fun create(adminId: UUID, command: CategoryCommand): ServiceCategory {
         requireAdmin(adminId)
+        if (command.subcategories.size > 50 || (command.parentId != null && command.subcategories.isNotEmpty()))
+            throw CategoryInvalidException("Only root categories can contain up to 50 subcategories")
         command.parentId?.let { parentId ->
             val parent = store.findById(parentId) ?: throw CategoryNotFoundException()
             if (parent.parentId != null) throw CategoryInvalidException("Only one subcategory level is supported")
@@ -50,8 +56,12 @@ class CategoryService(
         val am = clean(command.nameAm, "Amharic name")
         if (store.existsByParentAndNameEn(command.parentId, en.lowercase())) throw CategoryDuplicateException()
         val now = clock.instant()
-        return store.save(ServiceCategory(UUID.randomUUID(), command.parentId, en, am, cleanOptional(command.description, 1000),
+        val category = store.save(ServiceCategory(UUID.randomUUID(), command.parentId, en, am, cleanOptional(command.description, 1000),
             command.active, now, now, cleanOptional(command.descriptionAm, 1000)))
+        command.subcategories.forEach { child ->
+            create(adminId, CategoryCommand(category.id, child.nameEn, child.nameAm, child.description, child.active, child.descriptionAm))
+        }
+        return category
     }
 
     @Transactional
