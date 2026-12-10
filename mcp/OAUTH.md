@@ -73,3 +73,10 @@ registration restrictions, login/CSRF/consent, PKCE, resource isolation, expiry,
 refresh rotation, revocation, account state and concurrent authorization-code reuse.
 Complete an actual Gemini connection with an eligible Google account after deployment;
 public deployment checks alone do not prove that Google's connection screen succeeds.
+
+MCP and OAuth have separate CORS policies from the normal app API. Gemini and the
+documented Google callback origins are allowed on these routes; MCP protocol and
+authentication-challenge headers are exposed to browser clients. An opaque
+`Origin: null` is accepted only for top-level OAuth page navigation, with CSRF and
+authorization-state validation retained. Opaque-origin script requests and other
+origins remain rejected. Discovery metadata is public and does not allow cookies.

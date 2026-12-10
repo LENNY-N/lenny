@@ -55,6 +55,40 @@ class McpOAuthE2ETest {
         assertContains(probe.headers().firstValue("WWW-Authenticate").orElse(""), "resource_metadata=")
     }
 
+    @Test fun `Gemini CORS preflights and authentication challenges work without opening the app API`() {
+        val origin = "https://gemini.google.com"
+        for ((path, method) in listOf("/api/v1/mcp" to "POST", "/oauth2/register" to "POST", "/oauth2/token" to "POST", "/.well-known/oauth-authorization-server" to "GET", "/.well-known/oauth-protected-resource/api/v1/mcp" to "GET")) {
+            val preflight = call("OPTIONS", path, headers = mapOf("Origin" to origin, "Access-Control-Request-Method" to method, "Access-Control-Request-Headers" to "authorization,content-type,mcp-protocol-version"))
+            assertEquals(200, preflight.statusCode(), "Preflight rejected for $path")
+            assertTrue(preflight.headers().firstValue("Access-Control-Allow-Origin").orElse("") in setOf(origin, "*"))
+        }
+        val denied = call("POST", "/api/v1/mcp", "{}", "application/json", headers = mapOf("Origin" to origin))
+        assertEquals(401, denied.statusCode())
+        assertEquals(origin, denied.headers().firstValue("Access-Control-Allow-Origin").orElse(""))
+        assertContains(denied.headers().firstValue("Access-Control-Expose-Headers").orElse("").lowercase(), "www-authenticate")
+        for (path in listOf("/api/v1/mcp", "/oauth2/token", "/mcp/oauth/login", "/api/v1/me")) {
+            val rejected = call("OPTIONS", path, headers = mapOf("Origin" to "https://evil.example", "Access-Control-Request-Method" to "POST"))
+            assertEquals(403, rejected.statusCode())
+            assertFalse(rejected.headers().firstValue("Access-Control-Allow-Origin").isPresent)
+        }
+        assertEquals(403, call("OPTIONS", "/api/v1/me", headers = mapOf("Origin" to origin, "Access-Control-Request-Method" to "GET")).statusCode())
+    }
+
+    @Test fun `browser login accepts Gemini and opaque navigation origins while CSRF stays required`() {
+        val account = account()
+        for (origin in listOf("https://gemini.google.com", "null")) {
+            val login = call("GET", "/mcp/oauth/login")
+            val headers = mapOf("Origin" to origin, "Sec-Fetch-Mode" to "navigate", "Sec-Fetch-Dest" to "document")
+            val result = call("POST", "/mcp/oauth/login", form(mapOf("username" to account.email!!, "password" to PASSWORD, "_csrf" to input(login.body(), "_csrf"))), "application/x-www-form-urlencoded", headers = headers)
+            assertEquals(302, result.statusCode())
+            assertFalse(result.headers().firstValue("Location").orElse("").contains("error"))
+            val missingCsrf = call("POST", "/mcp/oauth/login", form(mapOf("username" to account.email!!, "password" to PASSWORD)), "application/x-www-form-urlencoded", headers = headers)
+            assertEquals(403, missingCsrf.statusCode())
+        }
+        val opaqueScript = call("GET", "/mcp/oauth/login", headers = mapOf("Origin" to "null", "Sec-Fetch-Mode" to "cors", "Sec-Fetch-Dest" to "empty"))
+        assertEquals(403, opaqueScript.statusCode())
+    }
+
     @Test fun `registration binds exact Google callbacks and rejects unsafe clients`() {
         val client = register()
         assertEquals(43, client["client_secret"].asString().length)
@@ -210,9 +244,10 @@ class McpOAuthE2ETest {
     private fun body(response: HttpResponse<String>, status: Int = 200): JsonNode { assertEquals(status, response.statusCode()); return json.readTree(response.body()) }
     private fun form(fields: Map<String, String>) = fields.entries.joinToString("&") { encode(it.key) + "=" + encode(it.value) }
     private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8)
-    private fun call(method: String, path: String, body: String? = null, type: String? = null, token: String? = null): HttpResponse<String> {
+    private fun call(method: String, path: String, body: String? = null, type: String? = null, token: String? = null, headers: Map<String, String> = emptyMap()): HttpResponse<String> {
         val builder = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path"))
         type?.let { builder.header("Content-Type", it) }; token?.let { builder.header("Authorization", "Bearer $it") }
+        headers.forEach { (name, value) -> builder.header(name, value) }
         builder.method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
         return browser.send(builder.build(), HttpResponse.BodyHandlers.ofString())
     }

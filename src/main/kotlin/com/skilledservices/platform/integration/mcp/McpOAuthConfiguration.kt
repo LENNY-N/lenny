@@ -99,8 +99,10 @@ class McpOAuthConfiguration {
         properties: McpOAuthProperties, limiter: AuthenticationRequestLimiter,
         protection: RequestProtectionProperties, transactions: PlatformTransactionManager, jdbc: JdbcTemplate,
         authorizations: OAuth2AuthorizationService,
+        cors: McpCorsPolicy,
     ): SecurityFilterChain {
         http.securityMatcher("/oauth2/**", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/**", "/.well-known/oauth-protected-resource", "/mcp/oauth/**")
+            .cors { it.configurationSource(cors.oauth) }
             .authorizeHttpRequests { it.requestMatchers("/mcp/oauth/login", "/oauth2/register", "/.well-known/**").permitAll().anyRequest().authenticated() }
             .oauth2AuthorizationServer { server ->
                 server.authorizationServerMetadataEndpoint { endpoint ->
@@ -198,7 +200,6 @@ private class McpOAuthRequestGuard(
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         response.setHeader("Cache-Control", "no-store")
         val path = request.requestURI
-        if (path.startsWith("/.well-known/")) response.setHeader("Access-Control-Allow-Origin", "*")
         if (request.method == "POST") {
             if (request.contentLengthLong > 16_384) { response.status = 413; return }
             val limit = when (path) { "/oauth2/register" -> properties.registrationLimit; "/mcp/oauth/login" -> 20; else -> 120 }

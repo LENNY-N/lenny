@@ -33,8 +33,9 @@ private const val MAX_REQUEST_BYTES = 64 * 1024
 class McpSecurityConfiguration {
     @Bean
     @Order(1)
-    fun mcpSecurityFilterChain(http: HttpSecurity): SecurityFilterChain = http
+    fun mcpSecurityFilterChain(http: HttpSecurity, cors: McpCorsPolicy): SecurityFilterChain = http
         .securityMatcher(MCP_PATH)
+        .cors { it.configurationSource(cors.mcp) }
         .csrf { it.disable() }
         .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
         // The controller uses a separate demo credential and never grants access to a Lenny account.
@@ -50,6 +51,7 @@ class McpProxyController(
     @Value("\${platform.mcp.token}") token: String,
     @Value("\${platform.mcp.allowed-origin:}") private val allowedOrigin: String,
     private val oauth: ObjectProvider<McpOAuthAccess>? = null,
+    private val cors: McpCorsPolicy? = null,
 ) {
     private val destination = upstream.also {
         require(it.scheme == "http" && it.host != null && it.path == "/mcp" && it.userInfo == null && it.query == null && it.fragment == null) {
@@ -65,7 +67,7 @@ class McpProxyController(
     @RequestMapping(value = [MCP_PATH], method = [RequestMethod.POST, RequestMethod.GET, RequestMethod.DELETE])
     fun proxy(request: HttpServletRequest): ResponseEntity<ByteArray> {
         val origin = request.getHeader(HttpHeaders.ORIGIN)
-        if (origin != null && origin != allowedOrigin && !(oauth?.getIfAvailable() != null && origin == "https://gemini.google.com")) return emptyResponse(403)
+        if (origin != null && origin != allowedOrigin && cors?.allowsMcpOrigin(origin) != true) return emptyResponse(403)
 
         val auth = request.getHeader(HttpHeaders.AUTHORIZATION)
         val bearer = auth?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }?.substring(7)
