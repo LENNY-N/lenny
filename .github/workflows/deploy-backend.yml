@@ -73,11 +73,15 @@ jobs:
           for id in $(docker ps --format '{{.ID}} {{.Image}}' | awk 'tolower($2) ~ /nginx|caddy|traefik/ {print $1}'); do
             docker inspect --format 'proxy_image={{.Config.Image}}' "$id"
             docker logs --since 2h --tail 10000 "$id" 2>&1 | sanitize_requests || true
+            docker logs --since 2h --tail 10000 "$id" 2>&1 | grep -oE 'upstream sent too big header|upstream prematurely closed connection|upstream timed out|no live upstreams|connect\(\) failed' | sort | uniq -c || true
+            docker exec "$id" nginx -T </dev/null 2>/dev/null | awk '$1 ~ /^(proxy_buffer_size|proxy_buffers|proxy_busy_buffers_size|proxy_next_upstream|proxy_intercept_errors|access_log|error_log)$/ {print "proxy_setting", $0}' || true
           done
           docker compose --env-file .env.server exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
           BEGIN READ ONLY;
           SELECT date_trunc('minute', c.client_id_issued_at) AS client_registered,
                  date_trunc('second', max(a.authorization_code_issued_at)) AS code_issued_at,
+                 max(length(a.attributes::jsonb #>> ARRAY['org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest','state'])) AS client_state_length,
+                 max(length(a.attributes::jsonb #>> ARRAY['org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest','redirectUri'])) AS callback_length,
                  count(a.id) AS authorizations,
                  count(a.id) FILTER (WHERE a.state IS NOT NULL) AS pending_consent,
                  count(a.id) FILTER (WHERE a.authorization_code_value IS NOT NULL) AS code_issued,
