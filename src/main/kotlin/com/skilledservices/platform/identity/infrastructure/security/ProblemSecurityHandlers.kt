@@ -39,7 +39,7 @@ class ProblemAccessDeniedHandler(
     }
 }
 
-private fun writeProblem(
+internal fun writeProblem(
     request: HttpServletRequest,
     response: HttpServletResponse,
     status: HttpStatus,

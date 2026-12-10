@@ -102,7 +102,7 @@ jobs:
           test "${#jars[@]}" -eq 1
           unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep -q '^Main-Class: org.springframework.boot.loader.launch.JarLauncher'
           cp "${jars[0]}" "$RUNNER_TEMP/lenny-release/app.jar"
-          cp deploy/Dockerfile deploy/.dockerignore deploy/docker-compose.yml deploy/.env.server "$RUNNER_TEMP/lenny-release/"
+          cp deploy/Dockerfile deploy/.dockerignore deploy/docker-compose.yml deploy/.env.server.example "$RUNNER_TEMP/lenny-release/"
           mkdir -p "$RUNNER_TEMP/lenny-release/category-ml/artifacts"
           cp ML/Dockerfile ML/.dockerignore ML/requirements.txt ML/category_model.py ML/request_boundaries.py ML/service.py "$RUNNER_TEMP/lenny-release/category-ml/"
           cp ML/artifacts/category_model.joblib "$RUNNER_TEMP/lenny-release/category-ml/artifacts/"
@@ -206,8 +206,12 @@ jobs:
           [[ -n "$BACKEND_FOLDER" && "$BACKEND_FOLDER" != /* && "$BACKEND_FOLDER" != *..* && "$BACKEND_FOLDER" =~ ^[A-Za-z0-9._/-]+$ ]]
           ssh_options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -p "$SSH_PORT")
           remote="$SSH_USERNAME@$host"
-          ssh "${ssh_options[@]}" "$remote" "mkdir -p '$BACKEND_FOLDER'"
-          rsync -az --checksum -e "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p $SSH_PORT" "$RUNNER_TEMP/lenny-release/" "$remote:$BACKEND_FOLDER/"
+          # Never ship secrets from Git, overwrite a private server configuration, or start with an empty one.
+          test ! -e "$RUNNER_TEMP/lenny-release/.env.server"
+          ssh "${ssh_options[@]}" "$remote" "mkdir -p '$BACKEND_FOLDER' && test -s '$BACKEND_FOLDER/.env.server'" || {
+            echo 'Configure the private .env.server on the server before deployment'; exit 1;
+          }
+          rsync -az --checksum --exclude=.env.server -e "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p $SSH_PORT" "$RUNNER_TEMP/lenny-release/" "$remote:$BACKEND_FOLDER/"
           ssh "${ssh_options[@]}" "$remote" "cd '$BACKEND_FOLDER' && bash -s" <<'REMOTE'
           set -euo pipefail
           chmod 600 .env.server .env.otp

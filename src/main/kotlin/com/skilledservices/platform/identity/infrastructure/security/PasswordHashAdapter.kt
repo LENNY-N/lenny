@@ -12,5 +12,5 @@ class PasswordHashAdapter(
         requireNotNull(passwordEncoder.encode(rawPassword)) { "Password encoder returned no hash" }
 
     override fun matches(rawPassword: String, encodedPassword: String): Boolean =
-        passwordEncoder.matches(rawPassword, encodedPassword)
+        rawPassword.encodeToByteArray().size <= 72 && passwordEncoder.matches(rawPassword, encodedPassword)
 }

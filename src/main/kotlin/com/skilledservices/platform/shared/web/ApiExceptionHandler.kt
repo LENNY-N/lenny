@@ -44,10 +44,36 @@ import org.springframework.web.multipart.MultipartException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
 import com.skilledservices.platform.shared.storage.ProtectedStorageUnavailableException
 import java.net.URI
+import org.slf4j.LoggerFactory
+import org.springframework.security.access.AccessDeniedException
+import org.springframework.security.core.AuthenticationException
+import org.springframework.web.ErrorResponse
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import org.springframework.web.bind.MissingServletRequestParameterException
+import jakarta.validation.ConstraintViolationException
 
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class ApiExceptionHandler {
+    private val logger = LoggerFactory.getLogger(javaClass)
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException::class, MissingServletRequestParameterException::class, ConstraintViolationException::class)
+    fun invalidParameters(request: HttpServletRequest): ResponseEntity<ProblemDetail> =
+        problem(HttpStatus.BAD_REQUEST, "request.validation_failed", "One or more request parameters are invalid", request)
+
+    @ExceptionHandler(Exception::class)
+    fun unexpected(exception: Exception, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
+        // Let Spring Security distinguish anonymous 401s from authenticated 403s.
+        if (exception is AccessDeniedException || exception is AuthenticationException) throw exception
+        if (exception is ErrorResponse) {
+            val status = HttpStatus.resolve(exception.statusCode.value()) ?: HttpStatus.INTERNAL_SERVER_ERROR
+            return problem(status, "request.invalid", "The request could not be processed", request)
+                .let { ResponseEntity.status(status).headers(exception.headers).body(it.body) }
+        }
+        logger.error("Unhandled backend failure type={} requestId={}", exception.javaClass.name, request.getAttribute(CORRELATION_ID_ATTRIBUTE))
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "server.unavailable", "The server could not complete the request. Please try again shortly.", request)
+    }
+
     @ExceptionHandler(ProtectedStorageUnavailableException::class)
     fun protectedStorageUnavailable(request: HttpServletRequest): ResponseEntity<ProblemDetail> = problem(
         HttpStatus.SERVICE_UNAVAILABLE,

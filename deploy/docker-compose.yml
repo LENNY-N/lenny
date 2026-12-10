@@ -22,7 +22,7 @@ services:
       POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in .env.server}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.server}
     ports:
-      - "0.0.0.0:${POSTGRES_HOST_PORT:-4321}:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-4321}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

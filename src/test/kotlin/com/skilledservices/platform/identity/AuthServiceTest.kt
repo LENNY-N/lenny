@@ -4,6 +4,8 @@ import com.skilledservices.platform.identity.application.AuthService
 import com.skilledservices.platform.identity.application.ClientContext
 import com.skilledservices.platform.identity.application.IdentityContactService
 import com.skilledservices.platform.identity.application.RegistrationCommand
+import com.skilledservices.platform.identity.application.LoginCommand
+import com.skilledservices.platform.identity.domain.InvalidCredentialsException
 import com.skilledservices.platform.identity.application.GoogleIdentityVerifier
 import com.skilledservices.platform.identity.application.VerifiedGoogleIdentity
 import com.skilledservices.platform.identity.application.PhoneAuthenticationTokenPort
@@ -43,6 +45,7 @@ class AuthServiceTest {
     private val accounts = InMemoryAccountStore()
     private val verifications = InMemoryVerificationStore()
     private val sessions = InMemoryRefreshSessionStore()
+    private var passwordChecks = 0
     private val service = AuthService(
         accountStore = accounts,
         verificationTrustService = verifications,
@@ -51,7 +54,10 @@ class AuthServiceTest {
         googleIdentityVerifier = GoogleIdentityVerifier { VerifiedGoogleIdentity("unused", "unused@example.test") },
         phoneAuthenticationTokens = PhoneAuthenticationTokenPort { error("Phone authentication is not used in this test") },
         emailVerificationIssuance = NoopEmailVerificationIssuance,
-        passwordHashPort = PrefixPasswordHasher,
+        passwordHashPort = object : PasswordHashPort {
+            override fun hash(rawPassword: String) = PrefixPasswordHasher.hash(rawPassword)
+            override fun matches(rawPassword: String, encodedPassword: String): Boolean { passwordChecks++; return PrefixPasswordHasher.matches(rawPassword, encodedPassword) }
+        },
         accessTokenPort = AccessTokenPort { _, sessionId, issuedAt ->
             IssuedAccessToken("access-$sessionId", issuedAt.plusSeconds(900))
         },
@@ -60,6 +66,19 @@ class AuthServiceTest {
         },
         clock = Clock.fixed(now, ZoneOffset.UTC),
     )
+
+    @Test
+    fun `unknown passwordless and existing accounts each perform a password comparison`() {
+        accounts.save(Account(UUID.randomUUID(), "known@example.test", null, PrefixPasswordHasher.hash("valid-password"),
+            AccountStatus.ACTIVE, setOf(AccountRole.CUSTOMER), true, false, 1, now, now))
+        accounts.save(Account(UUID.randomUUID(), "phone-only@example.test", null, null,
+            AccountStatus.ACTIVE, setOf(AccountRole.CUSTOMER), true, false, 1, now, now))
+        for (email in listOf("missing@example.test", "phone-only@example.test", "known@example.test"))
+            assertFailsWith<InvalidCredentialsException> { service.login(LoginCommand(email,"wrong-password"), ClientContext(null,null)) }
+        assertEquals(3, passwordChecks)
+        service.login(LoginCommand("known@example.test","valid-password"), ClientContext(null,null))
+        assertEquals(4, passwordChecks)
+    }
 
     @Test
     fun `registration separates verification state and refresh tokens are one time`() {

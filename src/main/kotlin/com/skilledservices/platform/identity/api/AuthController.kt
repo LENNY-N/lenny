@@ -1,4 +1,5 @@
 package com.skilledservices.platform.identity.api
+import com.skilledservices.platform.shared.web.securityClientAddress
 
 import com.skilledservices.platform.identity.application.AuthService
 import com.skilledservices.platform.identity.application.ClientContext
@@ -132,6 +133,6 @@ class AuthController(
 
     private fun HttpServletRequest.clientContext() = ClientContext(
         userAgent = getHeader("User-Agent"),
-        ipAddress = remoteAddr,
+        ipAddress = securityClientAddress(),
     )
 }

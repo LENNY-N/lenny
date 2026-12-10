@@ -2,6 +2,7 @@ package com.skilledservices.platform.marketplace
 
 import com.jayway.jsonpath.JsonPath
 import com.skilledservices.platform.identity.application.*
+import com.skilledservices.platform.shared.validPdfDocument
 import com.skilledservices.platform.identity.domain.*
 import com.skilledservices.platform.marketplace.domain.ProviderCategoryStore
 import com.skilledservices.platform.profiles.domain.*
@@ -35,7 +36,7 @@ import kotlin.test.assertTrue
 @Testcontainers
 @TestPropertySource(properties = [
     "platform.protected-storage.local-root=build/test-protected-marketplace",
-    "platform.protected-storage.max-file-size-bytes=32",
+    "platform.protected-storage.max-file-size-bytes=4096",
 ])
 class MarketplaceRequestsPostgresIntegrationTest {
     @Autowired lateinit var mockMvc: MockMvc
@@ -400,17 +401,17 @@ class MarketplaceRequestsPostgresIntegrationTest {
             .andReturn().response.contentAsString
         val invitationId = UUID.fromString(JsonPath.read<String>(invitationsResponse, "$.items[0].invitationId"))
 
-        val validPdf = "%PDF-1.4\n%%EOF"
+        val validPdf = validPdfDocument()
         val attachmentId = uploadAttachment(approvedCustomer.accessToken, directId, "evidence.pdf", MediaType.APPLICATION_PDF_VALUE, validPdf)
         uploadInvalid(approvedCustomer.accessToken, directId, MediaType.TEXT_PLAIN_VALUE, "text", 415, "UNSUPPORTED_UPLOAD_TYPE")
         uploadInvalid(approvedCustomer.accessToken, directId, MediaType.IMAGE_PNG_VALUE, "not-a-png", 400, "REQUEST_INVALID")
-        uploadInvalid(approvedCustomer.accessToken, directId, MediaType.IMAGE_PNG_VALUE, "x".repeat(33), 413, "UPLOAD_TOO_LARGE")
+        uploadInvalid(approvedCustomer.accessToken, directId, MediaType.IMAGE_PNG_VALUE, "x".repeat(4097), 413, "UPLOAD_TOO_LARGE")
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(unrelatedCustomer.accessToken) }
             .andExpect { status { isForbidden() }; jsonPath("$.code") { value("FORBIDDEN_REQUEST_ATTACHMENT_ACCESS") } }
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(approvedCustomer.accessToken) }
-            .andExpect { status { isOk() }; content { bytes(validPdf.toByteArray()) } }
+            .andExpect { status { isOk() }; content { bytes(validPdf) } }
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(providerA.accessToken) }
-            .andExpect { status { isOk() }; content { bytes(validPdf.toByteArray()) } }
+            .andExpect { status { isOk() }; content { bytes(validPdf) } }
         mockMvc.get("/api/v1/requests/attachments/$attachmentId/content") { bearer(providerE.accessToken) }
             .andExpect { status { isForbidden() } }
         mockMvc.get("/api/v1/providers/me/invitations/$invitationId") { bearer(providerA.accessToken) }.andExpect {
@@ -529,9 +530,9 @@ class MarketplaceRequestsPostgresIntegrationTest {
             .andExpect { status { isForbidden() }; jsonPath("$.code") { value("CUSTOMER_NOT_MARKETPLACE_ELIGIBLE") } }
     }
 
-    private fun uploadAttachment(token: String, requestId: UUID, name: String, type: String, value: String): UUID {
+    private fun uploadAttachment(token: String, requestId: UUID, name: String, type: String, value: ByteArray): UUID {
         val response = mockMvc.multipart("/api/v1/customers/me/requests/$requestId/attachments") {
-            file(MockMultipartFile("file", name, type, value.toByteArray())); bearer(token)
+            file(MockMultipartFile("file", name, type, value)); bearer(token)
         }.andExpect { status { isOk() }; jsonPath("$.storageKey") { doesNotExist() } }.andReturn().response.contentAsString
         return UUID.fromString(JsonPath.read(response, "$.id"))
     }

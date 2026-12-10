@@ -27,4 +27,4 @@ docker-data/
 .DS_Store
 Thumbs.db
 
-!deploy/.env.server
+!deploy/.env.server.example

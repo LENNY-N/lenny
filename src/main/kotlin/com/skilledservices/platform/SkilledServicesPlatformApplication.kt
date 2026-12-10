@@ -1,6 +1,7 @@
 package com.skilledservices.platform
 
 import com.skilledservices.platform.identity.infrastructure.security.SecurityProperties
+import com.skilledservices.platform.identity.infrastructure.security.RequestProtectionProperties
 import com.skilledservices.platform.shared.config.CorsProperties
 import com.skilledservices.platform.shared.storage.ProtectedStorageProperties
 import com.skilledservices.platform.shared.storage.SupabaseS3Properties
@@ -14,6 +15,7 @@ import org.springframework.boot.runApplication
 @SpringBootApplication
 @EnableConfigurationProperties(
     SecurityProperties::class,
+    RequestProtectionProperties::class,
     CorsProperties::class,
     ProtectedStorageProperties::class,
     SupabaseS3Properties::class,

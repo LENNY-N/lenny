@@ -4,6 +4,8 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.MDC
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import java.util.UUID
@@ -12,6 +14,7 @@ const val CORRELATION_ID_ATTRIBUTE = "correlationId"
 const val CORRELATION_ID_HEADER = "X-Correlation-ID"
 
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 class CorrelationIdFilter : OncePerRequestFilter() {
     private val allowed = Regex("[A-Za-z0-9._-]{1,128}")
 

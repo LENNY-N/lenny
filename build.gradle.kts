@@ -13,6 +13,9 @@ plugins {
 group = "com.skilledservices"
 version = "0.1.0-SNAPSHOT"
 
+// Keep the OTel family aligned while fixing crafted-tracestate CPU exhaustion (GHSA-ccrj-gw8r-854m).
+extra["opentelemetry.version"] = "1.67.0"
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
@@ -24,6 +27,11 @@ repositories {
 }
 
 dependencies {
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-jre") {
+            because("GHSA-xxph-c9ww-hj94 fixes unbounded allocation during collection deserialization")
+        }
+    }
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")

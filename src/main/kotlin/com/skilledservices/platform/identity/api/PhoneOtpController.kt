@@ -1,4 +1,5 @@
 package com.skilledservices.platform.identity.api
+import com.skilledservices.platform.shared.web.securityClientAddress
 
 import com.skilledservices.platform.identity.application.PhoneOtpService
 import com.skilledservices.platform.identity.application.PhoneOtpRequested
@@ -75,7 +76,7 @@ class PublicPhoneOtpController(private val service: PhoneOtpService) {
         servletRequest: HttpServletRequest,
     ) = service.requestAuthentication(
         request.phone,
-        "${servletRequest.remoteAddr}|${servletRequest.getHeader("User-Agent").orEmpty().take(256)}",
+        servletRequest.securityClientAddress(),
     ).toResponse()
 
     @PostMapping("/otp/verify")

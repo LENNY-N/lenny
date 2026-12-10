@@ -18,10 +18,15 @@ import org.springframework.security.oauth2.jwt.JwtEncoder
 import org.springframework.security.oauth2.jwt.JwtValidators
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter
+import org.springframework.security.web.header.writers.StaticHeadersWriter
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
+import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
@@ -38,11 +43,19 @@ class SecurityConfiguration(
     private val accessDeniedHandler: ProblemAccessDeniedHandler,
 ) {
     @Bean
-    fun securityFilterChain(http: HttpSecurity, accountStateFilter: AccountStateFilter): SecurityFilterChain {
+    fun securityFilterChain(http: HttpSecurity, accountStateFilter: AccountStateFilter, requestProtectionFilter: RequestProtectionFilter): SecurityFilterChain {
         http
             .csrf { it.disable() }
             .cors(withDefaults())
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .headers {
+                // API responses are data and protected files, never executable application documents.
+                it.addHeaderWriter(DelegatingRequestMatcherHeaderWriter(
+                    RequestMatcher { request -> request.requestURI.removePrefix(request.contextPath).let { path -> path.startsWith("/api/") || path.startsWith("/actuator/") } },
+                    StaticHeadersWriter("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"),
+                ))
+                it.referrerPolicy { policy -> policy.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER) }
+            }
             .authorizeHttpRequests {
                 it.requestMatchers(HttpMethod.POST, "/api/v1/auth/register/**").permitAll()
                 it.requestMatchers(
@@ -76,6 +89,7 @@ class SecurityConfiguration(
                 it.authenticationEntryPoint(authenticationEntryPoint)
                 it.accessDeniedHandler(accessDeniedHandler)
             }
+            .addFilterBefore(requestProtectionFilter, BearerTokenAuthenticationFilter::class.java)
             .addFilterAfter(accountStateFilter, BearerTokenAuthenticationFilter::class.java)
         return http.build()
     }
@@ -92,7 +106,7 @@ class SecurityConfiguration(
         NimbusJwtDecoder.withSecretKey(secretKey)
             .macAlgorithm(MacAlgorithm.HS256)
             .build()
-            .also { it.setJwtValidator(JwtValidators.createDefaultWithIssuer(properties.issuer)) }
+            .also { it.setJwtValidator(DelegatingOAuth2TokenValidator(JwtValidators.createDefaultWithIssuer(properties.issuer), PlatformJwtValidator())) }
 
     @Bean
     fun jwtSecretKey(): SecretKey {
@@ -111,7 +125,7 @@ class SecurityConfiguration(
             allowedOrigins = corsProperties.allowedOrigins
             allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
             allowedHeaders = listOf("Authorization", "Content-Type", "X-Correlation-ID")
-            exposedHeaders = listOf("X-Correlation-ID")
+            exposedHeaders = listOf("X-Correlation-ID", "Retry-After")
             allowCredentials = true
             maxAge = 3600
         }

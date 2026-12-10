@@ -55,6 +55,8 @@ class AuthService(
     private val events: ApplicationEventPublisher = ApplicationEventPublisher {},
 ) {
     private val secureRandom = SecureRandom()
+    // Unknown and passwordless accounts must still pay the same password-verification cost.
+    private val dummyPasswordHash by lazy { passwordHashPort.hash(UUID.randomUUID().toString()) }
 
     @Transactional
     fun registerCustomer(command: RegistrationCommand, context: ClientContext): AuthResult =
@@ -68,9 +70,9 @@ class AuthService(
     fun login(command: LoginCommand, context: ClientContext): AuthResult {
         val email = normalizeEmail(command.email)
         val account = accountStore.findByEmail(email)
-            ?: throw InvalidCredentialsException()
-        val passwordHash = account.passwordHash
-        if (passwordHash == null || !passwordHashPort.matches(command.password, passwordHash)) {
+        val passwordHash = account?.passwordHash
+        val matches = passwordHashPort.matches(command.password, passwordHash ?: dummyPasswordHash)
+        if (account == null || passwordHash == null || !matches) {
             throw InvalidCredentialsException()
         }
         ensureActive(account)

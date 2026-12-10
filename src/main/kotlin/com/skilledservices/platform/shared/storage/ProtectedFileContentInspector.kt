@@ -7,17 +7,11 @@ object ProtectedFileContentInspector {
     fun matches(contentTypeValue: String, content: ByteArray): Boolean {
         if (content.isEmpty()) return false
         return when (contentTypeValue.trim().lowercase()) {
-            "application/pdf" -> validPdf(content)
+            "application/pdf" -> ProtectedPdfInspector.isValid(content)
             "image/jpeg" -> validImage(content, setOf("jpeg", "jpg"))
             "image/png" -> validImage(content, setOf("png"))
-            else -> true
+            else -> false
         }
-    }
-
-    private fun validPdf(content: ByteArray): Boolean {
-        val prefix = content.copyOfRange(0, minOf(content.size, 1024)).toString(Charsets.ISO_8859_1)
-        val suffix = content.copyOfRange(maxOf(0, content.size - 2048), content.size).toString(Charsets.ISO_8859_1)
-        return prefix.contains("%PDF-") && suffix.contains("%%EOF")
     }
 
     private fun validImage(content: ByteArray, expectedFormats: Set<String>): Boolean = runCatching {

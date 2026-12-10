@@ -62,6 +62,15 @@ springdoc:
   writer-with-order-by-keys: true
 
 platform:
+  request-protection:
+    max-json-body-bytes: ${MAX_JSON_REQUEST_BYTES:262144}
+    authentication-window: ${AUTH_RATE_WINDOW:PT5M}
+    login-limit: ${AUTH_LOGIN_REQUEST_LIMIT:60}
+    registration-limit: ${AUTH_REGISTRATION_REQUEST_LIMIT:120}
+    recovery-limit: ${AUTH_RECOVERY_REQUEST_LIMIT:30}
+    refresh-limit: ${AUTH_REFRESH_REQUEST_LIMIT:300}
+    max-tracked-clients: ${AUTH_RATE_MAX_TRACKED_CLIENTS:10000}
+    trusted-proxy-cidrs: ${TRUSTED_PROXY_CIDRS:127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
   mcp:
     enabled: ${LENNY_MCP_ENABLED:false}
     upstream: ${LENNY_MCP_UPSTREAM:http://lenny-mcp:3100/mcp}
