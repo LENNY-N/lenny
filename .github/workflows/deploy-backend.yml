@@ -61,6 +61,8 @@ jobs:
             grep -F -e 'd49d7301-e1b9-401b-a134-ac2655f2f294' -e '96e48763-3ffb-4a63-bdd2-a76aca8a2b4b' |
             grep -F 'MCP OAuth authorization rejected' |
             sed -E 's/.*(MCP OAuth authorization rejected)/\1/' || true
+          docker compose --env-file .env.server logs --no-color --since 15m backend 2>&1 |
+            grep -F 'MCP OAuth request method=' | tail -80 || true
           sanitize_requests() {
             awk 'match($0, /"(GET|POST|OPTIONS) \/(oauth2|mcp\/oauth)\//) { raw=substr($0,RSTART+1); split(raw,f," "); split(f[2],p,"?"); if (p[1] == "/oauth2/authorize" || p[1] == "/oauth2/token" || p[1] == "/mcp/oauth/login" || p[1] == "/mcp/oauth/consent") { timestamp=""; if (match($0,/\[[^]]*\]/)) timestamp=substr($0,RSTART,RLENGTH); print timestamp, f[1], p[1], f[4] } }' | tail -60
           }
