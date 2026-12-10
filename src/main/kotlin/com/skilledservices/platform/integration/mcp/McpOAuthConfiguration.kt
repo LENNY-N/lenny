@@ -118,6 +118,12 @@ class McpOAuthConfiguration {
                     endpoint.authenticationProviders { providers ->
                         providers.filterIsInstance<org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider>()
                             .forEach { it.setAuthorizationConsentRequired { true } }
+                        providers.filterIsInstance<org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationConsentAuthenticationProvider>()
+                            .forEach { provider -> provider.setAuthorizationConsentCustomizer { context ->
+                                // A fresh explicit decline must not inherit an earlier saved approval.
+                                val consent = context.getAuthentication<org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationConsentAuthenticationToken>()
+                                if (MCP_READ_SCOPE !in consent.scopes) context.authorizationConsent.authorities { it.clear() }
+                            } }
                     }
                 }
             }
@@ -139,7 +145,8 @@ class McpOAuthConfiguration {
                 it.authenticationEntryPoint(LoginUrlAuthenticationEntryPoint("/mcp/oauth/login"))
                 it.accessDeniedHandler { _, response, _ -> response.status = 403 }
             }
-            .headers { it.contentSecurityPolicy { c -> c.policyDirectives("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'") } }
+            // Browsers also apply form-action to the consent POST's redirect to Google.
+            .headers { it.contentSecurityPolicy { c -> c.policyDirectives("default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://oauth-redirect.googleusercontent.com https://oauth-redirect-sandbox.googleusercontent.com https://oauth-redirect-test.googleusercontent.com; frame-ancestors 'none'; base-uri 'none'") } }
             .addFilterBefore(McpOAuthRequestGuard(limiter, protection, properties, transactions, jdbc, accounts, authorizations), SecurityContextHolderFilter::class.java)
             .addFilterAfter(object : OncePerRequestFilter() {
                 override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
@@ -215,7 +222,12 @@ private class McpOAuthRequestGuard(
         // Serialize exchanges for the same code/refresh token, including across backend instances.
         if (request.method == "POST" && path in setOf("/oauth2/token", "/oauth2/revoke")) {
             transaction.executeWithoutResult {
-                val value = request.getParameter("code") ?: request.getParameter("refresh_token") ?: request.getParameter("token")
+                val value = when {
+                    path == "/oauth2/revoke" -> request.getParameter("token")
+                    request.getParameter("grant_type") == "authorization_code" -> request.getParameter("code")
+                    request.getParameter("grant_type") == "refresh_token" -> request.getParameter("refresh_token")
+                    else -> null
+                }
                 if (value != null && value.length <= 512) {
                     val rows = jdbc.queryForList("select id from oauth2_authorization where authorization_code_value = ? or refresh_token_value = ? or access_token_value = ? for update", value, value, value)
                     val authorization = rows.firstOrNull()?.get("id")?.toString()?.let(authorizations::findById)

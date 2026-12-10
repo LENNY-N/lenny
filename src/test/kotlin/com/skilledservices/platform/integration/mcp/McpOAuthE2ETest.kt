@@ -124,12 +124,25 @@ class McpOAuthE2ETest {
         assertEquals(listOf(200, 400), responses.sorted())
     }
 
+    @Test fun `concurrent refresh replay cannot bypass locking with unrelated parameters`() {
+        val client = register(); val tokens = body(exchange(client, authorize(client, account())))
+        val refresh = tokens["refresh_token"].asString()
+        val responses = List(2) { CompletableFuture.supplyAsync {
+            token(client, mapOf("grant_type" to "refresh_token", "refresh_token" to refresh, "code" to "unrelated-code", "token" to "unrelated-token"))
+        } }.map { it.join().statusCode() }
+        assertEquals(listOf(200, 400), responses.sorted())
+    }
+
     @Test fun `declining consent grants nothing and missing PKCE or excess scopes are rejected`() {
-        val client = register(); val consent = beginConsent(client, account())
-        val denied = call("POST", "/oauth2/authorize", form(mapOf("client_id" to client["client_id"].asString(), "state" to input(consent.body(), "state"))), "application/x-www-form-urlencoded")
-        assertEquals(302, denied.statusCode())
-        val location = denied.headers().firstValue("Location").orElse("")
-        assertContains(location, "error=access_denied"); assertContains(location, "iss="); assertFalse(location.contains("code="))
+        val client = register(); val account = account()
+        for (previouslyApproved in listOf(false, true)) {
+            if (previouslyApproved) authorize(client, account)
+            val consent = beginConsent(client, account)
+            val denied = call("POST", "/oauth2/authorize", form(mapOf("client_id" to client["client_id"].asString(), "state" to input(consent.body(), "state"))), "application/x-www-form-urlencoded")
+            assertEquals(302, denied.statusCode())
+            val location = denied.headers().firstValue("Location").orElse("")
+            assertContains(location, "error=access_denied"); assertContains(location, "iss="); assertFalse(location.contains("code="))
+        }
         val missingProof = authorizationUrl(client).replace(Regex("&code_challenge=[^&]+"), "").replace("&code_challenge_method=S256", "")
         val missing = call("GET", missingProof)
         assertTrue(missing.statusCode() in setOf(302, 400)); assertFalse(missing.headers().firstValue("Location").orElse("").contains("code="))
@@ -178,6 +191,7 @@ class McpOAuthE2ETest {
         assertContains(consent.body(), "Allow read-only access")
         assertContains(consent.body(), "Decline")
         assertFalse(consent.body().contains("<script"))
+        assertContains(consent.headers().firstValue("Content-Security-Policy").orElse(""), "form-action 'self' https://oauth-redirect.googleusercontent.com")
         return consent
     }
 
