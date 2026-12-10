@@ -644,10 +644,13 @@ class ProfilesVerificationPostgresIntegrationTest {
             JsonPath.read<String>(response, "$.imageUrl")
         }
         val evidence = identity() + listOf(
+            Upload("resume-1", "CV", pdf, "application/pdf"),
             Upload("certificate-1", "CERTIFICATE", pdf, "application/pdf"),
             Upload("certificate-2", "CERTIFICATE", pdf, "application/pdf"),
+            Upload("qualification-1", "QUALIFICATION", pdf, "application/pdf"),
             Upload("portfolio-1", "PORTFOLIO", png),
             Upload("reference-1", "REFERENCE", pdf, "application/pdf"),
+            Upload("supporting-1", "OTHER", pdf, "application/pdf"),
         )
         multipartEvidence("/api/v1/providers/me/verification/submissions", token, evidence).andExpect {
             status { isOk() }
@@ -665,18 +668,43 @@ class ProfilesVerificationPostgresIntegrationTest {
             jsonPath("$.applicant.gender") { value("MALE") }
             jsonPath("$.applicant.providerProfile.qualifications[0].title") { value("Plumbing license") }
             jsonPath("$.applicant.providerProfile.previousWork", hasSize<Any>(2))
+            jsonPath("$.submissions[0].evidence", hasSize<Any>(evidence.size))
         }.andReturn().response.contentAsString
         val certificatePaths = JsonPath.read<List<String>>(review, "$.submissions[0].evidence[?(@.type == 'CERTIFICATE')].downloadPath")
         assertEquals(2, certificatePaths.size)
         for (path in certificatePaths) {
             mockMvc.get(path) { bearer(admin) }.andExpect { status { isOk() }; content { bytes(pdf) } }
+            mockMvc.get(path) { bearer(token) }.andExpect { status { isOk() }; content { bytes(pdf) } }
+            mockMvc.get(path) { bearer(other.accessToken) }.andExpect { status { isForbidden() } }
+            mockMvc.get(path).andExpect { status { isUnauthorized() } }
+        }
+        val supportingPaths = JsonPath.read<List<String>>(review, "$.submissions[0].evidence[?(@.type == 'CV' || @.type == 'QUALIFICATION' || @.type == 'REFERENCE' || @.type == 'OTHER')].downloadPath")
+        assertEquals(4, supportingPaths.size)
+        for (path in supportingPaths) {
+            mockMvc.get(path) { bearer(admin) }.andExpect {
+                status { isOk() }; content { bytes(pdf); contentType(MediaType.APPLICATION_PDF) }
+            }
             mockMvc.get(path) { bearer(other.accessToken) }.andExpect { status { isForbidden() } }
         }
         for (path in images) {
             mockMvc.get(path) { bearer(admin) }.andExpect { status { isOk() }; content { bytes(png) } }
             mockMvc.get(path) { bearer(other.accessToken) }.andExpect { status { isNotFound() } }
         }
-        decide(admin, verificationId, "APPROVED", "Reviewed identity, certificates, and both work samples")
+        // A later submission must remain distinct: old certificates belong to
+        // history and cannot masquerade as files in the new current submission.
+        val previousSubmission = JsonPath.read<String>(review, "$.currentSubmissionId")
+        decide(admin, verificationId, "REJECTED", "Please send an updated resume")
+        val replacement = identity() + Upload("resume-2", "CV", pdf, "application/pdf")
+        val resubmitted = multipartEvidence("/api/v1/providers/me/verification/submissions", token, replacement)
+            .andExpect { status { isOk() } }.andReturn().response.contentAsString
+        val currentSubmission = JsonPath.read<String>(resubmitted, "$.currentSubmissionId")
+        assertNotEquals(previousSubmission, currentSubmission)
+        val updatedReview = mockMvc.get(adminPath) { bearer(admin) }.andExpect {
+            status { isOk() }; jsonPath("$.submissions", hasSize<Any>(2))
+        }.andReturn().response.contentAsString
+        assertEquals(replacement.size, JsonPath.read<List<Any>>(updatedReview, "$.submissions[?(@.id == '$currentSubmission')].evidence[*]").size)
+        assertEquals(evidence.size, JsonPath.read<List<Any>>(updatedReview, "$.submissions[?(@.id == '$previousSubmission')].evidence[*]").size)
+        decide(admin, verificationId, "APPROVED", "Reviewed identity and updated resume")
         assertTrue(providerEligibility.isMarketplaceEligible(provider.account.id))
     }
 
