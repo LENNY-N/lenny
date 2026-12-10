@@ -56,7 +56,7 @@ jobs:
           docker compose --env-file .env.server exec -T backend sh -c '
             case "$DB_URL" in jdbc:postgresql://postgres:5432/*) echo database_target=compose_postgres ;; *) echo database_target=other ;; esac
             printf "session_cookie_secure=%s\nsession_cookie_same_site=%s\nsession_timeout=%s\n" "$SERVER_SERVLET_SESSION_COOKIE_SECURE" "$SERVER_SERVLET_SESSION_COOKIE_SAME_SITE" "$SERVER_SERVLET_SESSION_TIMEOUT"
-          '
+          ' </dev/null
           docker compose --env-file .env.server logs --no-color --since 2h backend 2>&1 |
             grep -F 'd49d7301-e1b9-401b-a134-ac2655f2f294' |
             grep -F 'MCP OAuth authorization rejected' |
@@ -74,4 +74,5 @@ jobs:
           GROUP BY c.id, c.client_id_issued_at ORDER BY c.client_id_issued_at DESC LIMIT 8;
           ROLLBACK;
           SQL
+          printf 'inspection_complete=true\n'
           REMOTE
