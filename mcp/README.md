@@ -40,6 +40,9 @@ Set `LENNY_API_URL` in the client's server environment to target another HTTPS b
 
 ## Hosted demo
 
+For Gemini Web's sign-in and consent flow, see [OAuth setup](OAUTH.md).
+The token-based connection below remains available for existing demo clients.
+
 Connect an MCP client using Streamable HTTP and set its `Authorization` header to `Bearer <demo token>`. The token is specific to the read-only MCP and is stored in the GitHub Actions secret `LENNY_MCP_TOKEN`. Share it using the team's private credential store. On an authorized machine, save it as `LENNY_MCP_TOKEN=...` in the ignored `mcp/.env` and run:
 
 ```powershell

@@ -68,6 +68,12 @@ class AuthService(
 
     @Transactional
     fun login(command: LoginCommand, context: ClientContext): AuthResult {
+        return createAuthenticatedSession(authenticatePassword(command), context)
+    }
+
+    /** Browser OAuth login uses the same credential checks without creating an app refresh session. */
+    @Transactional(readOnly = true)
+    fun authenticatePassword(command: LoginCommand): Account {
         val email = normalizeEmail(command.email)
         val account = accountStore.findByEmail(email)
         val passwordHash = account?.passwordHash
@@ -77,7 +83,7 @@ class AuthService(
         }
         ensureActive(account)
         if (account.emailLoginVerificationRequired && !account.emailVerified) throw EmailNotVerifiedException()
-        return createAuthenticatedSession(account, context)
+        return account
     }
 
     @Transactional

@@ -76,6 +76,9 @@ platform:
     upstream: ${LENNY_MCP_UPSTREAM:http://lenny-mcp:3100/mcp}
     token: ${LENNY_MCP_TOKEN:}
     allowed-origin: ${LENNY_MCP_ALLOWED_ORIGIN:}
+    oauth:
+      enabled: ${LENNY_MCP_OAUTH_ENABLED:false}
+      issuer: ${LENNY_MCP_OAUTH_ISSUER:https://lenny.tera.et}
   push:
     enabled: ${FCM_ENABLED:false}
     project-id: ${FCM_PROJECT_ID:lenny-7befb}

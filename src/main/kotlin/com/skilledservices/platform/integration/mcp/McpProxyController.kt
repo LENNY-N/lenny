@@ -6,13 +6,15 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.bind.annotation.RestController
 import java.io.IOException
 import java.net.URI
@@ -47,6 +49,7 @@ class McpProxyController(
     @Value("\${platform.mcp.upstream}") upstream: URI,
     @Value("\${platform.mcp.token}") token: String,
     @Value("\${platform.mcp.allowed-origin:}") private val allowedOrigin: String,
+    private val oauth: ObjectProvider<McpOAuthAccess>? = null,
 ) {
     private val destination = upstream.also {
         require(it.scheme == "http" && it.host != null && it.path == "/mcp" && it.userInfo == null && it.query == null && it.fragment == null) {
@@ -54,19 +57,24 @@ class McpProxyController(
         }
     }
     private val credential = token.also {
-        require(it.matches(Regex("[A-Za-z0-9_-]{43,128}"))) { "Configure a dedicated MCP demo token" }
+        require(it.isEmpty() || it.matches(Regex("[A-Za-z0-9_-]{43,128}"))) { "Configure a dedicated MCP demo token" }
     }.toByteArray()
+    init { require(credential.isNotEmpty() || oauth?.getIfAvailable() != null) { "Configure MCP OAuth or a dedicated demo token" } }
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
 
-    @PostMapping(MCP_PATH)
+    @RequestMapping(value = [MCP_PATH], method = [RequestMethod.POST, RequestMethod.GET, RequestMethod.DELETE])
     fun proxy(request: HttpServletRequest): ResponseEntity<ByteArray> {
         val origin = request.getHeader(HttpHeaders.ORIGIN)
-        if (origin != null && (allowedOrigin.isEmpty() || origin != allowedOrigin)) return emptyResponse(403)
+        if (origin != null && origin != allowedOrigin && !(oauth?.getIfAvailable() != null && origin == "https://gemini.google.com")) return emptyResponse(403)
 
         val auth = request.getHeader(HttpHeaders.AUTHORIZATION)
-        if (auth == null || !auth.startsWith("Bearer ", ignoreCase = true) ||
-            !MessageDigest.isEqual(credential, auth.substring(7).toByteArray())
-        ) return ResponseEntity.status(401).header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+        val bearer = auth?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }?.substring(7)
+        val oauthAccess = oauth?.getIfAvailable()
+        if (bearer == null || !((credential.isNotEmpty() && MessageDigest.isEqual(credential, bearer.toByteArray())) || oauthAccess?.allows(bearer) == true)
+        ) return ResponseEntity.status(401).header(HttpHeaders.WWW_AUTHENTICATE, oauthAccess?.challenge() ?: "Bearer")
+            .header(HttpHeaders.CACHE_CONTROL, "no-store").build()
+
+        if (request.method != "POST") return ResponseEntity.status(405).header(HttpHeaders.ALLOW, "POST")
             .header(HttpHeaders.CACHE_CONTROL, "no-store").build()
 
         if (request.contentLengthLong > MAX_REQUEST_BYTES) return emptyResponse(413)

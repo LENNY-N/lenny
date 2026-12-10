@@ -37,6 +37,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
@@ -81,6 +82,9 @@ allOpen {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Integration suites use distinct disposable databases; retaining 32 contexts exhausts
+    // the test worker heap and turns ordinary HTTP checks into unrelated timeouts.
+    systemProperty("spring.test.context.cache.maxSize", "4")
     val ephemeralSecret = ByteArray(48).also(SecureRandom()::nextBytes)
     systemProperty("platform.security.jwt-secret-base64", Base64.getEncoder().encodeToString(ephemeralSecret))
     val ephemeralMessageKey = ByteArray(32).also(SecureRandom()::nextBytes)
