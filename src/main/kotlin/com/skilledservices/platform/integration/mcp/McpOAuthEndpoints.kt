@@ -96,6 +96,12 @@ class McpOAuthEndpoints(
 
     @GetMapping("/mcp/oauth/login", produces = ["text/html"])
     fun login(request: HttpServletRequest): ResponseEntity<String> {
+        if (request.getParameter("restart") != null) {
+            return ResponseEntity.badRequest().header("Cache-Control", "no-store").body("""
+                <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reconnect Lenny</title></head>
+                <body><main><h1>Reconnect from Gemini</h1><p>The authorization request is missing or expired. Return to Gemini’s Connected Apps settings and start the Lenny connection again.</p><p>Your Lenny website is <a href="https://lenny-app.tera.et/">lenny-app.tera.et</a>. Signing in there does not replace this authorization step.</p></main></body></html>
+            """.trimIndent())
+        }
         val csrf = request.getAttribute(CsrfToken::class.java.name) as CsrfToken
         val error = if (request.getParameter("error") != null) "<p role=\"alert\">Sign-in failed. Check your email and password and make sure your email is verified.</p>" else ""
         return ResponseEntity.ok().header("Cache-Control", "no-store").body("""

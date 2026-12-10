@@ -80,3 +80,10 @@ authentication-challenge headers are exposed to browser clients. An opaque
 `Origin: null` is accepted only for top-level OAuth page navigation, with CSRF and
 authorization-state validation retained. Opaque-origin script requests and other
 origins remain rejected. Discovery metadata is public and does not allow cookies.
+
+Initial authorization requests can use GET or form POST. Login preserves the
+validated OAuth fields and resumes authorization as GET; it never copies login
+credentials or CSRF fields into the redirect. An expired or missing authorization
+request shows a reconnect page rather than redirecting into the app API. Start a
+fresh connection from Gemini in that case. The OAuth login remains on
+`https://lenny.tera.et`; the normal website remains `https://lenny-app.tera.et/`.

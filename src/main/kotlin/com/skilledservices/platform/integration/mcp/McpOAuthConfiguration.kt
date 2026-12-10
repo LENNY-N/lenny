@@ -33,6 +33,7 @@ import org.springframework.security.oauth2.server.authorization.settings.Authori
 import org.springframework.security.oauth2.server.authorization.token.*
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler
 import org.springframework.security.web.context.SecurityContextHolderFilter
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.transaction.PlatformTransactionManager
@@ -101,8 +102,14 @@ class McpOAuthConfiguration {
         authorizations: OAuth2AuthorizationService,
         cors: McpCorsPolicy,
     ): SecurityFilterChain {
+        val requestCache = McpOAuthRequestCache()
+        val loginSuccess = SavedRequestAwareAuthenticationSuccessHandler().apply {
+            setRequestCache(requestCache)
+            setDefaultTargetUrl("/mcp/oauth/login?restart")
+        }
         http.securityMatcher("/oauth2/**", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/**", "/.well-known/oauth-protected-resource", "/mcp/oauth/**")
             .cors { it.configurationSource(cors.oauth) }
+            .requestCache { it.requestCache(requestCache) }
             .authorizeHttpRequests { it.requestMatchers("/mcp/oauth/login", "/oauth2/register", "/.well-known/**").permitAll().anyRequest().authenticated() }
             .oauth2AuthorizationServer { server ->
                 server.authorizationServerMetadataEndpoint { endpoint ->
@@ -142,7 +149,7 @@ class McpOAuthConfiguration {
                         "${account.id}:${account.credentialVersion}", null, listOf(SimpleGrantedAuthority("ROLE_MCP_USER")))
                 }
             })
-            .formLogin { it.loginPage("/mcp/oauth/login").loginProcessingUrl("/mcp/oauth/login").failureUrl("/mcp/oauth/login?error").permitAll() }
+            .formLogin { it.loginPage("/mcp/oauth/login").loginProcessingUrl("/mcp/oauth/login").successHandler(loginSuccess).failureUrl("/mcp/oauth/login?error").permitAll() }
             .exceptionHandling {
                 it.authenticationEntryPoint(LoginUrlAuthenticationEntryPoint("/mcp/oauth/login"))
                 it.accessDeniedHandler { _, response, _ -> response.status = 403 }
@@ -207,7 +214,7 @@ private class McpOAuthRequestGuard(
             if (!allowance.allowed) { response.setHeader("Retry-After", allowance.retryAfterSeconds.toString()); response.status = 429; return }
         }
         if (path in setOf("/oauth2/authorize", "/oauth2/token")) {
-            if (path == "/oauth2/authorize" && request.method == "GET" &&
+            if (path == "/oauth2/authorize" && (request.method == "GET" || request.getParameter("response_type") != null) &&
                 (request.getParameter("code_challenge_method") != "S256" ||
                     !Regex("^[A-Za-z0-9_-]{43}$").matches(request.getParameter("code_challenge").orEmpty()))) {
                 response.status = 400; response.contentType = "application/json"; response.writer.write("{\"error\":\"invalid_request\"}"); return
@@ -253,6 +260,15 @@ private class McpOAuthRequestGuard(
                 override fun sendRedirect(location: String, status: Int, clearBuffer: Boolean) = super.sendRedirect(identified(location), status, clearBuffer)
                 override fun setHeader(name: String, value: String?) = super.setHeader(name, if (name.equals("Location", true) && value != null) identified(value) else value)
                 override fun addHeader(name: String, value: String?) = super.addHeader(name, if (name.equals("Location", true) && value != null) identified(value) else value)
+                // Do not dispatch protocol errors through the stateless app API's /error
+                // route, which would replace the actual failure with a misleading 401.
+                override fun sendError(status: Int) = sendError(status, null)
+                override fun sendError(status: Int, message: String?) {
+                    if (status !in 400..499) { super.sendError(status, message); return }
+                    this.status = status
+                    contentType = "application/json"
+                    writer.write("{\"error\":\"invalid_request\",\"error_description\":\"Restart the connection from Gemini.\"}")
+                }
             })
         } else chain.doFilter(request, response)
     }

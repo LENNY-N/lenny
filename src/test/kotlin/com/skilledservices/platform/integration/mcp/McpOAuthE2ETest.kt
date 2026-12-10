@@ -74,6 +74,38 @@ class McpOAuthE2ETest {
         assertEquals(403, call("OPTIONS", "/api/v1/me", headers = mapOf("Origin" to origin, "Access-Control-Request-Method" to "GET")).statusCode())
     }
 
+    @Test fun `authorization form POST survives login and follows the saved redirect into consent`() {
+        val client = register(); val account = account()
+        val query = authorizationUrl(client).substringAfter('?') + "&username=not-a-login&password=must-not-replay&_csrf=must-not-replay"
+        val initial = call("POST", "/oauth2/authorize", query, "application/x-www-form-urlencoded", headers = mapOf("Origin" to "https://gemini.google.com", "Sec-Fetch-Mode" to "navigate", "Sec-Fetch-Dest" to "document"))
+        assertEquals(302, initial.statusCode(), "Initial authorization POST must lead to login")
+        val login = call("GET", "/mcp/oauth/login")
+        val signedIn = call("POST", "/mcp/oauth/login", form(mapOf("username" to account.email!!, "password" to PASSWORD, "_csrf" to input(login.body(), "_csrf"))), "application/x-www-form-urlencoded", headers = mapOf("Origin" to "null", "Sec-Fetch-Mode" to "navigate", "Sec-Fetch-Dest" to "document"))
+        assertEquals(302, signedIn.statusCode())
+        val resume = URI(signedIn.headers().firstValue("Location").orElseThrow())
+        assertEquals("/oauth2/authorize", resume.path)
+        for (excluded in listOf("username=", "password=", "_csrf=", "must-not-replay")) assertFalse(resume.rawQuery.contains(excluded))
+        val continued = call("GET", resume.rawPath + (resume.rawQuery?.let { "?$it" } ?: ""))
+        assertEquals(302, continued.statusCode(), "Saved authorization must survive login")
+        assertEquals("/mcp/oauth/consent", URI(continued.headers().firstValue("Location").orElseThrow()).path)
+    }
+
+    @Test fun `orphaned logins and invalid authorization posts show recoverable errors rather than app 401`() {
+        val account = account()
+        val login = call("GET", "/mcp/oauth/login")
+        val signedIn = call("POST", "/mcp/oauth/login", form(mapOf("username" to account.email!!, "password" to PASSWORD, "_csrf" to input(login.body(), "_csrf"))), "application/x-www-form-urlencoded")
+        val target = URI(signedIn.headers().firstValue("Location").orElseThrow())
+        assertEquals("/mcp/oauth/login", target.path)
+        assertContains(target.rawQuery, "restart")
+        val expired = call("GET", target.rawPath + "?" + target.rawQuery)
+        assertEquals(400, expired.statusCode())
+        assertContains(expired.body(), "Reconnect from Gemini")
+        val invalid = call("POST", "/oauth2/authorize", "", "application/x-www-form-urlencoded")
+        assertEquals(400, invalid.statusCode())
+        assertContains(invalid.body(), "invalid_request")
+        assertFalse(invalid.body().contains("security.authentication_required"))
+    }
+
     @Test fun `browser login accepts Gemini and opaque navigation origins while CSRF stays required`() {
         val account = account()
         for (origin in listOf("https://gemini.google.com", "null")) {
@@ -210,13 +242,17 @@ class McpOAuthE2ETest {
 
     private fun beginConsent(client: JsonNode, account: Account): HttpResponse<String> {
         val path = authorizationUrl(client)
-        val initial = call("GET", path)
-        if (initial.statusCode() == 302) {
+        var redirect = call("GET", path)
+        assertEquals(302, redirect.statusCode())
+        if (URI(redirect.headers().firstValue("Location").orElseThrow()).path == "/mcp/oauth/login") {
             val login = call("GET", "/mcp/oauth/login")
             val csrf = input(login.body(), "_csrf")
-            assertEquals(302, call("POST", "/mcp/oauth/login", form(mapOf("username" to account.email!!, "password" to PASSWORD, "_csrf" to csrf)), "application/x-www-form-urlencoded").statusCode())
+            val signedIn = call("POST", "/mcp/oauth/login", form(mapOf("username" to account.email!!, "password" to PASSWORD, "_csrf" to csrf)), "application/x-www-form-urlencoded")
+            assertEquals(302, signedIn.statusCode())
+            val resume = URI(signedIn.headers().firstValue("Location").orElseThrow())
+            assertEquals("/oauth2/authorize", resume.path)
+            redirect = call("GET", resume.rawPath + (resume.rawQuery?.let { "?$it" } ?: ""))
         }
-        val redirect = call("GET", path)
         assertEquals(302, redirect.statusCode())
         val consentPath = URI(redirect.headers().firstValue("Location").orElseThrow())
         assertEquals("/mcp/oauth/consent", consentPath.path)
