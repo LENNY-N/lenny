@@ -87,3 +87,11 @@ credentials or CSRF fields into the redirect. An expired or missing authorizatio
 request shows a reconnect page rather than redirecting into the app API. Start a
 fresh connection from Gemini in that case. The OAuth login remains on
 `https://lenny.tera.et`; the normal website remains `https://lenny-app.tera.et/`.
+
+Authorization failures that cannot safely redirect to Google return an
+`error_reason`, a fixed `error_parameter` name, and `requestId`. These distinguish
+a missing login session from invalid/already-used consent and malformed requests.
+Logs contain only those diagnostic codes and the correlation ID; never log or
+share OAuth state values, authorization URLs, cookies, passwords, or tokens. A
+generic error or a successful public health check alone does not establish why a
+real Gemini authorization failed.

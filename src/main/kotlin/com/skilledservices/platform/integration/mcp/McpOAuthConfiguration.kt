@@ -8,6 +8,7 @@ import com.skilledservices.platform.identity.domain.IdentityException
 import com.skilledservices.platform.identity.infrastructure.security.AuthenticationRequestLimiter
 import com.skilledservices.platform.identity.infrastructure.security.ClientAddressResolver
 import com.skilledservices.platform.identity.infrastructure.security.RequestProtectionProperties
+import com.skilledservices.platform.shared.web.CORRELATION_ID_ATTRIBUTE
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -20,6 +21,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.authentication.AuthenticationProvider
+import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
@@ -39,6 +41,7 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.filter.OncePerRequestFilter
+import org.slf4j.LoggerFactory
 import java.net.URI
 import java.net.URLEncoder
 import java.time.Clock
@@ -202,6 +205,7 @@ private class McpOAuthRequestGuard(
     private val jdbc: JdbcTemplate,
     private val accounts: AccountStore, private val authorizations: OAuth2AuthorizationService,
 ) : OncePerRequestFilter() {
+    private val oauthLogger = LoggerFactory.getLogger(McpOAuthRequestGuard::class.java)
     private val addresses = ClientAddressResolver(protection.trustedProxyCidrs)
     private val transaction = TransactionTemplate(transactions)
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
@@ -265,9 +269,28 @@ private class McpOAuthRequestGuard(
                 override fun sendError(status: Int) = sendError(status, null)
                 override fun sendError(status: Int, message: String?) {
                     if (status !in 400..499) { super.sendError(status, message); return }
+                    // Only fixed parameter names and diagnostic codes may be exposed/logged.
+                    // Never forward exception text, request parameters, cookies or credentials.
+                    val parameter = Regex("OAuth 2\\.0 Parameter: ([a-z_]+)").find(message.orEmpty())?.groupValues?.get(1)
+                        ?.takeIf { it in setOf("client_id", "state", "scope", "redirect_uri", "response_type", "code_challenge", "code_challenge_method", "principal") }
+                        ?: "request"
+                    val principal = SecurityContextHolder.getContext().authentication
+                    val consentPost = request.method == "POST" && request.getParameter("response_type") == null
+                    val reason = when {
+                        !consentPost -> "AUTHORIZATION_REQUEST_INVALID"
+                        principal == null || principal is AnonymousAuthenticationToken || !principal.isAuthenticated -> "LOGIN_SESSION_MISSING"
+                        request.getParameterValues("client_id")?.size != 1 -> "CONSENT_CLIENT_INVALID"
+                        request.getParameterValues("state")?.size != 1 -> "CONSENT_STATE_MISSING"
+                        parameter == "state" -> "CONSENT_INVALID_OR_ALREADY_USED"
+                        parameter == "client_id" -> "CONSENT_CLIENT_INVALID"
+                        else -> "CONSENT_REQUEST_INVALID"
+                    }
+                    val requestId = request.getAttribute(CORRELATION_ID_ATTRIBUTE)?.toString()
+                        ?.takeIf { Regex("[A-Za-z0-9._-]{1,128}").matches(it) } ?: UUID.randomUUID().toString()
+                    oauthLogger.warn("MCP OAuth authorization rejected reason={} parameter={} requestId={}", reason, parameter, requestId)
                     this.status = status
                     contentType = "application/json"
-                    writer.write("{\"error\":\"invalid_request\",\"error_description\":\"Restart the connection from Gemini.\"}")
+                    writer.write("{\"error\":\"invalid_request\",\"error_description\":\"Authorization could not be completed.\",\"error_reason\":\"$reason\",\"error_parameter\":\"$parameter\",\"requestId\":\"$requestId\"}")
                 }
             })
         } else chain.doFilter(request, response)

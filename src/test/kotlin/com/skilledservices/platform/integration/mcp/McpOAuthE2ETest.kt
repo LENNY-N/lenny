@@ -106,6 +106,31 @@ class McpOAuthE2ETest {
         assertFalse(invalid.body().contains("security.authentication_required"))
     }
 
+    @Test fun `consent diagnoses a missing session without consuming the valid approval`() {
+        val client = register(); val account = account()
+        val consent = beginConsent(client, account)
+        val fields = mapOf("client_id" to client["client_id"].asString(), "state" to input(consent.body(), "state"), "scope" to MCP_READ_SCOPE)
+        val isolatedBrowser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/oauth2/authorize"))
+            .header("Content-Type", "application/x-www-form-urlencoded").header("X-Correlation-ID", "consent-session-check")
+            .POST(HttpRequest.BodyPublishers.ofString(form(fields))).build()
+        val rejected = isolatedBrowser.send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(302, rejected.statusCode(), "Lost browser sessions must lead back to login")
+        assertEquals("/mcp/oauth/login", URI(rejected.headers().firstValue("Location").orElseThrow()).path)
+        for (secret in listOf(fields.getValue("state"), account.email!!, PASSWORD, client["client_secret"].asString())) {
+            assertFalse(rejected.body().contains(secret))
+        }
+        val approved = call("POST", "/oauth2/authorize", form(fields), "application/x-www-form-urlencoded")
+        assertEquals(302, approved.statusCode(), "Missing-session attempt must not consume consent")
+        assertContains(approved.headers().firstValue("Location").orElseThrow(), "code=")
+        val replay = call("POST", "/oauth2/authorize", form(fields), "application/x-www-form-urlencoded")
+        val error = body(replay, 400)
+        assertEquals("CONSENT_INVALID_OR_ALREADY_USED", error["error_reason"].asString())
+        assertEquals("state", error["error_parameter"].asString())
+        assertTrue(error["requestId"].asString().isNotBlank())
+        assertFalse(replay.body().contains(fields.getValue("state")))
+    }
+
     @Test fun `browser login accepts Gemini and opaque navigation origins while CSRF stays required`() {
         val account = account()
         for (origin in listOf("https://gemini.google.com", "null")) {
