@@ -58,12 +58,26 @@ jobs:
             printf "session_cookie_secure=%s\nsession_cookie_same_site=%s\nsession_timeout=%s\n" "$SERVER_SERVLET_SESSION_COOKIE_SECURE" "$SERVER_SERVLET_SESSION_COOKIE_SAME_SITE" "$SERVER_SERVLET_SESSION_TIMEOUT"
           ' </dev/null
           docker compose --env-file .env.server logs --no-color --since 2h backend 2>&1 |
-            grep -F 'd49d7301-e1b9-401b-a134-ac2655f2f294' |
+            grep -F -e 'd49d7301-e1b9-401b-a134-ac2655f2f294' -e '96e48763-3ffb-4a63-bdd2-a76aca8a2b4b' |
             grep -F 'MCP OAuth authorization rejected' |
             sed -E 's/.*(MCP OAuth authorization rejected)/\1/' || true
+          sanitize_requests() {
+            awk 'match($0, /"(GET|POST|OPTIONS) \/(oauth2|mcp\/oauth)\//) { raw=substr($0,RSTART+1); split(raw,f," "); split(f[2],p,"?"); if (p[1] == "/oauth2/authorize" || p[1] == "/oauth2/token" || p[1] == "/mcp/oauth/login" || p[1] == "/mcp/oauth/consent") { timestamp=""; if (match($0,/\[[^]]*\]/)) timestamp=substr($0,RSTART,RLENGTH); print timestamp, f[1], p[1], f[4] } }' | tail -60
+          }
+          for log in /var/log/nginx/access.log /var/log/nginx/lenny.access.log; do
+            if test -r "$log"; then
+              echo proxy_access_log_readable=true
+              tail -10000 "$log" | sanitize_requests
+            fi
+          done
+          for id in $(docker ps --format '{{.ID}} {{.Image}}' | awk 'tolower($2) ~ /nginx|caddy|traefik/ {print $1}'); do
+            docker inspect --format 'proxy_image={{.Config.Image}}' "$id"
+            docker logs --since 2h --tail 10000 "$id" 2>&1 | sanitize_requests || true
+          done
           docker compose --env-file .env.server exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
           BEGIN READ ONLY;
           SELECT date_trunc('minute', c.client_id_issued_at) AS client_registered,
+                 date_trunc('second', max(a.authorization_code_issued_at)) AS code_issued_at,
                  count(a.id) AS authorizations,
                  count(a.id) FILTER (WHERE a.state IS NOT NULL) AS pending_consent,
                  count(a.id) FILTER (WHERE a.authorization_code_value IS NOT NULL) AS code_issued,
