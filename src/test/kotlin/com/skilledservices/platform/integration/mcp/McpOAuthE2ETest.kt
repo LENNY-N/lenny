@@ -41,6 +41,28 @@ class McpOAuthE2ETest {
     private val verifier = "v".repeat(64)
     private val resource = "https://lenny.tera.et/api/v1/mcp"
 
+    @Test fun `OAuth audit traces redirects and failures without recording secrets`() {
+        val audit = org.slf4j.LoggerFactory.getLogger(McpOAuthAuditFilter::class.java) as ch.qos.logback.classic.Logger
+        val captured = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>()
+        captured.start(); audit.addAppender(captured)
+        try {
+            val client = register(); val account = account()
+            val code = authorize(client, account)
+            assertEquals(200, exchange(client, code).statusCode())
+            call("GET", "/mcp/oauth/login?private=must-not-log-query", headers = mapOf("Origin" to "https://untrusted.example/private-origin", "X-Correlation-ID" to "oauth-audit-check"))
+            val lines = captured.list.map { it.formattedMessage }
+            assertTrue(lines.any { it.contains("path=/oauth2/authorize status=302 destination=GOOGLE_CALLBACK") })
+            assertTrue(lines.any { it.contains("path=/oauth2/token status=200") })
+            assertTrue(lines.any { it.contains("status=403") && it.contains("origin=OTHER requestId=oauth-audit-check") })
+            val output = lines.joinToString("\n")
+            for (secret in listOf(code, client["client_secret"].asString(), account.email!!, PASSWORD, "must-not-log-query", "untrusted.example")) {
+                assertFalse(output.contains(secret), "OAuth audit must omit credentials and request values")
+            }
+        } finally {
+            audit.detachAppender(captured); captured.stop()
+        }
+    }
+
     @Test fun `discovery advertises OAuth with registration PKCE and resource challenge`() {
         val metadata = body(call("GET", "/.well-known/oauth-authorization-server"))
         assertEquals("https://lenny.tera.et/oauth2/register", metadata["registration_endpoint"].asString())
@@ -287,6 +309,9 @@ class McpOAuthE2ETest {
         assertContains(consent.body(), "Decline")
         assertFalse(consent.body().contains("<script"))
         assertContains(consent.headers().firstValue("Content-Security-Policy").orElse(""), "form-action 'self' https://oauth-redirect.googleusercontent.com")
+        val formPolicy = consent.headers().firstValue("Content-Security-Policy").orElseThrow().split(';').first { it.trim().startsWith("form-action ") }
+        for (host in listOf("myaccount.google.com", "accounts.google.com", "gemini.google.com")) assertContains(formPolicy, "https://$host")
+        assertFalse(formPolicy.contains('*'), "Google redirect support must not permit arbitrary form destinations")
         return consent
     }
 

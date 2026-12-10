@@ -158,7 +158,7 @@ class McpOAuthConfiguration {
                 it.accessDeniedHandler { _, response, _ -> response.status = 403 }
             }
             // Browsers also apply form-action to the consent POST's redirect to Google.
-            .headers { it.contentSecurityPolicy { c -> c.policyDirectives("default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://oauth-redirect.googleusercontent.com https://oauth-redirect-sandbox.googleusercontent.com https://oauth-redirect-test.googleusercontent.com; frame-ancestors 'none'; base-uri 'none'") } }
+            .headers { it.contentSecurityPolicy { c -> c.policyDirectives("default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://oauth-redirect.googleusercontent.com https://oauth-redirect-sandbox.googleusercontent.com https://oauth-redirect-test.googleusercontent.com https://myaccount.google.com https://accounts.google.com https://gemini.google.com; frame-ancestors 'none'; base-uri 'none'") } }
             .addFilterBefore(McpOAuthRequestGuard(limiter, protection, properties, transactions, jdbc, accounts, authorizations), SecurityContextHolderFilter::class.java)
             .addFilterAfter(object : OncePerRequestFilter() {
                 override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {

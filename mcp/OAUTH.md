@@ -95,3 +95,14 @@ Logs contain only those diagnostic codes and the correlation ID; never log or
 share OAuth state values, authorization URLs, cookies, passwords, or tokens. A
 generic error or a successful public health check alone does not establish why a
 real Gemini authorization failed.
+
+Browser form-action policy allows Google's exact callback, Account and Gemini
+origins because browsers can enforce it throughout the consent POST's redirect
+chain. Callback registration is still restricted to the documented exact Google
+callback URLs; no wildcard callbacks or form destinations are allowed. The normal
+app API's CORS policy is unchanged.
+
+OAuth request audit entries record only a fixed endpoint path, HTTP method/status,
+destination/origin classification and correlation ID. They cover rejected CORS
+requests as well as redirects and token exchanges. They exclude query strings,
+Location URLs, request/response bodies, cookies, account identities and tokens.
