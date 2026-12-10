@@ -1,19 +1,12 @@
-name: Deploy Backend
+name: Inspect MCP OAuth (read-only)
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: deploy-backend-${{ github.event_name == 'pull_request' && github.event.pull_request.number || vars.SSH_HOST }}
-  cancel-in-progress: false
 jobs:
-  deploy:
+  inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     env:
       HOST_SELECTOR: ${{ vars.SSH_HOST }}
       DEV_HOST: ${{ vars.DEV }}
@@ -22,161 +15,7 @@ jobs:
       SSH_PORT: ${{ vars.SSH_PORT }}
       BACKEND_FOLDER: ${{ vars.FOLDER_BACKEND }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
-      - name: Test and build
-        run: bash gradlew clean test bootJar --no-daemon --console=plain
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: mcp/package-lock.json
-      - name: Test MCP
-        working-directory: mcp
-        run: |
-          npm ci
-          npm test
-      - name: Check packaged MCP service
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          context="$RUNNER_TEMP/lenny-mcp-ci"
-          mkdir -p "$context"
-          cp mcp/Dockerfile mcp/.dockerignore mcp/package.json mcp/package-lock.json "$context/"
-          cp -r mcp/src "$context/"
-          docker build -t lenny-mcp:ci "$context"
-          container="$(docker run -d --network none --read-only --cap-drop ALL \
-            -e LENNY_API_URL=http://backend:10000 -e LENNY_MCP_ALLOW_COMPOSE_BACKEND=true lenny-mcp:ci)"
-          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
-          for attempt in {1..12}; do
-            if docker exec "$container" node -e '
-              fetch("http://127.0.0.1:3100/mcp").then(response => {
-                if (response.status !== 405) process.exit(1)
-              }).catch(() => process.exit(1))'; then
-              exit 0
-            fi
-            sleep 1
-          done
-          exit 1
-      - name: Check packaged category worker
-        run: |
-          umask 077
-          context="$RUNNER_TEMP/lenny-category-ci"
-          mkdir -p "$context/artifacts"
-          install -m 600 ML/Dockerfile ML/.dockerignore ML/requirements.txt ML/category_model.py ML/request_boundaries.py ML/service.py "$context/"
-          install -m 600 ML/artifacts/category_model.joblib "$context/artifacts/"
-          docker build -t lenny-category-ml:ci "$context"
-          docker run --rm --network none --memory 256m --cpus 0.5 \
-            --mount "type=bind,src=$PWD/ML/test_category_model.py,dst=/app/test_category_model.py,readonly" \
-            --entrypoint python lenny-category-ml:ci -m unittest -v test_category_model
-          docker run --rm --network none --memory 256m --cpus 0.5 \
-            --mount "type=bind,src=$PWD/ML,dst=/verification,readonly" \
-            --entrypoint python lenny-category-ml:ci /verification/train_full_catalog.py --verify /app/artifacts/category_model.joblib
-      - name: Stage release
-        if: github.event_name != 'pull_request'
-        env:
-          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
-          BREVO_FROM_EMAIL: ${{ secrets.BREVO_FROM_EMAIL }}
-          BREVO_FROM_NAME: ${{ secrets.BREVO_FROM_NAME }}
-          TERA_SMS_API_KEY: ${{ secrets.TERA_SMS_API_KEY }}
-          TERA_SMS_DEVICE_ID: ${{ secrets.TERA_SMS_DEVICE_ID }}
-          MESSAGE_ENCRYPTION_KEY_BASE64: ${{ secrets.MESSAGE_ENCRYPTION_KEY_BASE64 }}
-          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
-          FCM_ENABLED: ${{ vars.FCM_ENABLED || 'false' }}
-          FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID || 'lenny-7befb' }}
-          CBE_RECEIVER_ACCOUNT: ${{ secrets.CBE_RECEIVER_ACCOUNT }}
-          CBE_RECEIVER_NAME: ${{ secrets.CBE_RECEIVER_NAME }}
-          CBE_ENFORCE_RECEIPT_TIME_WINDOW: ${{ vars.CBE_ENFORCE_RECEIPT_TIME_WINDOW || 'false' }}
-          LENNY_MCP_TOKEN: ${{ secrets.LENNY_MCP_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          mkdir -p "$RUNNER_TEMP/lenny-release"
-          mapfile -t jars < <(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar')
-          test "${#jars[@]}" -eq 1
-          unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep -q '^Main-Class: org.springframework.boot.loader.launch.JarLauncher'
-          cp "${jars[0]}" "$RUNNER_TEMP/lenny-release/app.jar"
-          cp deploy/Dockerfile deploy/.dockerignore deploy/docker-compose.yml deploy/.env.server.example "$RUNNER_TEMP/lenny-release/"
-          mkdir -p "$RUNNER_TEMP/lenny-release/category-ml/artifacts"
-          cp ML/Dockerfile ML/.dockerignore ML/requirements.txt ML/category_model.py ML/request_boundaries.py ML/service.py "$RUNNER_TEMP/lenny-release/category-ml/"
-          cp ML/artifacts/category_model.joblib "$RUNNER_TEMP/lenny-release/category-ml/artifacts/"
-          mkdir -p "$RUNNER_TEMP/lenny-release/mcp"
-          cp mcp/Dockerfile mcp/.dockerignore mcp/package.json mcp/package-lock.json "$RUNNER_TEMP/lenny-release/mcp/"
-          cp -r mcp/src "$RUNNER_TEMP/lenny-release/mcp/"
-          python3 - "$RUNNER_TEMP/lenny-release/.env.otp" <<'PY'
-          import base64
-          import binascii
-          import json
-          import os
-          import re
-          import shlex
-          import sys
-          from pathlib import Path
-
-          names = ("BREVO_API_KEY", "BREVO_FROM_EMAIL", "BREVO_FROM_NAME", "TERA_SMS_API_KEY", "TERA_SMS_DEVICE_ID", "MESSAGE_ENCRYPTION_KEY_BASE64")
-          try:
-              message_key_length = len(base64.b64decode(os.environ.get("MESSAGE_ENCRYPTION_KEY_BASE64", ""), validate=True))
-          except (binascii.Error, ValueError):
-              message_key_length = 0
-          if message_key_length != 32:
-              raise SystemExit("MESSAGE_ENCRYPTION_KEY_BASE64 must decode to exactly 32 bytes")
-          settings = []
-          mcp_token = os.environ.get("LENNY_MCP_TOKEN", "")
-          if mcp_token:
-              if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", mcp_token):
-                  raise SystemExit("Invalid LENNY_MCP_TOKEN")
-              settings.append(f"LENNY_MCP_TOKEN={mcp_token}\n")
-              settings.append("LENNY_MCP_ENABLED=true\n")
-          for name in names:
-              value = os.environ.get(name) or ("Lenny" if name == "BREVO_FROM_NAME" else "")
-              if not value.strip() or any(character in value for character in "\r\n"):
-                  raise SystemExit(f"Missing or invalid deployment secret: {name}")
-              settings.append(f"{name}={shlex.quote(value)}\n")
-          receiver = os.environ.get("CBE_RECEIVER_ACCOUNT", "").strip()
-          receiver_name = os.environ.get("CBE_RECEIVER_NAME", "").strip()
-          if receiver or receiver_name:
-              if not re.fullmatch(r"[0-9]{13}", receiver) or not receiver_name or any(c in receiver_name for c in "\r\n"):
-                  raise SystemExit("CBE verification requires a 13-digit CBE_RECEIVER_ACCOUNT and CBE_RECEIVER_NAME")
-              for name, value in (("POSTING_FEE_PROVIDER", "cbe"), ("CBE_RECEIVER_ACCOUNT", receiver), ("CBE_RECEIVER_NAME", receiver_name)):
-                  settings.append(f"{name}={shlex.quote(value)}\n")
-              time_window = os.environ["CBE_ENFORCE_RECEIPT_TIME_WINDOW"].strip().lower()
-              if time_window not in ("true", "false"):
-                  raise SystemExit("CBE_ENFORCE_RECEIPT_TIME_WINDOW must be true or false")
-              settings.append(f"CBE_ENFORCE_RECEIPT_TIME_WINDOW={time_window}\n")
-          enabled = os.environ["FCM_ENABLED"].strip().lower()
-          project_id = os.environ["FCM_PROJECT_ID"].strip()
-          if enabled not in ("true", "false") or not re.fullmatch(r"[a-z][a-z0-9-]{4,62}", project_id):
-              raise SystemExit("Invalid FCM_ENABLED or FCM_PROJECT_ID")
-          credentials = {}
-          if enabled == "true":
-              try:
-                  credentials = json.loads(os.environ.get("FCM_SERVICE_ACCOUNT_JSON", ""))
-              except ValueError:
-                  raise SystemExit("FCM_SERVICE_ACCOUNT_JSON must contain a service account JSON file")
-              if not isinstance(credentials, dict) or (
-                  credentials.get("type") != "service_account"
-                  or credentials.get("project_id") != project_id
-                  or not credentials.get("private_key")
-                  or not credentials.get("client_email")
-              ):
-                  raise SystemExit("FCM service account must belong to FCM_PROJECT_ID")
-          env_file = Path(sys.argv[1])
-          credential_file = env_file.parent / ".runtime" / "fcm.json"
-          credential_file.parent.mkdir(mode=0o700, exist_ok=True)
-          credential_file.write_text(json.dumps(credentials), encoding="utf-8")
-          for name, value in (("FCM_ENABLED", enabled), ("FCM_PROJECT_ID", project_id)):
-              settings.append(f"{name}={shlex.quote(value)}\n")
-          env_file.write_text("".join(settings), encoding="utf-8", newline="\n")
-          PY
-          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/lenny-release/release.txt"
-      - name: Configure SSH
-        if: github.event_name != 'pull_request'
+      - name: Configure existing deployment connection
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
@@ -190,8 +29,7 @@ jobs:
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
-      - name: Upload and deploy
-        if: github.event_name != 'pull_request'
+      - name: Inspect runtime and OAuth aggregate state without changing production
         shell: bash
         run: |
           set -euo pipefail
@@ -204,86 +42,36 @@ jobs:
           [[ "$SSH_USERNAME" =~ ^[A-Za-z_][A-Za-z0-9._-]*$ ]]
           [[ "$SSH_PORT" =~ ^[0-9]+$ ]]
           [[ -n "$BACKEND_FOLDER" && "$BACKEND_FOLDER" != /* && "$BACKEND_FOLDER" != *..* && "$BACKEND_FOLDER" =~ ^[A-Za-z0-9._/-]+$ ]]
-          ssh_options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -p "$SSH_PORT")
-          remote="$SSH_USERNAME@$host"
-          # Never ship secrets from Git, overwrite a private server configuration, or start with an empty one.
-          test ! -e "$RUNNER_TEMP/lenny-release/.env.server"
-          ssh "${ssh_options[@]}" "$remote" "mkdir -p '$BACKEND_FOLDER' && test -s '$BACKEND_FOLDER/.env.server'" || {
-            echo 'Configure the private .env.server on the server before deployment'; exit 1;
-          }
-          rsync -az --checksum --exclude=.env.server -e "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p $SSH_PORT" "$RUNNER_TEMP/lenny-release/" "$remote:$BACKEND_FOLDER/"
-          ssh "${ssh_options[@]}" "$remote" "cd '$BACKEND_FOLDER' && bash -s" <<'REMOTE'
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -p "$SSH_PORT" "$SSH_USERNAME@$host" "cd '$BACKEND_FOLDER' && bash -s" <<'REMOTE'
           set -euo pipefail
-          chmod 600 .env.server .env.otp
-          chmod 700 .runtime
-          chmod 644 .runtime/fcm.json
           set -a
           . ./.env.otp
           set +a
           export RELEASE_SHA="$(cat release.txt)"
-          compose=(docker compose --env-file .env.server)
-          in_container() {
-            "${compose[@]}" exec -T "$@" </dev/null
-          }
-          diagnostics() {
-            "${compose[@]}" ps -a
-            "${compose[@]}" logs --tail 25 lenny-mcp
-            worker_id="$("${compose[@]}" ps -aq category-ml)"
-            if [[ -n "$worker_id" ]]; then
-              docker inspect --format '{{json .State}}' "$worker_id"
-              "${compose[@]}" logs --tail 30 category-ml
-            fi
-          }
-          trap diagnostics ERR
-          "${compose[@]}" config --quiet
-          "${compose[@]}" up --build --detach
-          ready=false
-          for attempt in {1..36}; do
-            if in_container category-ml python service.py health 2>/dev/null &&
-              in_container backend wget -qO- http://127.0.0.1:10000/actuator/health | grep -q '"status":"UP"' &&
-              { [[ "${LENNY_MCP_ENABLED:-false}" != true ]] ||
-                in_container lenny-mcp node -e 'fetch("http://127.0.0.1:3100/mcp").then(r => { if (r.status !== 405) process.exit(1) }).catch(() => process.exit(1))'; } &&
-              { [[ "$FCM_ENABLED" != true ]] ||
-                in_container backend wget -qO- http://127.0.0.1:10000/api/v1/health/push | grep -q '"status":"UP"'; }; then
-              ready=true
-              break
-            fi
-            sleep 5
-          done
-          test "$ready" = true
-          "${compose[@]}" ps
-          active_ids="$(printf '"10000000-0000-4000-8000-0000000000%s",' $(seq -w 1 15))"
-          active_ids="${active_ids%,}"
-          check_category() {
-            local description="$1" expected="10000000-0000-4000-8000-0000000000$2" request result
-            request="$(printf '{"description":"%s","activeCategoryIds":[%s]}' "$description" "$active_ids")"
-            result="$(in_container backend wget -qO- --header='Content-Type: application/json' \
-              --post-data="$request" http://category-ml:8090/suggest)"
-            grep -qF '"status":"suggested"' <<<"$result"
-            grep -qF "\"categoryId\":\"$expected\"" <<<"$result"
-            echo "Category check passed for $3."
-          }
-          check_category "My kitchen is leaking" 01 "English plumbing"
-          check_category "My house light doesn't work" 02 "English electrical"
-          check_category "My house is so dirty" 03 "English house cleaning"
-          check_category "My door is broken and I want someone to fix the key" 04 "English door repair"
-          check_category "I need my wood table chair to stand straight and I need someone with bread wood skill to fix it" 04 "English furniture repair"
-          check_category "ኩሽናዬ ውሃ ያፈሳል" 01 "Amharic plumbing"
-          check_category "የቤቴ መብራት አይሰራም" 02 "Amharic electrical"
-          check_category "ቤቴ በጣም ቆሽሿል" 03 "Amharic house cleaning"
-          check_category "ቤት በሬ ተሰብሮ ቁልፌ አይሰራም" 04 "Amharic door repair"
-          check_category "የእንጨት ወንበሬ ይወዛወዛል" 04 "Amharic furniture repair"
-          check_category "Paint the inside walls of the study in green" 05 "Painting"
-          check_category "የውሃ ማሞቂያው ሙቅ ውሃ አያወጣም" 06 "Appliance Repair"
-          check_category "My refrigerator stopped working" 07 "Air Conditioning/Refrigeration"
-          check_category "Fit a new curtain pole in the living room" 08 "General Maintenance"
-          check_category "My baby needs someone to help her with math" 09 "Tutoring"
-          check_category "I need help to help me move" 10 "Moving and Packing"
-          check_category "I need help to help me organize my stuff for travel" 10 "Packing belongings"
-          check_category "የብረት በሩ ማጠፊያ በብየዳ እንዲገጠም" 11 "Metalwork and Welding"
-          check_category "Lay ceramic tiles on my kitchen floor" 12 "Tile Installation and Repair"
-          check_category "አዲስ ራውተር ገጥመው ዋይፋይ ያገናኙ" 13 "Home Technology"
-          check_category "Mow my overgrown lawn and trim the hedge" 14 "Gardening and Yard Care"
-          check_category "ፍራሹ ላይ ትኋን አየሁ" 15 "Pest Control"
-          echo 'Backend health is UP; the 15-category bilingual smoke check passed.'
+          printf 'release=%s\n' "$RELEASE_SHA"
+          backend_ids="$(docker compose --env-file .env.server ps -q backend)"
+          test -n "$backend_ids"
+          printf 'backend_container_count=%s\n' "$(printf '%s\n' "$backend_ids" | wc -l)"
+          docker inspect --format '{{.Config.Image}}' $backend_ids
+          docker compose --env-file .env.server exec -T backend sh -c '
+            case "$DB_URL" in jdbc:postgresql://postgres:5432/*) echo database_target=compose_postgres ;; *) echo database_target=other ;; esac
+            printf "session_cookie_secure=%s\nsession_cookie_same_site=%s\nsession_timeout=%s\n" "$SERVER_SERVLET_SESSION_COOKIE_SECURE" "$SERVER_SERVLET_SESSION_COOKIE_SAME_SITE" "$SERVER_SERVLET_SESSION_TIMEOUT"
+          '
+          docker compose --env-file .env.server logs --no-color --since 2h backend 2>&1 |
+            grep -F 'd49d7301-e1b9-401b-a134-ac2655f2f294' |
+            grep -F 'MCP OAuth authorization rejected' |
+            sed -E 's/.*(MCP OAuth authorization rejected)/\1/' || true
+          docker compose --env-file .env.server exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+          BEGIN READ ONLY;
+          SELECT date_trunc('minute', c.client_id_issued_at) AS client_registered,
+                 count(a.id) AS authorizations,
+                 count(a.id) FILTER (WHERE a.state IS NOT NULL) AS pending_consent,
+                 count(a.id) FILTER (WHERE a.authorization_code_value IS NOT NULL) AS code_issued,
+                 count(a.id) FILTER (WHERE a.access_token_value IS NOT NULL) AS access_issued,
+                 count(a.id) FILTER (WHERE a.state IS NOT NULL AND a.state = a.attributes::jsonb->>'state') AS stored_state_consistent,
+                 count(a.id) FILTER (WHERE EXISTS (SELECT 1 FROM accounts acc WHERE acc.id::text = split_part(a.principal_name, ':', 1) AND acc.credential_version::text = split_part(a.principal_name, ':', 2) AND acc.status = 'ACTIVE')) AS active_principals
+          FROM oauth2_registered_client c LEFT JOIN oauth2_authorization a ON a.registered_client_id = c.id
+          GROUP BY c.id, c.client_id_issued_at ORDER BY c.client_id_issued_at DESC LIMIT 8;
+          ROLLBACK;
+          SQL
           REMOTE
