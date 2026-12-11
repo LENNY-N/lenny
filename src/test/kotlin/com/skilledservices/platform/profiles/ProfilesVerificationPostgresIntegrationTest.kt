@@ -112,6 +112,44 @@ class ProfilesVerificationPostgresIntegrationTest {
     private val context = ClientContext("integration-test", "127.0.0.1")
 
     @Test
+    fun `provider document update retains identity approval and history and replaces only supplied types`() {
+        val provider = registerProvider()
+        val path = "/api/v1/providers/me/verification"
+        val files = listOf(Upload("cv-new", "CV", pdf, "application/pdf"), Upload("certificate-new", "CERTIFICATE", pdf, "application/pdf"))
+        multipartEvidence("$path/documents", provider.accessToken, files, method = "PUT")
+            .andExpect { status { isConflict() } }
+        submitEvidence("$path/submissions", provider.accessToken, true)
+        multipartEvidence("$path/documents", provider.accessToken, files, method = "PUT")
+            .andExpect { status { isConflict() } }
+        val original = verificationTrust.getForCurrent(provider.account.id, MarketplaceSubjectType.PROVIDER)
+        decide(createAdminAccessToken(), original.verification.id, "APPROVED", "Identity reviewed")
+        multipartEvidence("$path/documents", null, files, method = "PUT")
+            .andExpect { status { isUnauthorized() } }
+        multipartEvidence("$path/documents", registerCustomer().accessToken, files, method = "PUT")
+            .andExpect { status { isForbidden() } }
+        multipartEvidence("$path/documents", provider.accessToken, identity(), method = "PUT")
+            .andExpect { status { isBadRequest() } }
+        multipartEvidence("$path/documents", provider.accessToken,
+            listOf(Upload("broken", "CV", byteArrayOf(1, 2, 3), "application/pdf")), method = "PUT")
+            .andExpect { status { isBadRequest() } }
+        assertEquals(original.verification.currentSubmissionId,
+            verificationTrust.getForCurrent(provider.account.id, MarketplaceSubjectType.PROVIDER).verification.currentSubmissionId)
+        multipartEvidence("$path/documents", provider.accessToken, files, method = "PUT")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("APPROVED") }
+                jsonPath("$.submissions", hasSize<Any>(2))
+                jsonPath("$.submissions[0].evidence", hasSize<Any>(7))
+                jsonPath("$.submissions[0].evidence[?(@.type == 'CV')].identifier", contains("cv-new"))
+            }
+        val updated = verificationTrust.getForCurrent(provider.account.id, MarketplaceSubjectType.PROVIDER)
+        assertNotEquals(original.verification.currentSubmissionId, updated.verification.currentSubmissionId)
+        val retainedId = original.submissions.first().evidence.single { it.identifier == "identity-front" }.protectedObjectId
+        assertEquals(retainedId, updated.submissions.first().evidence.single { it.identifier == "identity-front" }.protectedObjectId)
+        assertEquals(6, updated.submissions.last().evidence.size)
+    }
+
+    @Test
     fun `public district catalog returns only the eleven Addis Ababa districts`() {
         mockMvc.get("/api/v1/districts")
             .andExpect {
@@ -1180,7 +1218,9 @@ class ProfilesVerificationPostgresIntegrationTest {
         extraMetadata: String = "",
         extraFile: Boolean = false,
         duplicateMetadata: Boolean = false,
+        method: String = "POST",
     ) = mockMvc.multipart(path) {
+        this.with { request -> request.apply { this.method = method } }
         val descriptors = evidence.joinToString(",") { """{"identifier":"${it.identifier}","type":"${it.type}"}""" }
         val metadata = """{"evidence":[$descriptors]$extraMetadata}""".toByteArray()
         part(multipartPart("metadata", "metadata.json", MediaType.APPLICATION_JSON_VALUE, metadata))

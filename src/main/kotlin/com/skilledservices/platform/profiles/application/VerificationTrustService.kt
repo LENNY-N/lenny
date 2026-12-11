@@ -145,15 +145,22 @@ class VerificationTrustService(
     }
 
     fun submit(accountId: UUID, subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>): VerificationDetailsResult {
+        return upload(accountId, subjectType, uploads, false)
+    }
+
+    fun updateProviderDocuments(accountId: UUID, uploads: List<EvidenceUpload>): VerificationDetailsResult =
+        upload(accountId, MarketplaceSubjectType.PROVIDER, uploads, true)
+
+    private fun upload(accountId: UUID, subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>, documentsOnly: Boolean): VerificationDetailsResult {
         requireSubjectRole(accountId, subjectType)
         val maxBytes = minOf(MAX_VERIFICATION_EVIDENCE_BYTES, storageProperties.maxFileSizeBytes)
-        validateUploadMetadata(subjectType, uploads, maxBytes)
+        validateUploadMetadata(subjectType, uploads, maxBytes, documentsOnly)
         val existing = verificationStore.findByAccountIdAndSubjectType(accountId, subjectType)
             ?: throw VerificationNotFoundException()
-        requireSubmittable(existing.withProviderApproval {
+        if (!documentsOnly) requireSubmittable(existing.withProviderApproval {
             verificationStore.findByAccountIdAndSubjectType(accountId, MarketplaceSubjectType.PROVIDER)
         })
-        if (identityAccountQuery.accountContact(accountId)?.demographicsProvided != true) {
+        if (!documentsOnly && identityAccountQuery.accountContact(accountId)?.demographicsProvided != true) {
             throw InvalidVerificationEvidenceException("Add date of birth and gender to your profile before submitting verification")
         }
         val objects = uploadRecovery.reserve(existing.id, uploads.size)
@@ -168,11 +175,14 @@ class VerificationTrustService(
                 })
                 val verification = verificationStore.findByAccountIdAndSubjectTypeForUpdate(accountId, subjectType)
                     ?.takeIf { it.id == existing.id } ?: throw VerificationNotFoundException()
-                requireSubmittable(verification.withProviderApproval {
+                if (!documentsOnly) requireSubmittable(verification.withProviderApproval {
                     verificationStore.findByAccountIdAndSubjectType(accountId, MarketplaceSubjectType.PROVIDER)
                 })
                 uploadRecovery.lockForUpload(objects)
-                val updated = saveSubmission(verification, uploads, objects, maxBytes) { uncertainObjectIds.add(it) }
+                if (documentsOnly && (verification.currentSubmissionId == null || verification.status == MarketplaceVerificationStatus.PENDING)) {
+                    throw InvalidVerificationTransitionException("Update documents after verification has been reviewed")
+                }
+                val updated = saveSubmission(verification, uploads, objects, maxBytes, documentsOnly) { uncertainObjectIds.add(it) }
                 uploadRecovery.completeUpload(objects)
                 details(updated)
             })
@@ -192,6 +202,7 @@ class VerificationTrustService(
         uploads: List<EvidenceUpload>,
         objects: List<VerificationUploadObject>,
         maxBytes: Long,
+        documentsOnly: Boolean,
         onUncertainWrite: (UUID) -> Unit,
     ): MarketplaceVerification {
         val now = clock.instant()
@@ -221,7 +232,17 @@ class VerificationTrustService(
                 uploadedAt = now,
             )
         }
-        evidenceStore.saveAll(evidence)
+        val retained = if (documentsOnly) {
+            val replacedTypes = uploads.map { it.type }.toSet()
+            evidenceStore.findBySubmissionId(checkNotNull(verification.currentSubmissionId))
+                .filter { it.type !in replacedTypes }
+                .map { it.copy(id = UUID.randomUUID(), submissionId = submission.id) }
+        } else emptyList()
+        if (evidence.size + retained.size > 10 || (evidence + retained).map { it.identifier }.distinct().size != evidence.size + retained.size) {
+            throw InvalidVerificationEvidenceException("Document identifiers must be unique and the current submission may contain at most 10 files")
+        }
+        evidenceStore.saveAll(retained + evidence)
+        if (documentsOnly) return verificationStore.save(verification.copy(currentSubmissionId = submission.id, updatedAt = now))
         return verificationStore.save(
             verification.copy(
                 status = MarketplaceVerificationStatus.PENDING,
@@ -342,8 +363,10 @@ class VerificationTrustService(
         }
     }
 
-    private fun validateUploadMetadata(subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>, maxBytes: Long) {
-        VerificationEvidencePolicy.validate(subjectType, uploads.map { VerificationEvidenceDescriptor(it.identifier, it.type) })
+    private fun validateUploadMetadata(subjectType: MarketplaceSubjectType, uploads: List<EvidenceUpload>, maxBytes: Long, documentsOnly: Boolean) {
+        val descriptors = uploads.map { VerificationEvidenceDescriptor(it.identifier, it.type) }
+        if (documentsOnly) VerificationEvidencePolicy.validateProviderDocuments(descriptors)
+        else VerificationEvidencePolicy.validate(subjectType, descriptors)
         val configuredTypes = storageProperties.allowedContentTypes.map(String::lowercase).toSet()
         uploads.forEach {
             if (it.sizeBytes <= 0) throw InvalidVerificationEvidenceException("Evidence files cannot be empty")

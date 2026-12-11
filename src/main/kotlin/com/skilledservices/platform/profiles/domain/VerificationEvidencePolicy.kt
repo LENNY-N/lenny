@@ -23,6 +23,14 @@ internal object VerificationEvidencePolicy {
     private val providerTypes = setOf("CV", "QUALIFICATION", "CERTIFICATE", "WORK_PHOTO", "PORTFOLIO", "REFERENCE", "OTHER")
     private val imageTypes = setOf("image/jpeg", "image/png")
 
+    fun validateProviderDocuments(evidence: List<VerificationEvidenceDescriptor>) {
+        if (evidence.size !in 1..MAX_VERIFICATION_EVIDENCE_FILES ||
+            evidence.any { !identifierPattern.matches(it.identifier) || it.identifier in identityIdentifiers || it.type !in setOf("CV", "CERTIFICATE", "QUALIFICATION") } ||
+            evidence.map { it.identifier }.distinct().size != evidence.size) {
+            invalid("Send 1 to 10 CV, CERTIFICATE, or QUALIFICATION files with unique non-identity identifiers")
+        }
+    }
+
     fun validate(subject: MarketplaceSubjectType, evidence: List<VerificationEvidenceDescriptor>) {
         if (evidence.size !in 1..MAX_VERIFICATION_EVIDENCE_FILES) {
             invalid("Between 1 and $MAX_VERIFICATION_EVIDENCE_FILES evidence files are allowed")

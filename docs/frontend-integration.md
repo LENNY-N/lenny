@@ -418,3 +418,17 @@ Call `POST /customers/me/category-suggestions` after the customer enters at leas
 # Google authentication
 
 Web/mobile obtains a Google **ID token** from the Google client SDK and sends it to `POST /api/v1/auth/google`. The response is the same platform access/refresh pair used by native login. Never use the Google token as `Authorization: Bearer` for platform endpoints. First-time users supply `requestedRole` (`CUSTOMER` or `SERVICE_PROVIDER`); marketplace verification remains `PENDING`. Existing native-email collisions must log in natively and call `POST /api/v1/me/auth-identities/google` to link explicitly.
+
+## Provider CV and certificate updates
+
+Call `PUT /api/v1/providers/me/verification/documents` with the provider bearer token and `multipart/form-data`. Send one `metadata` part with content type `application/json` and repeated `files` parts in the same order as the evidence descriptors.
+
+Metadata example
+
+```json
+{"evidence":[{"identifier":"cv","type":"CV"},{"identifier":"certificate-1","type":"CERTIFICATE"}]}
+```
+
+Accepted types are `CV`, `CERTIFICATE`, and `QUALIFICATION`. Each supplied type replaces all current files of that type. Send all certificates to retain when replacing certificates. Other evidence and earlier submission versions are retained. Files must be JPEG, PNG, or PDF, at most 5 MiB each, with at most 10 files in the resulting current evidence set. Identifiers must be unique across that set.
+
+The provider must have a reviewed verification attempt. Pending review or an initial unsubmitted verification returns 409. Approved and rejected verification statuses are preserved. Uploaded replacements are provider-supplied attachments and do not represent a new administrative approval. The response uses the existing verification response shape, with the new current submission first. Read it through `GET /api/v1/providers/me/verification`; evidence download links retain their existing owner/admin authorization.

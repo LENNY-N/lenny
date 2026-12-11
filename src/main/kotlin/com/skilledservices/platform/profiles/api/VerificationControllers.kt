@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.multipart.MultipartFile
 import java.nio.charset.StandardCharsets
 import java.util.UUID
@@ -83,6 +84,19 @@ class CustomerVerificationController(private val service: VerificationTrustServi
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Provider verification")
 class ProviderVerificationController(private val service: VerificationTrustService) {
+    @PutMapping("/documents", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    @Operation(summary = "Update provider CV and certificates after verification review", description =
+        "Send one JSON metadata part and repeated files parts in matching order. Types: CV, CERTIFICATE, QUALIFICATION. " +
+        "Each supplied type replaces all current attachments of that type. Other evidence and history are retained. " +
+        "JPEG/PNG/PDF, up to 5 MiB per file and 10 current files. Verification status is preserved. " +
+        "New attachments are provider-supplied documents. Returns 409 before initial review or during pending review.")
+    fun updateDocuments(
+        @AuthenticationPrincipal jwt: Jwt,
+        @Valid @RequestPart("metadata") metadata: VerificationSubmissionRequest,
+        @RequestPart("files") files: List<MultipartFile>,
+        request: HttpServletRequest,
+    ) = service.updateProviderDocuments(jwt.accountId(), verificationUploads(request, metadata, files)).toResponse(false)
+
     @GetMapping
     @Operation(summary = "Get the current provider's marketplace-verification state")
     fun get(@AuthenticationPrincipal jwt: Jwt) =
