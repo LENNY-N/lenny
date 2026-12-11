@@ -1,4 +1,4 @@
-name: Inspect MCP OAuth (read-only)
+name: Inspect booking review (read-only)
 on:
   workflow_dispatch:
 permissions:
@@ -57,41 +57,13 @@ jobs:
             case "$DB_URL" in jdbc:postgresql://postgres:5432/*) echo database_target=compose_postgres ;; *) echo database_target=other ;; esac
             printf "session_cookie_secure=%s\nsession_cookie_same_site=%s\nsession_timeout=%s\n" "$SERVER_SERVLET_SESSION_COOKIE_SECURE" "$SERVER_SERVLET_SESSION_COOKIE_SAME_SITE" "$SERVER_SERVLET_SESSION_TIMEOUT"
           ' </dev/null
-          docker compose --env-file .env.server logs --no-color --since 2h backend 2>&1 |
-            grep -F -e 'd49d7301-e1b9-401b-a134-ac2655f2f294' -e '96e48763-3ffb-4a63-bdd2-a76aca8a2b4b' |
-            grep -F 'MCP OAuth authorization rejected' |
-            sed -E 's/.*(MCP OAuth authorization rejected)/\1/' || true
-          docker compose --env-file .env.server logs --no-color --since 15m backend 2>&1 |
-            grep -F 'MCP OAuth request method=' | tail -80 || true
-          sanitize_requests() {
-            awk 'match($0, /"(GET|POST|OPTIONS) \/(oauth2|mcp\/oauth)\//) { raw=substr($0,RSTART+1); split(raw,f," "); split(f[2],p,"?"); if (p[1] == "/oauth2/authorize" || p[1] == "/oauth2/token" || p[1] == "/mcp/oauth/login" || p[1] == "/mcp/oauth/consent") { timestamp=""; if (match($0,/\[[^]]*\]/)) timestamp=substr($0,RSTART,RLENGTH); print timestamp, f[1], p[1], f[4] } }' | tail -60
-          }
-          for log in /var/log/nginx/access.log /var/log/nginx/lenny.access.log; do
-            if test -r "$log"; then
-              echo proxy_access_log_readable=true
-              tail -10000 "$log" | sanitize_requests
-            fi
-          done
-          for id in $(docker ps --format '{{.ID}} {{.Image}}' | awk 'tolower($2) ~ /nginx|caddy|traefik/ {print $1}'); do
-            docker inspect --format 'proxy_image={{.Config.Image}}' "$id"
-            docker logs --since 2h --tail 10000 "$id" 2>&1 | sanitize_requests || true
-            docker logs --since 2h --tail 10000 "$id" 2>&1 | grep -oE 'upstream sent too big header|upstream prematurely closed connection|upstream timed out|no live upstreams|connect\(\) failed' | sort | uniq -c || true
-            docker exec "$id" nginx -T </dev/null 2>/dev/null | awk '$1 ~ /^(proxy_buffer_size|proxy_buffers|proxy_busy_buffers_size|proxy_next_upstream|proxy_intercept_errors|access_log|error_log)$/ {print "proxy_setting", $0}' || true
-          done
           docker compose --env-file .env.server exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
           BEGIN READ ONLY;
-          SELECT date_trunc('minute', c.client_id_issued_at) AS client_registered,
-                 date_trunc('second', max(a.authorization_code_issued_at)) AS code_issued_at,
-                 max(length(a.attributes::jsonb #>> ARRAY['org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest','state'])) AS client_state_length,
-                 max(length(a.attributes::jsonb #>> ARRAY['org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest','redirectUri'])) AS callback_length,
-                 count(a.id) AS authorizations,
-                 count(a.id) FILTER (WHERE a.state IS NOT NULL) AS pending_consent,
-                 count(a.id) FILTER (WHERE a.authorization_code_value IS NOT NULL) AS code_issued,
-                 count(a.id) FILTER (WHERE a.access_token_value IS NOT NULL) AS access_issued,
-                 count(a.id) FILTER (WHERE a.state IS NOT NULL AND a.state = a.attributes::jsonb->>'state') AS stored_state_consistent,
-                 count(a.id) FILTER (WHERE EXISTS (SELECT 1 FROM accounts acc WHERE acc.id::text = split_part(a.principal_name, ':', 1) AND acc.credential_version::text = split_part(a.principal_name, ':', 2) AND acc.status = 'ACTIVE')) AS active_principals
-          FROM oauth2_registered_client c LEFT JOIN oauth2_authorization a ON a.registered_client_id = c.id
-          GROUP BY c.id, c.client_id_issued_at ORDER BY c.client_id_issued_at DESC LIMIT 8;
+          SELECT b.id AS booking_id, b.status AS booking_status, b.completed_at, b.cancelled_at,
+                 c.id AS support_case_id, c.case_type, c.status AS support_status, c.created_at AS case_opened_at, c.resolved_at
+          FROM bookings b LEFT JOIN support_cases c ON c.booking_id = b.id
+          WHERE b.id = '783bf509-c8f7-46a6-ace7-c28910ee6f6b'
+          ORDER BY c.created_at DESC;
           ROLLBACK;
           SQL
           printf 'inspection_complete=true\n'
