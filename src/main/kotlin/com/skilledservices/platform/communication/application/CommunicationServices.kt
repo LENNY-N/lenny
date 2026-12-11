@@ -408,12 +408,16 @@ class SupportCaseService(
     fun review(adminId: UUID, caseId: UUID, command: ReviewSupportCaseCommand): SupportCase {
         val case = cases.findByIdForUpdate(caseId) ?: throw SupportCaseNotFoundException()
         if (!validSupportTransition(case.status, command.status)) {
-            if (case.status == command.status) return case
+            if (case.status == command.status) {
+                if (case.status in setOf(SupportCaseStatus.RESOLVED, SupportCaseStatus.CLOSED)) resolveBookingReview(adminId, case)
+                return case
+            }
             throw SupportCaseInvalidTransitionException()
         }
         val now = clock.instant()
         val terminal = command.status in setOf(SupportCaseStatus.RESOLVED, SupportCaseStatus.CLOSED)
         if (terminal && command.resolutionOutcome.isNullOrBlank()) throw SupportCaseInvalidException("A resolution outcome is required")
+        if (terminal) resolveBookingReview(adminId, case)
         val saved = cases.save(case.copy(status = command.status, updatedAt = now, assignedAdminId = adminId,
             internalNote = command.internalNote?.trim()?.takeIf { it.isNotEmpty() }?.take(2000),
             resolutionOutcome = if (terminal) command.resolutionOutcome!!.trim().take(1000) else case.resolutionOutcome,
@@ -423,6 +427,14 @@ class SupportCaseService(
         notifications.publish(PlatformNotification(case.creatorAccountId, "SUPPORT_CASE_UPDATED", "Support case updated",
             "Your support case status changed to ${command.status}.", "SUPPORT_CASE", case.id))
         return saved
+    }
+
+    private fun resolveBookingReview(adminId: UUID, case: SupportCase) {
+        if (case.type != SupportCaseType.BOOKING_DISPUTE) return
+        val bookingId = case.bookingId ?: throw SupportCaseInvalidException("A Booking dispute requires a Booking")
+        bookingDisputes.resolveDispute(adminId, bookingId, case.id) {
+            cases.findActiveDisputeByBooking(bookingId)?.id?.let { it != case.id } == true
+        }
     }
 
     private fun validSupportTransition(from: SupportCaseStatus, to: SupportCaseStatus) = when (from) {

@@ -220,7 +220,7 @@ class ApiExceptionHandler {
             is BookingRescheduleInputException -> HttpStatus.BAD_REQUEST
             is ProviderNotAvailableException, is BookingScheduleConflictException,
             is RequestAlreadyHasBookingException, is ProposalNotAcceptableException,
-            is BookingInvalidTransitionException, is BookingRescheduleConflictException -> HttpStatus.CONFLICT
+            is BookingInvalidTransitionException, is BookingRescheduleConflictException, is BookingReviewHistoryInvalidException -> HttpStatus.CONFLICT
             else -> HttpStatus.BAD_REQUEST
         }
         return problem(status, exception.code, exception.message ?: status.reasonPhrase, request)

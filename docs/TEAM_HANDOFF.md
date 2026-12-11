@@ -99,3 +99,20 @@ A push to backend `main` can deploy automatically. Keep activation blocked until
 - Set an approved release window and rollback plan that keeps backend and client contracts compatible. Rehearse application rollback with V30 applied. Older binaries can leave stale current-attempt pointers and remove uncertain recovery records, so suspend KYC submissions and recovery during rollback or first verify a rollback build that preserves both invariants.
 
 See the [verification API contract](API_REFERENCE.md#verification-and-protected-evidence).
+
+## Booking disputes and resolution
+
+`POST /api/v1/admin/support-cases/{caseId}/review` requires an admin bearer token.
+Resolving a `BOOKING_DISPUTE` restores the booking's status from immediately
+before `UNDER_REVIEW`, with a system history entry attributed to the reviewing
+admin and a notification to both participants. A completed service remains
+`COMPLETED`; a confirmed booking regains its normal cancellation action.
+
+For a legacy case already `RESOLVED` or `CLOSED` whose booking is stuck, repeat
+the same status on this endpoint (for example, `{"status":"CLOSED"}`). Recovery
+is idempotent and preserves the existing decision and resolution timestamp.
+A newer active dispute prevents recovery through the older case. Deleted-account
+bookings remain unavailable. Missing review history returns
+`409 BOOKING_REVIEW_HISTORY_INVALID` without guessing a status or closing the case.
+Refresh the normal customer/provider booking endpoint after resolution; there is
+no new client booking-status endpoint or automatic cancellation.

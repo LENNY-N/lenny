@@ -37,6 +37,7 @@ interface ProviderBookingAvailabilityQuery {
 
 interface BookingDisputePort {
     fun openDispute(actorId: UUID, bookingId: UUID, supportCaseId: UUID)
+    fun resolveDispute(adminId: UUID, bookingId: UUID, supportCaseId: UUID, hasOtherActiveDispute: () -> Boolean)
 }
 
 data class BookingFeedbackContext(
@@ -326,6 +327,24 @@ class BookingService(
         val recipient = if (actorId == booking.customerId) booking.providerId else booking.customerId
         if (transition.changed) notifications.publish(PlatformNotification(recipient, "BOOKING_UNDER_REVIEW", "Booking under review",
             "A dispute moved this Booking under review.", "BOOKING", booking.id))
+    }
+
+    @Transactional
+    override fun resolveDispute(adminId: UUID, bookingId: UUID, supportCaseId: UUID, hasOtherActiveDispute: () -> Boolean) {
+        requireActive(adminId)
+        val booking = bookings.findByIdForUpdate(bookingId) ?: throw BookingNotFoundException()
+        if (booking.participantDeleted || booking.status != BookingStatus.UNDER_REVIEW) return
+        // Evaluate after locking the booking: repairing an older closed case must
+        // never clear a newer active dispute, including a concurrent creation.
+        if (hasOtherActiveDispute()) return
+        val previous = history.findByBookingId(bookingId).lastOrNull { it.toStatus == BookingStatus.UNDER_REVIEW }?.fromStatus
+            ?: throw BookingReviewHistoryInvalidException()
+        val transition = booking.resolveReview(previous)
+        persistTransition(transition, adminId, BookingActorContext.SYSTEM, "Support case $supportCaseId resolved")
+        for (recipient in setOf(booking.customerId, booking.providerId)) {
+            notifyBooking(recipient, bookingId, "BOOKING_REVIEW_RESOLVED", "Booking review resolved",
+                "An administrator resolved the dispute. Check the updated booking status.")
+        }
     }
 
     private fun bookingPage(bookings: PageSlice<Booking>, actor: BookingActorContext, page: Int, size: Int): PageResponse<BookingDetails> {

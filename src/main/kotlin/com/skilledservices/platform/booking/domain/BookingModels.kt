@@ -64,6 +64,14 @@ data class Booking(
             BookingTransition(copy(status = BookingStatus.UNDER_REVIEW), status)
         else -> throw BookingInvalidTransitionException(status, BookingStatus.UNDER_REVIEW)
     }
+
+    fun resolveReview(previousStatus: BookingStatus): BookingTransition {
+        if (status != BookingStatus.UNDER_REVIEW) return BookingTransition(this, null)
+        if (previousStatus !in setOf(BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETION_PENDING, BookingStatus.COMPLETED)) {
+            throw BookingReviewHistoryInvalidException()
+        }
+        return BookingTransition(copy(status = previousStatus), BookingStatus.UNDER_REVIEW)
+    }
 }
 
 data class BookingTransition(val booking: Booking, val fromStatus: BookingStatus?) {
@@ -142,6 +150,7 @@ class BookingUnavailableException : BookingException("BOOKING_UNAVAILABLE", "Boo
 class BookingNotOwnedException : BookingException("BOOKING_NOT_OWNED", "Booking is not accessible to this account")
 class BookingInvalidTransitionException(from: BookingStatus, to: BookingStatus) :
     BookingException("BOOKING_INVALID_TRANSITION", "Booking cannot transition from $from to $to")
+class BookingReviewHistoryInvalidException : BookingException("BOOKING_REVIEW_HISTORY_INVALID", "The booking's previous status is missing from its review history; an administrator must investigate before resolving it")
 class BookingActorInactiveException : BookingException("BOOKING_ACTOR_INACTIVE", "The account cannot perform Booking lifecycle actions")
 class BookingCancellationReasonInvalidException(message: String = "Cancellation reason must contain at most 500 characters") :
     BookingException("BOOKING_CANCELLATION_REASON_INVALID", message)

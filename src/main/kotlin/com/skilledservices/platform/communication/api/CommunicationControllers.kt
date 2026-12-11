@@ -167,6 +167,7 @@ class CommunicationAdminController(private val reports: ReportService, private v
     @GetMapping("/support-cases") fun supportCases(@RequestParam(required = false) status: SupportCaseStatus?,
         @RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int) = support.adminList(status, page, size).map { it.toAdminResponse() }
     @GetMapping("/support-cases/{caseId}") fun supportCase(@PathVariable caseId: UUID) = support.adminGet(caseId).toAdminResponse()
+    @Operation(summary = "Review or resolve a support case", description = "Resolving a booking dispute restores the booking's pre-review status and notifies both participants. Repeating RESOLVED or CLOSED repairs legacy stuck reviews idempotently, provided no newer dispute is active. Completed services remain completed.")
     @PostMapping("/support-cases/{caseId}/review") fun reviewSupport(@AuthenticationPrincipal jwt: Jwt,
         @PathVariable caseId: UUID, @Valid @RequestBody request: ReviewSupportCaseRequest) =
         support.review(jwt.accountId(), caseId, ReviewSupportCaseCommand(request.status, request.internalNote, request.resolutionOutcome)).toAdminResponse()
