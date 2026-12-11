@@ -120,6 +120,7 @@ class ApiExceptionHandler {
     @ExceptionHandler(IdentityException::class)
     fun identity(exception: IdentityException, request: HttpServletRequest): ResponseEntity<ProblemDetail> {
         val status = when (exception) {
+            is AdminAccessChangeInvalidException, is LastActiveAdminException -> HttpStatus.CONFLICT
             is DuplicateContactException -> HttpStatus.CONFLICT
             is AccountDeletionForbiddenException, is MarketplaceModeForbiddenException,
             is MarketplaceModeContactReadOnlyException -> HttpStatus.FORBIDDEN

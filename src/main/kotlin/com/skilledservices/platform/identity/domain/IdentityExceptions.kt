@@ -23,6 +23,13 @@ class AccountNotFoundException :
 class AccountStatusChangeInvalidException(message: String) :
     IdentityException(message, "identity.account_status_change_invalid")
 
+class AdminAccessChangeInvalidException(message: String) :
+    IdentityException(message, "identity.admin_access_change_invalid")
+
+class LastActiveAdminException : IdentityException(
+    "At least one active administrator must remain", "identity.last_active_admin",
+)
+
 class ContactEmailMismatchException :
     IdentityException(
         "Profile email must match the authenticated account; use the verified email-change flow to change it",

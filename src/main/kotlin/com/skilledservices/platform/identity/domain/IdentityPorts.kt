@@ -21,6 +21,13 @@ interface AccountStore {
     fun save(account: Account): Account
 }
 
+/** Serializes privilege and status changes across backend instances, within the caller's transaction. */
+interface AccountAdministrationGuard {
+    fun lock()
+    fun isCurrentAccount(accountId: UUID): Boolean
+    fun countOtherActiveAdmins(accountId: UUID): Long
+}
+
 interface ExternalIdentityStore {
     fun findByProviderAndSubject(provider: ExternalIdentityProvider, subject: String): ExternalIdentity?
     fun findByAccountAndProvider(accountId: UUID, provider: ExternalIdentityProvider): ExternalIdentity?
